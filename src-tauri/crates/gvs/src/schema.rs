@@ -521,9 +521,11 @@ static SCHEMAS: &[TableSchema] = &[
         label: &[ColumnKey::Field(0x3D6E7987)],
         row_id: HASH_ROWS,
     },
+    // Member 2 is a per-unit table (OB's charaseparamtable sits at the same
+    // place); the pilot voice resource table is member 4 (`voice.rs`).
     TableSchema {
         id: "voice_slots",
-        title: "Pilot voice table",
+        title: "Unit sound table",
         archive: 0x8C428AF2,
         members: Members::One { index: 2 },
         layout: NO_LAYOUT,

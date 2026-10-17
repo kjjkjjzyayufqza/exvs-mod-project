@@ -102,6 +102,14 @@ fn parse_character_id_table(bytes: &[u8]) -> Result<Vec<CharacterIdRow>, String>
     Ok(rows)
 }
 
+/// Unit id and model (unit shell) pack hash of every `character_id_table.bin` row.
+pub(crate) fn character_model_hashes(bytes: &[u8]) -> Result<Vec<(u32, u32)>, String> {
+    Ok(parse_character_id_table(bytes)?
+        .into_iter()
+        .map(|row| (row.character_id as u32, row.model_value as u32))
+        .collect())
+}
+
 fn int32_to_hash_hex(value: i32) -> String {
     format!("0x{:08X}", value as u32)
 }

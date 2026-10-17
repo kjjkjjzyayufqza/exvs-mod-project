@@ -46,7 +46,15 @@
     "triad_battle_list": "街机 course / scene / 徽章三表 → 012list/triad_battle_list",
     "scene_id_table": "scene key → mission 脚本包映射 → 051mission/sceneidtable",
     "outmission": "每个 scene 一份简报（加载画面）→ 051mission/outmission",
-    "pilot_name_list": "mission 槽位可用的驾驶员名 → 051mission/pilot_name_list"
+    "pilot_name_list": "mission 槽位可用的驾驶员名 → 051mission/pilot_name_list",
+    "hud_id_table": "HUD 类型 → 画面包（64 行）→ 009gui/hudidtable",
+    "hud_list": "战斗 HUD 皮肤编号 → 皮肤包 → 012list/hud_list",
+    "shougou_list": "称号和三张奖励表 → 012list/shougou_list",
+    "tag_list": "tag 背景、名牌和成就 tag → 012list/tag_list",
+    "stamp_list": "stamp（左右两张图片包）→ 012list/stamp_list",
+    "skill_list": "技能和图标包 → 012list/skill_list",
+    "reward_image_list": "奖励物品和图片包 → 012list/ob_89407144",
+    "number_image_list": "按编号的图片包 → 012list/ob_1e21646b"
   },
   "labels": {
     "sourceFolder": "源文件夹",

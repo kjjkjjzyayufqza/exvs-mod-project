@@ -101,7 +101,11 @@ package comes from the index table.
 ## Full table (`0x1BC41B9E/0.bin`)
 
 Rows are in file order, which is sorted by unsigned key. Names come from the tool's
-name map; `?` means it has no entry.
+name map; `?` means it has no entry. The three `?` packs (`0x2589B90F`, `0xC87E1EBB`,
+`0xC617735B`) are also absent from OB `dplcache_release`, and `0xA4955680` is a
+66-byte stub with no files. What every present pack contains, and the other packs
+the EXE loads at boot, are listed in
+`docs/agent-sessions/2026-10-16-boot-packs-and-gui-inventory.md`.
 
 | HUD type id | Package | Name |
 |---|---|---|

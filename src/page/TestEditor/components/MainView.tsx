@@ -11,6 +11,9 @@ import NaviListView from "./NaviListView";
 import CardIconListView from "./CardIconListView";
 import StageIconListView from "./StageIconListView";
 import StageListView from "./StageListView";
+import HudIdTableView from "./gui-packs/HudIdTableView";
+import GuiFieldTableView from "./gui-packs/GuiFieldTableView";
+import GuiImagesView from "./gui-packs/GuiImagesView";
 import { TriadRouteView } from "./triad-route/TriadRouteView";
 import MscWorkspaceView from "./msc-editor/MscWorkspaceView";
 import ParamEditorView from "./param-editor/ParamEditorView";
@@ -269,6 +272,54 @@ const tabs: StageTab[] = [
     ),
   },
   {
+    name: "HUD Index",
+    value: "gui-hud-index",
+    render: (props: MainViewProps) => (
+      <HudIdTableView
+        folderPath={props.folderPath ?? ""}
+        isActive={false}
+        onUnsavedChanges={props.onUnsavedChanges}
+        onPackMutated={props.onPackMutated}
+        workspaceDocument={props.workspaceDocument}
+      />
+    ),
+  },
+  {
+    name: "Battle HUD Skins",
+    value: "gui-hud-skins",
+    render: (props: MainViewProps) => (
+      <GuiFieldTableView
+        variant="hud-skins"
+        folderPath={props.folderPath ?? ""}
+        isActive={false}
+        onUnsavedChanges={props.onUnsavedChanges}
+        onPackMutated={props.onPackMutated}
+        workspaceDocument={props.workspaceDocument}
+      />
+    ),
+  },
+  {
+    name: "GUI Collections",
+    value: "gui-collections",
+    render: (props: MainViewProps) => (
+      <GuiFieldTableView
+        variant="collections"
+        folderPath={props.folderPath ?? ""}
+        isActive={false}
+        onUnsavedChanges={props.onUnsavedChanges}
+        onPackMutated={props.onPackMutated}
+        workspaceDocument={props.workspaceDocument}
+      />
+    ),
+  },
+  {
+    name: "GUI Images",
+    value: "gui-images",
+    render: (props: MainViewProps) => (
+      <GuiImagesView folderPath={props.folderPath ?? ""} isActive={false} onPackMutated={props.onPackMutated} />
+    ),
+  },
+  {
     name: "Triad Route Editor",
     value: "triad-route",
     render: (props: MainViewProps) => (
@@ -487,6 +538,9 @@ const MainView = ({
   const [bgmListHasUnsaved, setBgmListHasUnsaved] = useState(false);
   const [stageListHasUnsaved, setStageListHasUnsaved] = useState(false);
   const [stageIconListHasUnsaved, setStageIconListHasUnsaved] = useState(false);
+  const [guiHudIndexHasUnsaved, setGuiHudIndexHasUnsaved] = useState(false);
+  const [guiHudSkinsHasUnsaved, setGuiHudSkinsHasUnsaved] = useState(false);
+  const [guiCollectionsHasUnsaved, setGuiCollectionsHasUnsaved] = useState(false);
   const [mscWorkspaceHasUnsaved, setMscWorkspaceHasUnsaved] = useState(false);
   const [motionFolderHasUnsaved, setMotionFolderHasUnsaved] = useState(false);
   const [cameraTableHasUnsaved, setCameraTableHasUnsaved] = useState(false);
@@ -591,6 +645,18 @@ const MainView = ({
     setStageIconListHasUnsaved(hasChanges);
   }, []);
 
+  const handleGuiHudIndexUnsaved = useCallback((hasChanges: boolean) => {
+    setGuiHudIndexHasUnsaved(hasChanges);
+  }, []);
+
+  const handleGuiHudSkinsUnsaved = useCallback((hasChanges: boolean) => {
+    setGuiHudSkinsHasUnsaved(hasChanges);
+  }, []);
+
+  const handleGuiCollectionsUnsaved = useCallback((hasChanges: boolean) => {
+    setGuiCollectionsHasUnsaved(hasChanges);
+  }, []);
+
   const handleMscWorkspaceUnsaved = useCallback((hasChanges: boolean) => {
     setMscWorkspaceHasUnsaved(hasChanges);
   }, []);
@@ -624,6 +690,9 @@ const MainView = ({
       "card-icon-list": stageIconListHasUnsaved,
       "stage-icon-list": stageIconListHasUnsaved,
       "stage-list": stageListHasUnsaved,
+      "gui-hud-index": guiHudIndexHasUnsaved,
+      "gui-hud-skins": guiHudSkinsHasUnsaved,
+      "gui-collections": guiCollectionsHasUnsaved,
       "msc-workspace": mscWorkspaceHasUnsaved,
       "motion-folder": motionFolderHasUnsaved,
       "camera-table": cameraTableHasUnsaved,
@@ -644,6 +713,9 @@ const MainView = ({
       bgmListHasUnsaved,
       stageIconListHasUnsaved,
       stageListHasUnsaved,
+      guiHudIndexHasUnsaved,
+      guiHudSkinsHasUnsaved,
+      guiCollectionsHasUnsaved,
       mscWorkspaceHasUnsaved,
       motionFolderHasUnsaved,
       cameraTableHasUnsaved,
@@ -963,6 +1035,66 @@ const MainView = ({
         };
       }
 
+      if (tab.value === "gui-hud-index") {
+        return {
+          ...tab,
+          render: (props: MainViewProps) => (
+            <HudIdTableView
+              folderPath={props.folderPath ?? ""}
+              isActive={activeTab === "gui-hud-index"}
+              onUnsavedChanges={handleGuiHudIndexUnsaved}
+              onPackMutated={props.onPackMutated}
+              workspaceDocument={props.workspaceDocument}
+            />
+          ),
+        };
+      }
+
+      if (tab.value === "gui-hud-skins") {
+        return {
+          ...tab,
+          render: (props: MainViewProps) => (
+            <GuiFieldTableView
+              variant="hud-skins"
+              folderPath={props.folderPath ?? ""}
+              isActive={activeTab === "gui-hud-skins"}
+              onUnsavedChanges={handleGuiHudSkinsUnsaved}
+              onPackMutated={props.onPackMutated}
+              workspaceDocument={props.workspaceDocument}
+            />
+          ),
+        };
+      }
+
+      if (tab.value === "gui-collections") {
+        return {
+          ...tab,
+          render: (props: MainViewProps) => (
+            <GuiFieldTableView
+              variant="collections"
+              folderPath={props.folderPath ?? ""}
+              isActive={activeTab === "gui-collections"}
+              onUnsavedChanges={handleGuiCollectionsUnsaved}
+              onPackMutated={props.onPackMutated}
+              workspaceDocument={props.workspaceDocument}
+            />
+          ),
+        };
+      }
+
+      if (tab.value === "gui-images") {
+        return {
+          ...tab,
+          render: (props: MainViewProps) => (
+            <GuiImagesView
+              folderPath={props.folderPath ?? ""}
+              isActive={activeTab === "gui-images"}
+              onPackMutated={props.onPackMutated}
+            />
+          ),
+        };
+      }
+
       if (tab.value === "msc-workspace") {
         return {
           ...tab,
@@ -1063,6 +1195,9 @@ const MainView = ({
     handleBgmTableUnsaved,
     handleStageIconListUnsaved,
     handleStageListUnsaved,
+    handleGuiHudIndexUnsaved,
+    handleGuiHudSkinsUnsaved,
+    handleGuiCollectionsUnsaved,
     handleMscWorkspaceUnsaved,
     handleMotionFolderUnsaved,
     handleCameraTableUnsaved,

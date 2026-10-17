@@ -23,6 +23,8 @@ pub mod package;
 pub mod schema;
 pub mod ssbh_view;
 pub mod table;
+pub mod text;
+pub mod voice;
 
 pub use edit::{edit_detail, edit_model, edit_scene, inspect_msc, open_index, triangle_mesh_bytes};
 

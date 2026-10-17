@@ -103,6 +103,21 @@ export const DEFAULT_TEST_EDITOR_WORKSPACE: TestEditorWorkspaceDocument = Object
       kind: "fhm2d-pack",
       label: "Stage Icons",
     }),
+    "gui.hud-index": freezeRoute({
+      prefix: "009gui",
+      kind: "fhm2d-pack",
+      label: "HUD Index",
+    }),
+    "list.hud": freezeRoute({
+      prefix: "012list",
+      kind: "fhm2d-pack",
+      label: "Battle HUD Skins",
+    }),
+    "list.gui-collections": freezeRoute({
+      prefix: "012list",
+      kind: "fhm2d-pack",
+      label: "GUI Collections",
+    }),
     "param.for-outgame": freezeRoute({
       prefix: "041cpm",
       kind: "fhm2d-pack",

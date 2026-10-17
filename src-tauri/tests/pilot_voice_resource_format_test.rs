@@ -1,6 +1,7 @@
 use app_lib::format::pilot_voice_resource::{
-    apply_stem_keys, build_bytes, empty_fields, empty_record, parse_bytes, parse_pack, write_pack,
-    PilotVoiceResourceRecord, PilotVoiceResourceTable, DUMMY_PACKAGE, FILE_NAME,
+    apply_stem_keys, build_bytes, empty_fields, empty_record, parse_bytes, parse_pack,
+    stem_for_voice_key, write_pack, PilotVoiceResourceRecord, PilotVoiceResourceTable,
+    DUMMY_PACKAGE, FILE_NAME,
 };
 use app_lib::format::raw_path_id::{crc32_ieee, parse_voice_stem};
 
@@ -14,6 +15,23 @@ fn filled_record() -> PilotVoiceResourceRecord {
         stream_path_id: crc32_ieee(b"STREAMPATH_ST_VO_0016_P01_0"),
         voice_stem: Some(stem.to_string()),
     }
+}
+
+#[test]
+fn stem_for_voice_key_resolves_ob_pilot_work_ids() {
+    let stem = "VO_1001_P01_0";
+    assert_eq!(
+        stem_for_voice_key(crc32_ieee(stem.as_bytes())),
+        Some(stem)
+    );
+}
+
+#[test]
+fn stem_for_voice_key_resolves_gvs_port_stems() {
+    for stem in ["GVS_01_P01_0", "GVS_48_P42_0"] {
+        assert_eq!(stem_for_voice_key(crc32_ieee(stem.as_bytes())), Some(stem));
+    }
+    assert_eq!(parse_voice_stem(" gvs_01_p01_0").unwrap(), "GVS_01_P01_0");
 }
 
 #[test]
@@ -104,5 +122,26 @@ fn vrtbl_bytes_round_trip() {
     assert_eq!(
         parsed.records[0].voice_stem.as_deref(),
         Some("VO_0016_P01_0")
+    );
+}
+
+#[test]
+fn vrtbl_round_trip_keeps_vo_1001_stem() {
+    let mut record = empty_record();
+    record.voice_stem = Some("VO_1001_P01_0".to_string());
+    record.vot_package = 0x0956_4CB1;
+    record.dummy_package = DUMMY_PACKAGE;
+    record.bank_package = 0x04EF_8D7A;
+    record = apply_stem_keys(&record).unwrap();
+    let bytes = build_bytes(&PilotVoiceResourceTable {
+        version: 3,
+        records: vec![record.clone()],
+    })
+    .unwrap();
+    let parsed = parse_bytes(&bytes).unwrap();
+    assert_eq!(parsed.records[0].voice_key, record.voice_key);
+    assert_eq!(
+        parsed.records[0].voice_stem.as_deref(),
+        Some("VO_1001_P01_0")
     );
 }

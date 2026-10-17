@@ -1,0 +1,175 @@
+{
+  "common": {
+    "cancel": "Cancel",
+    "reload": "Reload",
+    "save": "Save",
+    "saving": "Saving…",
+    "loading": "Loading…",
+    "thumbSize": "Thumbnail size",
+    "setWorkspace": "Set the EXVS2 Workspace folder first.",
+    "notInitializedTitle": "This table is not in the workspace yet",
+    "notInitialized": "Pack {{hash}} is not in the workspace yet. Use Init pack to extract it from the OB dplcache.",
+    "loadFailed": "The table could not be read",
+    "legacyReadOnly": "This pack uses the legacy workspace layout and is read-only. Move it to the configured layout first."
+  },
+  "context": {
+    "workspace": "Set the EXVS2 Workspace folder to look up GUI packs.",
+    "dplcache": "Set the OB dplcache folder in Config to look up GUI packs. Editing is off until then."
+  },
+  "folder": {
+    "target": "Target folder",
+    "checking": "Checking the target folder…",
+    "taken": "This folder already exists and holds other files, such as another pack's folder. Choose another folder name."
+  },
+  "init": {
+    "initPack": "Init pack",
+    "initializing": "Initializing…",
+    "rename": "Rename 0.bin",
+    "renaming": "Renaming…",
+    "setDplcache": "Set the OB dplcache folder in Config first.",
+    "unpacked": "Pack extracted to the workspace.",
+    "alreadyNamed": "Files already have their names.",
+    "renamed": "Renamed: {{names}}"
+  },
+  "source": {
+    "resolving": "Looking up…",
+    "empty": "None",
+    "workspace": "Workspace",
+    "obMod": "OB mod",
+    "dplcache": "dplcache",
+    "missing": "Missing"
+  },
+  "type": {
+    "image": "image",
+    "lmb": "LMB",
+    "other": "other"
+  },
+  "mismatch": {
+    "empty": "Pack id 0 is not allowed here.",
+    "missing": "This pack is not in the workspace, the OB mod folder or dplcache.",
+    "type": "Wrong pack type; this column needs type {{type}}."
+  },
+  "cell": {
+    "noPack": "No pack",
+    "noFiles": "Empty pack: it lists no files",
+    "repoint": "Repoint to another pack",
+    "clone": "Clone and repoint",
+    "textures": "Edit textures"
+  },
+  "picker": {
+    "title": "Repoint HUD type",
+    "titleFor": "Repoint {{field}}",
+    "subtitle": "Current {{current}} · needs pack type {{type}}",
+    "noSelection": "Select a pack or type its 8-digit hex id. Double-click a pack to use it.",
+    "clear": "Set to none (0)",
+    "use": "Use pack",
+    "searchPlaceholder": "Search by name, hex id or package path",
+    "workspaceOnly": "In workspace only",
+    "loading": "Loading packs…",
+    "count": "{{count}} packs",
+    "noResults": "No pack matches."
+  },
+  "clone": {
+    "title": "Clone GUI pack",
+    "subtitle": "Copies the pack under a new id and points this row at the copy. The original stays untouched.",
+    "donor": "Source pack",
+    "consumer": "For row",
+    "name": "Clone name",
+    "nameHint": "Folder and structure name of the copy in the workspace.",
+    "packagePath": "Package path",
+    "packagePathHint": "009gui folder of the source pack; the copy is placed beside it.",
+    "afterClone": "After cloning, save the table to keep the new pack id, then repack both the table and the new pack.",
+    "clone": "Clone",
+    "cloning": "Cloning…",
+    "cloned": "Cloned {{name}} as {{hash}}"
+  },
+  "textures": {
+    "title": "Textures: {{name}}",
+    "resolving": "Looking up the pack…",
+    "missing": "This pack does not exist in the workspace, the OB mod folder or dplcache.",
+    "notInWorkspace": "This pack is not extracted to the workspace yet.",
+    "extractInPlaceNotice": "Extracting keeps the pack id, so edited textures replace the original pack in game. To keep the original, clone the pack from its table row instead.",
+    "extractName": "Folder name",
+    "extract": "Extract to workspace",
+    "extracting": "Extracting…",
+    "extracted": "Extracted {{name}}",
+    "emptyPackTitle": "This pack has no files",
+    "emptyPackBody": "The game ships some packs as empty stubs, so there is nothing to edit or extract here. To show something for this row, repoint it to a pack that has files.",
+    "loadFailed": "The pack files could not be read",
+    "inPlaceNotice": "A replaced texture keeps its width, height, format and mip count. LMB files are copied as they are.",
+    "otherKind": "file",
+    "lmbOpaque": "LMB file: kept byte for byte",
+    "working": "Working…",
+    "replace": "Replace PNG",
+    "export": "Export PNG",
+    "exportOne": "Export {{name}} as PNG",
+    "exportAll": "Export all PNG",
+    "exported": "Exported {{path}}",
+    "exportedAll": "Exported {{count}} PNG files to {{path}}",
+    "pickPng": "PNG for {{name}}",
+    "replaced": "Replaced {{name}} ({{width}}×{{height}})",
+    "openFolder": "Open pack folder",
+    "countTextures": "{{count}} textures",
+    "countLmb": "{{count}} LMB",
+    "countOther": "{{count}} other",
+    "mips": "mips {{count}}"
+  },
+  "hudIndex": {
+    "title": "HUD Index",
+    "summary": "{{count}} HUD types · {{changed}} changed",
+    "hint": "Each HUD type opens the screen pack listed here. Repoint a type to another LMB screen pack (type 1000), or clone its pack first to edit textures without touching the original.",
+    "hudType": "HUD type",
+    "pack": "Screen pack",
+    "members": "Files",
+    "readOnly": "Pack absent in OB; read-only",
+    "memberCounts": "{{textures}} tex · {{lmb}} LMB",
+    "saved": "Saved {{count}} HUD index changes. Repack hudidtable to use them."
+  },
+  "fieldTable": {
+    "title": {
+      "hud-skins": "Battle HUD Skins",
+      "collections": "GUI Collections"
+    },
+    "hint": {
+      "hud-skins": "Each skin number loads the LMB screen pack in dpl_id. Repoint a skin or clone its pack to recolour it. The default skin (number 0) stays enabled.",
+      "collections": "Titles, tags, stamps, skills and reward images. Only pack columns and the enabled flag can change; numbers and names are read-only."
+    },
+    "table": "Table",
+    "switchBlocked": "Save or reload before switching tables.",
+    "summaryRows": "{{count}} rows",
+    "summaryShown": "{{count}} shown",
+    "summaryChanged": "{{count}} changed cells",
+    "searchPlaceholder": "Search number, row id, name or pack",
+    "changedOnly": "Changed rows only",
+    "noMatch": "No row matches the filter.",
+    "empty": "This table has no rows.",
+    "clearFilter": "Clear filter",
+    "number": "No.",
+    "rowId": "Row id",
+    "label": "Name",
+    "enabled": "Enabled",
+    "enabledFor": "Enabled for number {{number}}",
+    "defaultRowLocked": "The default HUD skin must stay enabled.",
+    "saved": "Saved {{count}} cell changes. Repack the table pack to use them."
+  },
+  "tables": {
+    "hud-list": "hud_list: battle HUD skins",
+    "shougou-titles": "shougou_list file 0: titles",
+    "shougou-list-1": "shougou_list file 1",
+    "shougou-list-2": "shougou_list file 2",
+    "shougou-list-3": "shougou_list file 3",
+    "tag-list-0": "tag_list file 0",
+    "tag-list-1": "tag_list file 1",
+    "tag-list-2": "tag_list file 2",
+    "stamp-list": "stamp_list: stamps",
+    "skill-list": "skill_list: skills",
+    "reward-images-0": "0x89407144 file 0: reward images",
+    "reward-images-1": "0x89407144 file 1: reward images",
+    "number-images": "0x1E21646B: numbered images"
+  },
+  "images": {
+    "title": "GUI Images",
+    "setupTitle": "Pack lookup is off",
+    "hint": "Every 009gui pack in the workspace or the name map. Open one to replace its textures from PNG or export them; type an 8-digit hex id to open a pack without a name."
+  }
+}

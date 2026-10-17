@@ -30,6 +30,15 @@ export const FHM2D_INIT_CONTENT_BY_ITEM_ID: Record<string, WorkspaceContentId> =
   scene_id_table: "scene-id-table",
   outmission: "outmission",
   pilot_name_list: "pilot-name-list",
+  // GUI tables.
+  hud_id_table: "hud-id-table",
+  hud_list: "hud-list",
+  shougou_list: "shougou-list",
+  tag_list: "tag-list",
+  stamp_list: "stamp-list",
+  skill_list: "skill-list",
+  reward_image_list: "reward-image-list",
+  number_image_list: "number-image-list",
 };
 
 /** Init modal items that extract via initWorkspaceContentPack (no dedicated init*Pack). */
@@ -47,6 +56,14 @@ export const GENERIC_FHM2D_INIT_ITEM_IDS = new Set([
   "scene_id_table",
   "outmission",
   "pilot_name_list",
+  "hud_id_table",
+  "hud_list",
+  "shougou_list",
+  "tag_list",
+  "stamp_list",
+  "skill_list",
+  "reward_image_list",
+  "number_image_list",
 ]);
 
 export const CHARACTER_COST_PAYLOAD_NAMES = [
@@ -96,6 +113,15 @@ const WORKSPACE_CONTENT_EXTRACT_FORMAT: Partial<Record<WorkspaceContentId, Fhm2d
   "scene-id-table": Fhm2d_type_format.fhm2d_list,
   outmission: Fhm2d_type_format.fhm2d_list,
   "pilot-name-list": Fhm2d_type_format.fhm2d_list,
+  // GUI tables extract as plain folders; the editors read files by fileIndex.
+  "hud-id-table": Fhm2d_type_format.fhm2d_list,
+  "hud-list": Fhm2d_type_format.fhm2d_list,
+  "shougou-list": Fhm2d_type_format.fhm2d_list,
+  "tag-list": Fhm2d_type_format.fhm2d_list,
+  "stamp-list": Fhm2d_type_format.fhm2d_list,
+  "skill-list": Fhm2d_type_format.fhm2d_list,
+  "reward-image-list": Fhm2d_type_format.fhm2d_list,
+  "number-image-list": Fhm2d_type_format.fhm2d_list,
 };
 
 export function workspaceContentExtractSpec(

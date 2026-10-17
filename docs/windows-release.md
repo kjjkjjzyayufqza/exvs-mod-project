@@ -19,6 +19,21 @@ It does not build, create commits/tags, access GitHub, or change dependency
 versions. Setting the same version again succeeds without rewriting files.
 All inputs are checked before the first write.
 
+## One-shot lazy release (owner)
+
+When release code is already committed and the tracked worktree is clean:
+
+```powershell
+pnpm release:lazy              # patch bump, empty release notes, build, upload
+pnpm release:lazy minor        # minor bump
+pnpm release:lazy --skip-upload  # bump, commit, build and sign only
+```
+
+`release:lazy` updates only the four version files, commits that bump alone (never
+`git add -A`), writes empty notes under `tmp/release-one-shot/`, then runs the
+same publisher as `release:publish`. It does not read signing keys or print
+secrets; keys stay in `publish-windows-release.ps1` (`.local/` or env).
+
 ## Build and publish
 
 Review and commit the version change and the code intended for release, then:

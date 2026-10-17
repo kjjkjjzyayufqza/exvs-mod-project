@@ -150,12 +150,26 @@ plan: [`stage-port.md`](stage-port.md). This is the only MBON code that
 imports Over Boost modules; it lives in the adapter (`src-tauri/src/mbon/`),
 the `exvs_mbon` crate stays independent.
 
+## Pilot voice port to Over Boost
+
+Every GVS pilot voice (159 slots with data) moves into Over Boost under `GVS_`
+stems: the `090sound` voice resource table (member 4), the encoded `NTXL`
+text that names pilots and voice actors, the vot / bank / stream chain,
+naming, conversion rules, the task list and the full inventory are in
+[`pilot-voice-port.md`](pilot-voice-port.md). Implemented in
+`src-tauri/src/gvs/voice_port/` (CLI `gvs_voice_port`, GVS tab Sound → Voice
+port); deployed and tested in game on 2026-10-17. The development log, the
+run results and the current status are in
+[`pilot-voice-port-process.md`](pilot-voice-port-process.md).
+
 ## Not covered yet
 
 * What the MBON unit archives listed by `SCharacterList` hold.
 * GVS: names of the record-table words that no IDA reader or data pattern
   explains yet (stage list flags, title plate kinds, trial set columns, raw
-  path ID floats, the `090sound` mix tables) and the version-2 `090sound`
-  members 4-7.
+  path ID floats, the `090sound` mix tables). The version-2 `090sound`
+  members 4-7 are the voice resource table and the three voice category
+  tables ([`pilot-voice-port.md`](pilot-voice-port.md)); four words of the
+  voice resource record are still unnamed.
 * Research-gated items from the session note (stage placement, havok,
   skinning, new NUT textures, model import).

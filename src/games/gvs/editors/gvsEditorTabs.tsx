@@ -21,6 +21,7 @@ import type { ReactNode } from "react";
 import type { TFunction } from "i18next";
 import type { Ps4EditorContext, Ps4EditorTab } from "../../ps4-common/workspace/Ps4Workspace";
 import { exvs2TabMeta } from "../../ps4-common/workspace/editorTabs";
+import type { MainViewTabMeta } from "@/page/TestEditor/components/main-view/mainViewTabGroups";
 import { hex } from "../../ps4-common/format";
 import type { GvsKind } from "../types";
 import { GvsCostTab } from "./GvsCostTab";
@@ -30,9 +31,18 @@ import { GvsMscTab } from "./GvsMscTab";
 import { GvsParamTab } from "./GvsParamTab";
 import { GvsTableTab } from "./GvsTableTab";
 import { GvsTriadTab } from "./GvsTriadTab";
+import { GvsVoicePortTab } from "./GvsVoicePortTab";
 
 /** Tab id of the structure editor. */
 export const GVS_STRUCTURE_TAB = "folder-structure";
+
+/** GVS-only tab: the pilot voice port into the Over Boost mod folder (Sound group). */
+const GVS_VOICE_PORT_TAB: MainViewTabMeta = {
+  value: "gvs-voice-port",
+  name: "GVS Voice Port",
+  shortName: "Voice port",
+  group: "sound",
+};
 
 const EFFECT_KINDS: GvsKind[] = ["effect", "effectLibrary", "nutexb", "model", "mesh", "material", "skeleton", "animation"];
 const MOTION_KINDS: GvsKind[] = ["animation"];
@@ -92,6 +102,7 @@ export function gvsEditorTabs(t: TFunction, structure: (context: Ps4EditorContex
     table("navi-list", ["navi_list"]),
     table("raw-path-id", ["raw_path_id", "intro_movies"]),
     table("pilot-voice-resource", ["voice_slots"]),
+    { meta: GVS_VOICE_PORT_TAB, render: () => <GvsVoicePortTab title={title(GVS_VOICE_PORT_TAB.value)} />, keepMounted: true },
     table("bgm-table", ["bgm_table"]),
     table("bgm-list", ["sound_cue_mix", "sound_mix_states", "sound_table_8"]),
     tab("bgm-bank", (context) => (

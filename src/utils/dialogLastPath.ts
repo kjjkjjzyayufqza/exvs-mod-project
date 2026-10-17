@@ -32,6 +32,8 @@ export const DialogLastPathKey = {
   /** MSC Workspace "Pick folder" — store the selected folder itself, not its parent. */
   mscWorkspaceFolder: "mscWorkspace.folder",
   traditionalMscWorkspaceFolder: "mscWorkspace.traditional.folder",
+  voiceOrderJsonExport: "voiceOrder.jsonExport",
+  voiceOrderJsonImport: "voiceOrder.jsonImport",
 } as const;
 
 export type DialogLastPathKeyType = (typeof DialogLastPathKey)[keyof typeof DialogLastPathKey];

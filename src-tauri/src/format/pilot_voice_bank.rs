@@ -7,14 +7,13 @@
 //! `n_samples`: its duration is converted to 48000 Hz samples and the report
 //! says so.
 
-use crate::format::fhm2d::{extract_fhm2d_to_memory_impl, Fhm2dFormat};
 use crate::format::raw_path_id::backup_orig;
-use crate::format::voice_order_table::write_one_file_pack_structure;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::Path;
 
-const CLOCK_MARKER: &[u8] = &[0x80, 0xBB, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00];
+/// `48000, channels = 1`: the start of a cue's clock. `n_samples` follows it.
+pub(crate) const CLOCK_MARKER: &[u8] = &[0x80, 0xBB, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00];
 const SAMPLE_RATE: i32 = 48_000;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -221,7 +220,8 @@ fn write_i32(bytes: &mut [u8], at: usize, value: i32) -> Result<(), String> {
     Ok(())
 }
 
-/// Length of a WAV (uncompressed PCM or float) or BNSF track payload.
+/// Length of a WAV (PCM, float or PS4 ATRAC9) or BNSF track payload. The
+/// engine decodes ATRAC9 only through `libatrac9.dll` next to the exe.
 pub fn track_length(payload: &[u8]) -> Result<TrackLength, String> {
     if payload.starts_with(b"BNSF") {
         return bnsf_length(payload);
@@ -232,12 +232,34 @@ pub fn track_length(payload: &[u8]) -> Result<TrackLength, String> {
     Err("payload is neither WAV nor BNSF".to_string())
 }
 
-/// WAVE tags whose frame count is `data size / blockAlign`: PCM, IEEE float, extensible.
-const WAV_FRAME_TAGS: [u16; 3] = [0x0001, 0x0003, 0xFFFE];
+/// WAVE tags whose frame count is `data size / blockAlign`: PCM, IEEE float.
+const WAV_FRAME_TAGS: [u16; 2] = [0x0001, 0x0003];
+const WAVE_FORMAT_EXTENSIBLE: u16 = 0xFFFE;
+/// `WAVE_FORMAT_EXTENSIBLE` sub-formats the engine's codec sniffer accepts
+/// (`'WAV '` and `'AT9 '`), as GUID bytes.
+const SUBFORMAT_PCM: [u8; 16] = [
+    0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10, 0x00, 0x80, 0x00, 0x00, 0xAA, 0x00, 0x38, 0x9B, 0x71,
+];
+const SUBFORMAT_FLOAT: [u8; 16] = [
+    0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10, 0x00, 0x80, 0x00, 0x00, 0xAA, 0x00, 0x38, 0x9B, 0x71,
+];
+/// ATRAC9, the PS4 codec. Its length is the `fact` chunk's sample count.
+const SUBFORMAT_AT9: [u8; 16] = [
+    0xD2, 0x42, 0xE1, 0x47, 0xBA, 0x36, 0x8D, 0x4D, 0x88, 0xFC, 0x61, 0x65, 0x4F, 0x8C, 0x83, 0x6C,
+];
+
+struct WavFormat {
+    tag: u16,
+    channels: u16,
+    rate: u32,
+    block_align: u16,
+    sub_format: Option<[u8; 16]>,
+}
 
 fn wav_length(payload: &[u8]) -> Result<TrackLength, String> {
-    let mut fmt: Option<(u16, u16, u32, u16)> = None;
+    let mut fmt: Option<WavFormat> = None;
     let mut data_size: Option<u32> = None;
+    let mut fact_samples: Option<u32> = None;
     let mut pos = 12usize;
     while pos + 8 <= payload.len() {
         let id = &payload[pos..pos + 4];
@@ -249,34 +271,59 @@ fn wav_length(payload: &[u8]) -> Result<TrackLength, String> {
                 String::from_utf8_lossy(id)
             ));
         }
+        let u16_at = |at: usize| u16::from_le_bytes([payload[at], payload[at + 1]]);
+        let u32_at = |at: usize| u32::from_le_bytes(payload[at..at + 4].try_into().unwrap());
         if id == b"fmt " && size >= 16 {
-            let format = u16::from_le_bytes(payload[body..body + 2].try_into().unwrap());
-            let channels = u16::from_le_bytes(payload[body + 2..body + 4].try_into().unwrap());
-            let rate = u32::from_le_bytes(payload[body + 4..body + 8].try_into().unwrap());
-            let block_align = u16::from_le_bytes(payload[body + 12..body + 14].try_into().unwrap());
-            fmt = Some((format, channels, rate, block_align));
+            let tag = u16_at(body);
+            let sub_format = if tag == WAVE_FORMAT_EXTENSIBLE {
+                if size < 40 {
+                    return Err("WAV extensible fmt chunk is shorter than 40 bytes".to_string());
+                }
+                Some(payload[body + 24..body + 40].try_into().unwrap())
+            } else {
+                None
+            };
+            fmt = Some(WavFormat {
+                tag,
+                channels: u16_at(body + 2),
+                rate: u32_at(body + 4),
+                block_align: u16_at(body + 12),
+                sub_format,
+            });
         } else if id == b"data" {
             data_size = Some(size as u32);
+        } else if id == b"fact" && size >= 4 {
+            fact_samples = Some(u32_at(body));
         }
         pos = body + size + (size & 1);
     }
-    let (format, channels, rate, block_align) =
-        fmt.ok_or_else(|| "WAV has no fmt chunk".to_string())?;
-    if !WAV_FRAME_TAGS.contains(&format) {
+    let fmt = fmt.ok_or_else(|| "WAV has no fmt chunk".to_string())?;
+    let length = |codec: &'static str, frames: u32| TrackLength {
+        codec,
+        frames: u64::from(frames),
+        sample_rate: fmt.rate,
+        channels: u32::from(fmt.channels),
+    };
+    let is_frame_format = match fmt.sub_format {
+        Some(guid) if guid == SUBFORMAT_AT9 => {
+            let samples =
+                fact_samples.ok_or_else(|| "ATRAC9 WAV has no fact chunk".to_string())?;
+            return Ok(length("AT9", samples));
+        }
+        Some(guid) => guid == SUBFORMAT_PCM || guid == SUBFORMAT_FLOAT,
+        None => WAV_FRAME_TAGS.contains(&fmt.tag),
+    };
+    if !is_frame_format {
         return Err(format!(
-            "WAV format tag 0x{format:04X} is compressed; its length cannot be read"
+            "WAV format tag 0x{:04X} is not PCM, float or ATRAC9; its length cannot be read",
+            fmt.tag
         ));
     }
     let data_size = data_size.ok_or_else(|| "WAV has no data chunk".to_string())?;
-    if block_align == 0 {
+    if fmt.block_align == 0 {
         return Err("WAV blockAlign is 0".to_string());
     }
-    Ok(TrackLength {
-        codec: "WAV",
-        frames: u64::from(data_size / u32::from(block_align)),
-        sample_rate: rate,
-        channels: u32::from(channels),
-    })
+    Ok(length("WAV", data_size / u32::from(fmt.block_align)))
 }
 
 /// BNSF: `BNSF`, u32 BE size, codec tag, then big-endian chunks; `sfmt` holds
@@ -374,119 +421,6 @@ pub fn read_audio_tracks(bytes: &[u8]) -> Result<Vec<AudioTrack>, String> {
         });
     }
     Ok(tracks)
-}
-
-/// A new pilot-voice bank needs a proven TONE donor record.
-/// The documented 336-byte `0x19` name slot is a BGM append, not a pilot-voice
-/// template. Emitting one empty cue per audio track is not a loadable bank.
-pub fn synthesize_pilot_voice_bank_from_audio(_audio: &[u8]) -> Result<Vec<u8>, String> {
-    Err("no proven TONE donor; refusing to write an empty nus3bank".to_string())
-}
-
-/// BGM appends use a `0x19` name slot. That width is not a pilot-voice template.
-const BGM_NAME_SLOT_WIDTH: usize = 0x19;
-
-/// No measured width is a proven pilot-voice TONE slot. Zero is not a real slot;
-/// the check stays data-dependent so a future proven width can replace this.
-const PROVEN_PILOT_VOICE_NAME_SLOT: usize = 0;
-
-fn pilot_voice_name_slot_proven(widths: &[usize]) -> bool {
-    !widths.is_empty() && widths.iter().all(|width| *width == PROVEN_PILOT_VOICE_NAME_SLOT)
-}
-
-/// Clone a donor TONE onto `new_cue_names` only when every name slot has a
-/// proven pilot-voice width. Until that fixture exists, this refuses. It does
-/// not emit one empty file per cue.
-pub fn clone_pilot_voice_bank_from_donor(
-    donor: &[u8],
-    new_cue_names: &[String],
-) -> Result<Vec<u8>, String> {
-    let _sites = cue_sites(donor)?;
-    let widths = tone_name_slot_widths(donor)?;
-    let listed = if widths.is_empty() {
-        "none".to_string()
-    } else {
-        widths
-            .iter()
-            .map(|width| format!("{width:#x}"))
-            .collect::<Vec<_>>()
-            .join(",")
-    };
-    let why = if widths.iter().any(|width| *width == BGM_NAME_SLOT_WIDTH) {
-        "0x19 is a BGM name slot, not a pilot-voice template"
-    } else if pilot_voice_name_slot_proven(&widths) {
-        "slot width matched a placeholder that is not a pilot-voice template"
-    } else {
-        "name slot width is not a proven pilot-voice template"
-    };
-    Err(format!(
-        "no proven TONE donor; refusing to write an empty nus3bank ({why}; measured {listed}; {} new cues)",
-        new_cue_names.len()
-    ))
-}
-
-/// Write the cloned bank and its structure json. A refused template returns
-/// before either file is created.
-pub fn write_cloned_pilot_voice_bank(
-    donor_bank_path: &Path,
-    donor_pack_path: &Path,
-    new_cue_names: &[String],
-    save_path: &Path,
-    structure_path: &Path,
-    hash_name: &str,
-    inner_name: &str,
-) -> Result<(), String> {
-    let donor = fs::read(donor_bank_path)
-        .map_err(|err| format!("Failed to read {}: {err}", donor_bank_path.display()))?;
-    let bytes = clone_pilot_voice_bank_from_donor(&donor, new_cue_names)?;
-    let pack = fs::read(donor_pack_path)
-        .map_err(|err| format!("Failed to read {}: {err}", donor_pack_path.display()))?;
-    let source_name = donor_pack_path
-        .file_name()
-        .and_then(|name| name.to_str())
-        .unwrap_or("donor.fhm2d");
-    let extracted = extract_fhm2d_to_memory_impl(&pack, source_name, Some(Fhm2dFormat::Sound))?;
-    if let Some(parent) = save_path.parent() {
-        if !parent.as_os_str().is_empty() {
-            fs::create_dir_all(parent)
-                .map_err(|err| format!("Failed to create {}: {err}", parent.display()))?;
-        }
-    }
-    fs::write(save_path, bytes)
-        .map_err(|err| format!("Failed to write {}: {err}", save_path.display()))?;
-    let folder_name = save_path
-        .parent()
-        .and_then(|path| path.file_name())
-        .and_then(|name| name.to_str())
-        .unwrap_or(hash_name);
-    write_one_file_pack_structure(
-        structure_path,
-        hash_name,
-        folder_name,
-        extracted.meta_header,
-        extracted.unk_count,
-        ".nus3bank",
-        inner_name,
-    )
-}
-
-fn tone_name_slot_widths(bytes: &[u8]) -> Result<Vec<usize>, String> {
-    let sections = walk_bank_sections(bytes)?;
-    let tone = sections
-        .iter()
-        .find(|(magic, _, _, _)| magic_is(magic, b"TONE"))
-        .map(|(_, _, _, tone)| tone.as_slice())
-        .ok_or_else(|| "nus3bank has no TONE section".to_string())?;
-    let names = cue_names(tone);
-    let mut widths = Vec::with_capacity(names.len());
-    for (index, (name_at, _)) in names.iter().enumerate() {
-        let end = names
-            .get(index + 1)
-            .map(|(next, _)| *next)
-            .unwrap_or(tone.len());
-        widths.push(end.saturating_sub(*name_at));
-    }
-    Ok(widths)
 }
 
 pub fn sync_bank(bank: &[u8], audio: &[u8]) -> Result<(Vec<u8>, SyncReport), String> {
@@ -682,7 +616,8 @@ fn cue_names(tone: &[u8]) -> Vec<(usize, String)> {
     names
 }
 
-fn walk_bank_sections(bytes: &[u8]) -> Result<Vec<(Vec<u8>, u32, usize, Vec<u8>)>, String> {
+/// `(magic, size, payload offset, payload)` for every BANKTOC section, in TOC order.
+pub(crate) fn walk_bank_sections(bytes: &[u8]) -> Result<Vec<(Vec<u8>, u32, usize, Vec<u8>)>, String> {
     if bytes.len() < 0x18 || &bytes[0..4] != b"NUS3" || &bytes[8..12] != b"BANK" {
         return Err("not a NUS3 BANK".to_string());
     }

@@ -5,23 +5,26 @@ import {
   cueIdFromCueName,
   removeCue,
   replaceCueId,
-  type VoiceOrderCue,
+  voiceOrderSelfName,
+  type SituationCue,
   type VoiceOrderSituation,
 } from "./voiceOrderTableDocument";
 
-const cues: VoiceOrderCue[] = [
-  { cueId: 1, flags: 0 },
-  { cueId: 2, flags: 4 },
+const cues: SituationCue[] = [
+  { cueId: 1, defer: 0 },
+  { cueId: 2, defer: 4 },
 ];
 
 function situation(): VoiceOrderSituation {
   return {
     situationId: 0x4c9a9d5b,
-    volumePercent: 100,
-    param50: 50,
-    param100: 100,
-    gapBeforeVolume: [0, 0, 0, 0, 0, 0, 0, 0],
-    gapBeforeCues: new Array(0x18).fill(0),
+    condition: { kind: "always", key: 0 },
+    playerChance: 60,
+    otherChance: 30,
+    param14: 700,
+    flag18: false,
+    hear: { own: true, team: false, all: false, target: true },
+    flag2c: true,
     cues,
   };
 }
@@ -35,17 +38,21 @@ describe("voice order cue edits", () => {
     expect(cueIdFromCueName("   ")).toBeNull();
   });
 
-  it("replaces one cue id and leaves the others", () => {
+  it("replaces one cue id and keeps its defer", () => {
     expect(replaceCueId(cues, 1, 0xca143fc8)).toEqual([
-      { cueId: 1, flags: 0 },
-      { cueId: 0xca143fc8, flags: 4 },
+      { cueId: 1, defer: 0 },
+      { cueId: 0xca143fc8, defer: 4 },
     ]);
   });
 
   it("appends an empty cue and can remove it", () => {
     const added = appendCue(situation());
-    expect(added.cues).toEqual([...cues, { cueId: 0, flags: 0 }]);
+    expect(added.cues).toEqual([...cues, { cueId: 0, defer: 0 }]);
     expect(added.situationId).toBe(situation().situationId);
     expect(removeCue(added, 2).cues).toEqual(cues);
+  });
+
+  it("names a new voice's vot after its stem", () => {
+    expect(voiceOrderSelfName("VO_1001_P01_0")).toBe("vo_1001_p01_0_01");
   });
 });

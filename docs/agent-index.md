@@ -326,6 +326,15 @@ Use `docs/` as the first source of project truth:
   `docs/adr/0010-mbon-gvs-isolated-workspaces.md`; handoff
   `docs/agent-sessions/2026-10-01-mbon-gvs-workspaces.md`. Provenance notices:
   `python tools/stamp_mbon_gvs_notices.py --check`.
+- `docs/mbon-gvs/pilot-voice-port.md` — GVS pilot voices → Over Boost plan:
+  GVS voice resource table, `NTXL` text decoding (pilot / voice actor names),
+  vot / KPKP / stream chain, `GVS_` naming, conversion rules, task list for
+  TAURI and EXVS2-Audio-Editor, inventory of 159 slots and 135
+  `character_list` rows.
+- `docs/mbon-gvs/pilot-voice-port-process.md` — how the GVS voice port was
+  built (`src-tauri/src/gvs/voice_port/`, `gvs_voice_port` CLI, GVS Voice
+  port tab, Audio Editor `--convert-bnsf-dir`), the 2026-10-17 run results and
+  the `E:\XB\mod\gvs_voice` layout for later edits.
 - `docs/mbon-gvs/stage-port.md` — MBON stage → Over Boost stage port
   (`mbon_stage_port` CLI): stage list / package / manifest / VCL / STPP / STGP /
   object layouts, NUD vertex-clump fix, material recipes, `plan_param.spbin`

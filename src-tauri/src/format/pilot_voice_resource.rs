@@ -11,7 +11,7 @@
 //! global constant `0x147BC38E`. Spec: `docs/exvs2-audio-voice-bgm-indexing.md`.
 
 use crate::format::param_entry_schema::read_u32_le;
-use crate::format::raw_path_id::{backup_orig, crc32_ieee, parse_voice_stem};
+use crate::format::raw_path_id::{backup_orig, crc32_ieee, parse_voice_stem, GVS_STEM_PREFIX};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs;
@@ -251,21 +251,28 @@ fn discover_vrtbl(folder: &Path) -> Result<PathBuf, String> {
     })
 }
 
-fn stem_for_voice_key(voice_key: u32) -> Option<&'static str> {
+/// `VO_%04d_%c%02d_%d` or `GVS_%02d_P%02d_%d` whose CRC32 is `voice_key`.
+/// Vanilla rows use work 0..199; OB pilot voices also use 900 and 1000..=2113;
+/// voices ported from GVS use the `GVS_` stems.
+pub fn stem_for_voice_key(voice_key: u32) -> Option<&'static str> {
     static MAP: OnceLock<HashMap<u32, String>> = OnceLock::new();
     MAP.get_or_init(build_voice_stem_map)
         .get(&voice_key)
         .map(String::as_str)
 }
 
-fn build_voice_stem_map() -> HashMap<u32, String> {
-    let mut map = HashMap::with_capacity(324_000);
+fn pilot_voice_work_ids() -> Vec<u32> {
     let mut works: Vec<u32> = (0..200).collect();
-    for extra in [900u32, 1000] {
-        if !works.contains(&extra) {
-            works.push(extra);
-        }
-    }
+    works.push(900);
+    works.extend(1000..=2113);
+    works.sort_unstable();
+    works.dedup();
+    works
+}
+
+fn build_voice_stem_map() -> HashMap<u32, String> {
+    let works = pilot_voice_work_ids();
+    let mut map = HashMap::with_capacity(works.len() * 2 * 80 * 10 + 100 * 100 * 10);
     for work in works {
         for kind in ['P', 'N'] {
             for slot in 0..80u32 {
@@ -273,6 +280,14 @@ fn build_voice_stem_map() -> HashMap<u32, String> {
                     let stem = format!("VO_{work:04}_{kind}{slot:02}_{variant}");
                     map.insert(crc32_ieee(stem.as_bytes()), stem);
                 }
+            }
+        }
+    }
+    for series in 0..100u32 {
+        for pilot in 0..100u32 {
+            for variant in 0..10u32 {
+                let stem = format!("{GVS_STEM_PREFIX}{series:02}_P{pilot:02}_{variant}");
+                map.insert(crc32_ieee(stem.as_bytes()), stem);
             }
         }
     }

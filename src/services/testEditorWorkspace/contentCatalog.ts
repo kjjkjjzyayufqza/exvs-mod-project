@@ -171,6 +171,72 @@ export const WORKSPACE_CONTENT_CATALOG = Object.freeze({
     defaultPackName: "pilot_name_list",
     label: "Pilot Name List",
   },
+  // GUI tables. The backend finds each payload through the structure JSON by
+  // fileIndex, so no relativeFilePath is pinned.
+  "hud-id-table": {
+    id: "hud-id-table",
+    routeId: "gui.hud-index",
+    hashHex: "0x1BC41B9E",
+    relativeFilePath: null,
+    defaultPackName: "hudidtable",
+    label: "HUD Index",
+  },
+  "hud-list": {
+    id: "hud-list",
+    routeId: "list.hud",
+    hashHex: "0x54440854",
+    relativeFilePath: null,
+    defaultPackName: "hud_list",
+    label: "Battle HUD Skins",
+  },
+  "shougou-list": {
+    id: "shougou-list",
+    routeId: "list.gui-collections",
+    hashHex: "0x0C948B3A",
+    relativeFilePath: null,
+    defaultPackName: "shougou_list",
+    label: "Title List",
+  },
+  "tag-list": {
+    id: "tag-list",
+    routeId: "list.gui-collections",
+    hashHex: "0xE49263F1",
+    relativeFilePath: null,
+    defaultPackName: "tag_list",
+    label: "Tag List",
+  },
+  "stamp-list": {
+    id: "stamp-list",
+    routeId: "list.gui-collections",
+    hashHex: "0xED5C1B36",
+    relativeFilePath: null,
+    defaultPackName: "stamp_list",
+    label: "Stamp List",
+  },
+  "skill-list": {
+    id: "skill-list",
+    routeId: "list.gui-collections",
+    hashHex: "0xB338D64D",
+    relativeFilePath: null,
+    defaultPackName: "skill_list",
+    label: "Skill List",
+  },
+  "reward-image-list": {
+    id: "reward-image-list",
+    routeId: "list.gui-collections",
+    hashHex: "0x89407144",
+    relativeFilePath: null,
+    defaultPackName: "ob_89407144",
+    label: "Reward Image List",
+  },
+  "number-image-list": {
+    id: "number-image-list",
+    routeId: "list.gui-collections",
+    hashHex: "0x1E21646B",
+    relativeFilePath: null,
+    defaultPackName: "ob_1e21646b",
+    label: "Number Image List",
+  },
 } as const);
 
 export type WorkspaceContentId = keyof typeof WORKSPACE_CONTENT_CATALOG;

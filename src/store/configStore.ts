@@ -20,6 +20,12 @@ import {
   writeCameraPreviewViewZoomMirror,
 } from "@/page/TestEditor/components/camera-table/cameraPreviewSettings";
 import {
+  GUI_PACK_THUMB_SIZE_SETTING_KEY,
+  normalizeGuiPackThumbSize,
+  readGuiPackThumbSizeMirror,
+  writeGuiPackThumbSizeMirror,
+} from "@/page/TestEditor/components/gui-packs/guiPackThumbSettings";
+import {
   APP_LOCALE_STORE_KEY,
   normalizeAppLocale,
   readAppLocaleMirror,
@@ -74,6 +80,7 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
   sceneEditPreviewRenderStyle: DEFAULT_EDITOR_PREVIEW_RENDER_STYLE,
   unitModelPreviewRenderStyle: DEFAULT_EDITOR_PREVIEW_RENDER_STYLE,
   cameraPreviewViewZoom: readCameraPreviewViewZoomMirror(),
+  guiPackThumbSize: readGuiPackThumbSizeMirror(),
   sidebarOpen: readSidebarOpenMirror(),
   locale: readAppLocaleMirror(),
 
@@ -108,6 +115,8 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
       await _store.get(CAMERA_PREVIEW_VIEW_ZOOM_SETTING_KEY),
     );
     writeCameraPreviewViewZoomMirror(cameraPreviewViewZoom);
+    const guiPackThumbSize = normalizeGuiPackThumbSize(await _store.get(GUI_PACK_THUMB_SIZE_SETTING_KEY));
+    writeGuiPackThumbSizeMirror(guiPackThumbSize);
     const storedSidebarOpen = await _store.get(SIDEBAR_OPEN_STORE_KEY);
     const sidebarOpen = storedSidebarOpen === undefined ? true : Boolean(storedSidebarOpen);
     writeSidebarOpenMirror(sidebarOpen);
@@ -132,6 +141,7 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
       sceneEditPreviewRenderStyle,
       unitModelPreviewRenderStyle,
       cameraPreviewViewZoom,
+      guiPackThumbSize,
       sidebarOpen,
       locale,
     });
@@ -188,6 +198,11 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
       const cameraPreviewViewZoom = normalizeCameraPreviewViewZoom(value);
       writeCameraPreviewViewZoomMirror(cameraPreviewViewZoom);
       set({ cameraPreviewViewZoom });
+    }
+    if (key === GUI_PACK_THUMB_SIZE_SETTING_KEY) {
+      const guiPackThumbSize = normalizeGuiPackThumbSize(value);
+      writeGuiPackThumbSizeMirror(guiPackThumbSize);
+      set({ guiPackThumbSize });
     }
   },
 
@@ -249,6 +264,22 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
       await store.set(CAMERA_PREVIEW_VIEW_ZOOM_SETTING_KEY, normalized);
       await store.save();
     }
+  },
+
+  setGuiPackThumbSize: async (size: number, persist: boolean) => {
+    const normalized = normalizeGuiPackThumbSize(size);
+    set({ guiPackThumbSize: normalized });
+    if (!persist) return;
+    writeGuiPackThumbSizeMirror(normalized);
+    if (!get().store) {
+      await get().initStore();
+    }
+    const { store } = get();
+    if (!store) {
+      throw new Error("Config store failed to initialize");
+    }
+    await store.set(GUI_PACK_THUMB_SIZE_SETTING_KEY, normalized);
+    await store.save();
   },
 
   setSidebarOpen: async (open: boolean) => {

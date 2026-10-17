@@ -161,10 +161,13 @@ pub fn derive_pilot_voice_entry(voice_stem: &str) -> Result<RawPathIdEntry, Stri
 
 pub fn derive_pilot_voice_source(voice_stem: &str) -> Result<(String, String), String> {
     let stem = parse_voice_stem(voice_stem)?;
-    let digits = &stem[3..7];
+    let folder = match stem.strip_prefix(GVS_STEM_PREFIX) {
+        Some(rest) => format!("gvs_{}", &rest[..2]),
+        None => format!("vo_{}", &stem[3..7]),
+    };
     Ok((
         format!("STREAMPATH_ST_{stem}"),
-        format!("091waveform/voice/pilot/vo_{digits}/{stem}_01_ST_01.nus3audio"),
+        format!("091waveform/voice/pilot/{folder}/{stem}_01_ST_01.nus3audio"),
     ))
 }
 
@@ -564,23 +567,34 @@ pub fn backup_orig(path: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// Stems of pilot voices ported from GVS (PS4 Gundam Versus): `GVS_01_P01_0`.
+pub const GVS_STEM_PREFIX: &str = "GVS_";
+
+/// An OB stem `VO_1000_P01_0` (`P` or `N`), or a GVS port stem `GVS_01_P01_0`
+/// (series and pilot of the GVS voice key `VO_01_P01`, then a variant digit).
 pub fn parse_voice_stem(voice_stem: &str) -> Result<String, String> {
     let compact: String = voice_stem.chars().filter(|c| !c.is_whitespace()).collect();
     let upper = compact.to_ascii_uppercase();
     let bytes = upper.as_bytes();
-    let kind = bytes.get(8).copied();
-    let kind_ok = kind == Some(b'P') || kind == Some(b'N');
-    let valid = bytes.len() == 13
+    let digits = |range: std::ops::Range<usize>| bytes[range].iter().all(u8::is_ascii_digit);
+    let ob_stem = bytes.len() == 13
         && bytes.starts_with(b"VO_")
-        && bytes[3..7].iter().all(u8::is_ascii_digit)
+        && digits(3..7)
         && bytes[7] == b'_'
-        && kind_ok
-        && bytes[9..11].iter().all(u8::is_ascii_digit)
+        && matches!(bytes[8], b'P' | b'N')
+        && digits(9..11)
         && bytes[11] == b'_'
-        && bytes[12].is_ascii_digit();
-    if !valid {
+        && digits(12..13);
+    let gvs_stem = bytes.len() == 12
+        && bytes.starts_with(GVS_STEM_PREFIX.as_bytes())
+        && digits(4..6)
+        && &bytes[6..8] == b"_P"
+        && digits(8..10)
+        && bytes[10] == b'_'
+        && digits(11..12);
+    if !ob_stem && !gvs_stem {
         return Err(format!(
-            "Voice stem must look like VO_1000_P01_0, got {voice_stem}"
+            "Voice stem must look like VO_1000_P01_0 or GVS_01_P01_0, got {voice_stem}"
         ));
     }
     Ok(upper)

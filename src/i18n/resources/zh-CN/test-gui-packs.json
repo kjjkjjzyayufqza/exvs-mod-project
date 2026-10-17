@@ -1,0 +1,175 @@
+{
+  "common": {
+    "cancel": "取消",
+    "reload": "重新加载",
+    "save": "保存",
+    "saving": "正在保存…",
+    "loading": "正在加载…",
+    "thumbSize": "缩略图大小",
+    "setWorkspace": "请先设置 EXVS2 Workspace 文件夹。",
+    "notInitializedTitle": "此表还不在工作区中",
+    "notInitialized": "包 {{hash}} 还不在工作区中。请用“初始化包”从 OB dplcache 解包。",
+    "loadFailed": "无法读取此表",
+    "legacyReadOnly": "此包使用旧版工作区布局，为只读。请先迁移到当前布局。"
+  },
+  "context": {
+    "workspace": "设置 EXVS2 Workspace 文件夹后才能查找 GUI 包。",
+    "dplcache": "请在设置中填写 OB dplcache 文件夹以查找 GUI 包。填写前无法编辑。"
+  },
+  "folder": {
+    "target": "目标文件夹",
+    "checking": "正在检查目标文件夹…",
+    "taken": "此文件夹已存在，里面有其他文件（例如另一个包的文件夹）。请换一个文件夹名称。"
+  },
+  "init": {
+    "initPack": "初始化包",
+    "initializing": "正在初始化…",
+    "rename": "重命名 0.bin",
+    "renaming": "正在重命名…",
+    "setDplcache": "请先在设置中填写 OB dplcache 文件夹。",
+    "unpacked": "包已解到工作区。",
+    "alreadyNamed": "文件已经是正式名称。",
+    "renamed": "已重命名：{{names}}"
+  },
+  "source": {
+    "resolving": "正在查找…",
+    "empty": "无",
+    "workspace": "工作区",
+    "obMod": "OB mod",
+    "dplcache": "dplcache",
+    "missing": "缺失"
+  },
+  "type": {
+    "image": "image",
+    "lmb": "LMB",
+    "other": "other"
+  },
+  "mismatch": {
+    "empty": "此处不允许包 ID 为 0。",
+    "missing": "此包不在工作区、OB mod 文件夹或 dplcache 中。",
+    "type": "包类型不符；此列需要类型 {{type}}。"
+  },
+  "cell": {
+    "noPack": "无包",
+    "noFiles": "空包：没有任何文件",
+    "repoint": "改指向其他包",
+    "clone": "克隆并改指向",
+    "textures": "编辑贴图"
+  },
+  "picker": {
+    "title": "改指向 HUD 类型",
+    "titleFor": "改指向 {{field}}",
+    "subtitle": "当前 {{current}} · 需要包类型 {{type}}",
+    "noSelection": "选择一个包，或输入 8 位十六进制 ID。双击包即可使用。",
+    "clear": "设为无（0）",
+    "use": "使用此包",
+    "searchPlaceholder": "按名称、十六进制 ID 或包路径搜索",
+    "workspaceOnly": "只看工作区",
+    "loading": "正在加载包…",
+    "count": "{{count}} 个包",
+    "noResults": "没有匹配的包。"
+  },
+  "clone": {
+    "title": "克隆 GUI 包",
+    "subtitle": "以新 ID 复制此包，并让这一行指向副本。原包保持不变。",
+    "donor": "源包",
+    "consumer": "用于行",
+    "name": "副本名称",
+    "nameHint": "副本在工作区中的文件夹和 structure 名称。",
+    "packagePath": "包路径",
+    "packagePathHint": "源包所在的 009gui 文件夹；副本放在它旁边。",
+    "afterClone": "克隆后请保存表以保留新包 ID，然后重新打包表和新包。",
+    "clone": "克隆",
+    "cloning": "正在克隆…",
+    "cloned": "已将 {{name}} 克隆为 {{hash}}"
+  },
+  "textures": {
+    "title": "贴图：{{name}}",
+    "resolving": "正在查找包…",
+    "missing": "此包不在工作区、OB mod 文件夹或 dplcache 中。",
+    "notInWorkspace": "此包还没有解到工作区。",
+    "extractInPlaceNotice": "解包会保留包 ID，修改后的贴图会在游戏中替换原包。如需保留原包，请从表格行克隆此包。",
+    "extractName": "文件夹名称",
+    "extract": "解包到工作区",
+    "extracting": "正在解包…",
+    "extracted": "已解包 {{name}}",
+    "emptyPackTitle": "此包没有任何文件",
+    "emptyPackBody": "游戏本身就有一些空壳包，这里没有可编辑或解包的内容。如果这一行需要显示内容，请把它改指向一个有文件的包。",
+    "loadFailed": "无法读取包内文件",
+    "inPlaceNotice": "替换后的贴图保持原宽高、格式和 mip 数。LMB 文件原样保留。",
+    "otherKind": "文件",
+    "lmbOpaque": "LMB 文件：逐字节保留",
+    "working": "处理中…",
+    "replace": "用 PNG 替换",
+    "export": "导出 PNG",
+    "exportOne": "将 {{name}} 导出为 PNG",
+    "exportAll": "全部导出 PNG",
+    "exported": "已导出 {{path}}",
+    "exportedAll": "已导出 {{count}} 个 PNG 到 {{path}}",
+    "pickPng": "{{name}} 的 PNG",
+    "replaced": "已替换 {{name}}（{{width}}×{{height}}）",
+    "openFolder": "打开包文件夹",
+    "countTextures": "{{count}} 张贴图",
+    "countLmb": "{{count}} 个 LMB",
+    "countOther": "{{count}} 个其他",
+    "mips": "mips {{count}}"
+  },
+  "hudIndex": {
+    "title": "HUD 索引",
+    "summary": "{{count}} 个 HUD 类型 · {{changed}} 处修改",
+    "hint": "每个 HUD 类型打开这里列出的画面包。可改指向其他 LMB 画面包（类型 1000），或先克隆其包再改贴图，原包不受影响。",
+    "hudType": "HUD 类型",
+    "pack": "画面包",
+    "members": "文件",
+    "readOnly": "OB 中不存在此包；只读",
+    "memberCounts": "{{textures}} 贴图 · {{lmb}} LMB",
+    "saved": "已保存 {{count}} 处 HUD 索引修改。重新打包 hudidtable 后生效。"
+  },
+  "fieldTable": {
+    "title": {
+      "hud-skins": "战斗 HUD 皮肤",
+      "collections": "GUI 收集表"
+    },
+    "hint": {
+      "hud-skins": "每个皮肤编号加载 dpl_id 中的 LMB 画面包。可改指向或克隆其包后重新上色。默认皮肤（编号 0）必须保持启用。",
+      "collections": "称号、tag、stamp、技能和奖励图片。只能修改包列和启用标志；编号和名称只读。"
+    },
+    "table": "表",
+    "switchBlocked": "请先保存或重新加载，再切换表。",
+    "summaryRows": "{{count}} 行",
+    "summaryShown": "显示 {{count}} 行",
+    "summaryChanged": "{{count}} 个单元格已修改",
+    "searchPlaceholder": "搜索编号、行 ID、名称或包",
+    "changedOnly": "只看已修改的行",
+    "noMatch": "没有符合筛选条件的行。",
+    "empty": "此表没有任何行。",
+    "clearFilter": "清除筛选",
+    "number": "编号",
+    "rowId": "行 ID",
+    "label": "名称",
+    "enabled": "已启用",
+    "enabledFor": "编号 {{number}} 是否启用",
+    "defaultRowLocked": "默认 HUD 皮肤必须保持启用。",
+    "saved": "已保存 {{count}} 个单元格修改。重新打包表所在的包后生效。"
+  },
+  "tables": {
+    "hud-list": "hud_list：战斗 HUD 皮肤",
+    "shougou-titles": "shougou_list file 0：称号",
+    "shougou-list-1": "shougou_list file 1",
+    "shougou-list-2": "shougou_list file 2",
+    "shougou-list-3": "shougou_list file 3",
+    "tag-list-0": "tag_list file 0",
+    "tag-list-1": "tag_list file 1",
+    "tag-list-2": "tag_list file 2",
+    "stamp-list": "stamp_list：stamp",
+    "skill-list": "skill_list：技能",
+    "reward-images-0": "0x89407144 file 0：奖励图片",
+    "reward-images-1": "0x89407144 file 1：奖励图片",
+    "number-images": "0x1E21646B：编号图片"
+  },
+  "images": {
+    "title": "GUI 图片",
+    "setupTitle": "包查找未开启",
+    "hint": "列出工作区和名称表中的所有 009gui 包。打开一个包即可用 PNG 替换或导出贴图；输入 8 位十六进制 ID 可打开没有名称的包。"
+  }
+}

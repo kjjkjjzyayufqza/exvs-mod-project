@@ -20,7 +20,8 @@
       "stage-icon-list": "关卡图标列表",
       "stage-list": "关卡列表",
       "triad-route": "任务",
-      "param-editor": "参数编辑器"
+      "param-editor": "参数编辑器",
+      "gvs-voice-port": "GVS 语音移植"
     },
     "loading": "加载中...",
     "reload": "重新加载",
@@ -147,6 +148,78 @@
     "triad": {
       "tables": "任务表",
       "briefings": "任务简报"
+    },
+    "voicePort": {
+      "intro": "把全部 GVS 驾驶员语音以 GVS_SS_Pnn_0 语音槽移植到 Over Boost mod 文件夹。每一步都只读写 mod 文件夹；gvs_voice 里的计划文件用来选择语音槽和修改名字。",
+      "planFile": "计划与暂存",
+      "paths": {
+        "gvsRoot": "GVS 游戏文件夹",
+        "workspace": "Over Boost mod 文件夹",
+        "gameData": "Over Boost data/x64 文件夹",
+        "modDir": "重新打包输出文件夹",
+        "audioEditor": "EXVS2-Audio-Editor 程序"
+      },
+      "hints": {
+        "gvsRoot": "含 archives/ 和 <sha1>.nus3audio 音频流的文件夹",
+        "workspace": "已解包 090sound、raw_path_id 和 012list（E:\\XB\\mod）",
+        "gameData": "含 dplcache_release；BNSF 音频流会复制到这里",
+        "modDir": "包写入这里（data/x64/mod）",
+        "audioEditor": "带 tools 文件夹的 exvs2_audio_editor.exe"
+      },
+      "steps": {
+        "plan": "计划",
+        "stage": "暂存音频",
+        "convert": "转换为 BNSF",
+        "build": "构建",
+        "deploy": "部署"
+      },
+      "replacePlan": "替换现有计划",
+      "convertAgain": "重新转换已有 BNSF 的音频流",
+      "converting": "已完成 {{done}} / {{total}} 个音频流，失败 {{failed}} 个。",
+      "toggle": "更新语音槽",
+      "noPlan": "选择文件夹后运行“计划”。",
+      "noReport": "运行“构建”后查看报告。",
+      "search": "搜索语音槽、驾驶员、声优或机体",
+      "enableShown": "启用显示的",
+      "disableShown": "停用显示的",
+      "unbound": "没有语音",
+      "views": {
+        "slots": "语音槽",
+        "missing": "不在数据中",
+        "bindings": "角色列表",
+        "report": "构建报告"
+      },
+      "columns": {
+        "stem": "语音槽",
+        "pilot": "驾驶员",
+        "actor": "声优",
+        "units": "机体",
+        "tracks": "音轨",
+        "size": "AT9 大小",
+        "reason": "原因",
+        "entry": "条目 id",
+        "character": "角色",
+        "rule": "规则",
+        "situations": "情境",
+        "dialogues": "对话",
+        "lipSync": "口型",
+        "unresolved": "不在 bank 中的 cue"
+      },
+      "rules": {
+        "firstPilot": "第一驾驶员",
+        "soleSlot": "机体唯一的语音槽"
+      },
+      "tables": "语音行 {{voiceRows}}，音频流行 {{streamRows}}，驾驶员分组值 +{{pilotValues}}，角色分组值 +{{characterValues}}，绑定的 character_list 行 {{bound}}，待打包 {{packs}} 个。",
+      "jsonMissing": "character_list.json 没有行 {{rows}}；这些行只改了 .bin。",
+      "deployTitle": "部署语音移植",
+      "deployBody": "把 BNSF 音频流复制到 {{gameData}}/091waveform/voice/pilot，并把全部语音包以及 090sound、raw_path_id、character_list 包重新打包到 {{modDir}}。被替换的包会先备份。",
+      "result": {
+        "plan": "{{slots}} 个语音槽，{{missingSlots}} 个不在数据中，{{tracks}} 条音轨（{{size}}），{{characterBindings}} 行 character_list 待绑定。",
+        "stage": "复制 {{streamsCopied}} 个音频流，保留 {{streamsKept}} 个（{{size}}），{{votPacks}} 个 vot 包。",
+        "convert": "{{files}} 个中转换 {{converted}} 个，保留 {{existing}} 个，用时 {{time}}。",
+        "build": "构建 {{slots}} 个语音槽，{{review}} 个需检查，绑定 {{bound}} 行 character_list，用时 {{time}}。",
+        "deploy": "复制 {{streamsCopied}} 个音频流（{{size}}），写入 {{count}} 个包，{{backups}} 个被替换的包已备份到 gvs_voice/deploy_backup。"
+      }
     },
     "briefing": {
       "count_one": "{{count}} 个简报",

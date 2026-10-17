@@ -77,10 +77,15 @@ function fileNameOf(source: string): string {
 }
 
 function previewAudioPath(stem: string): string | null {
-  const match = /^VO_(\d{4})_P(\d{2})_(\d)$/i.exec(stem.trim());
-  if (!match) return null;
-  const normalized = `VO_${match[1]}_P${match[2]}_${match[3]}`;
-  return `091waveform/voice/pilot/vo_${match[1]}/${normalized}_01_ST_01.nus3audio`;
+  const ob = /^VO_(\d{4})_P(\d{2})_(\d)$/i.exec(stem.trim());
+  if (ob) {
+    const normalized = `VO_${ob[1]}_P${ob[2]}_${ob[3]}`;
+    return `091waveform/voice/pilot/vo_${ob[1]}/${normalized}_01_ST_01.nus3audio`;
+  }
+  const gvs = /^GVS_(\d{2})_P(\d{2})_(\d)$/i.exec(stem.trim());
+  if (!gvs) return null;
+  const normalized = `GVS_${gvs[1]}_P${gvs[2]}_${gvs[3]}`;
+  return `091waveform/voice/pilot/gvs_${gvs[1]}/${normalized}_01_ST_01.nus3audio`;
 }
 
 export default function RawPathIdView({

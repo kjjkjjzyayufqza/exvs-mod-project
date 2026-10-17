@@ -1,8 +1,7 @@
 use app_lib::format::fhm2d::{extract_fhm2d_to_memory_impl, Fhm2dFormat};
 use app_lib::format::pilot_voice_bank::{
-    apply_bank_file, clone_pilot_voice_bank_from_donor, parse_bank, read_audio_tracks,
-    section_directory, set_clock, set_n_samples, synthesize_pilot_voice_bank_from_audio, sync_bank,
-    sync_bank_files, track_length, SampleEdit,
+    apply_bank_file, parse_bank, read_audio_tracks, section_directory, set_clock, set_n_samples,
+    sync_bank, sync_bank_files, track_length, SampleEdit,
 };
 use std::path::PathBuf;
 
@@ -148,40 +147,6 @@ fn differing_offsets(left: &[u8], right: &[u8]) -> Vec<usize> {
         .enumerate()
         .filter_map(|(index, (a, b))| if a != b { Some(index) } else { None })
         .collect()
-}
-
-#[test]
-fn synthesize_refuses_without_a_proven_tone_donor() {
-    let err = synthesize_pilot_voice_bank_from_audio(&[]).unwrap_err();
-    assert!(err.contains("TONE donor"));
-    assert!(err.contains("empty nus3bank"));
-}
-
-#[test]
-fn clone_refuses_a_tight_name_and_a_bgm_width_slot() {
-    let names = vec!["VO_1001_P01_CHARA_SELECT_01".to_string()];
-    let tight = clone_pilot_voice_bank_from_donor(&one_cue_bank(), &names).unwrap_err();
-    assert!(tight.contains("TONE donor"));
-    assert!(tight.contains("empty nus3bank"));
-    assert!(tight.contains("measured"));
-    assert!(!tight.contains("0x19 is a BGM"));
-
-    let mut tone = b"CueA".to_vec();
-    tone.push(0);
-    while tone.len() < 0x19 {
-        tone.push(0);
-    }
-    let bgm_width = bank_with(&tone, b"PACK");
-    let bgm = clone_pilot_voice_bank_from_donor(&bgm_width, &names).unwrap_err();
-    assert!(bgm.contains("0x19 is a BGM name slot"));
-    assert!(bgm.contains("empty nus3bank"));
-    assert!(bgm.contains("1 new cues"));
-}
-
-#[test]
-fn clone_refuses_a_buffer_that_is_not_a_bank() {
-    let err = clone_pilot_voice_bank_from_donor(&[0, 1, 2, 3], &[]).unwrap_err();
-    assert!(err.contains("not a NUS3 BANK"));
 }
 
 #[test]

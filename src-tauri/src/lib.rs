@@ -21,7 +21,7 @@ pub mod fhm2d_extract_cli;
 mod fhm2d_memory_preview;
 pub mod format;
 mod github_release;
-mod gvs;
+pub mod gvs;
 pub mod havok_cli;
 pub mod havok_collision_encode;
 pub mod havok_mesh_encode;
@@ -216,13 +216,14 @@ pub fn run() {
             commands::parse_voice_order_table,
             commands::cue_id_for_voice_order_name,
             commands::build_voice_order_table,
-            commands::write_remapped_voice_order_pack,
+            commands::export_voice_order_json,
+            commands::import_voice_order_json,
             commands::parse_pilot_voice_bank,
-            commands::list_nus3audio_track_names,
-            commands::clone_pilot_voice_bank_from_donor,
-            commands::write_cloned_pilot_voice_bank,
+            commands::plan_new_pilot_voice,
+            commands::write_new_pilot_voice,
             commands::apply_pilot_voice_bank_samples,
-            commands::sync_pilot_voice_bank_from_audio,
+            commands::rebuild_pilot_voice_bank_from_audio,
+            commands::generate_voice_order_from_bank,
             commands::parse_bgm_table_pack,
             commands::finalize_bgm_table_entry,
             commands::build_bgm_table_pack,
@@ -237,6 +238,15 @@ pub fn run() {
             commands::clone_character_gui_set,
             commands::list_workspace_gui_packs,
             commands::extract_workspace_gui_pack,
+            commands::read_gui_table,
+            commands::write_gui_table,
+            commands::read_hud_id_table,
+            commands::write_hud_id_table,
+            commands::resolve_gui_packs,
+            commands::plan_gui_pack_folder,
+            commands::clone_gui_pack_for_consumer,
+            commands::list_gui_pack_members,
+            commands::replace_gui_texture_from_png,
             stage_commands::stage_apply_rename,
             stage_commands::load_stage_bundle,
             stage_commands::read_stage_plan_param,
@@ -426,7 +436,15 @@ pub fn run() {
             gvs::tables::gvs_units,
             gvs::tables::gvs_param_tables,
             gvs::tables::gvs_bsfo_read,
-            gvs::tables::gvs_bsfo_write
+            gvs::tables::gvs_bsfo_write,
+            gvs::voice_port::commands::gvs_voice_port_plan,
+            gvs::voice_port::commands::gvs_voice_port_manifest,
+            gvs::voice_port::commands::gvs_voice_port_set_enabled,
+            gvs::voice_port::commands::gvs_voice_port_stage,
+            gvs::voice_port::commands::gvs_voice_port_convert,
+            gvs::voice_port::commands::gvs_voice_port_build,
+            gvs::voice_port::commands::gvs_voice_port_deploy,
+            gvs::voice_port::commands::gvs_voice_port_report
         ]);
 
     // Debug-only MCP bridge for AI tooling. Prefer 127.0.0.1 and a base port outside

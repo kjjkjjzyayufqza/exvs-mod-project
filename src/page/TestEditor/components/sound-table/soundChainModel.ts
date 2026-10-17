@@ -130,7 +130,10 @@ export type BgmChainSnapshot = {
   audioExists: boolean | null;
 };
 
-const VOICE_PATH_KEY = /^STREAMPATH_ST_(VO_\d{4}_[PN]\d{2}_\d)$/i;
+/** OB stems `VO_1000_P01_0` and GVS port stems `GVS_01_P01_0`. Rust `parse_voice_stem`. */
+const VOICE_STEM = String.raw`(?:VO_\d{4}_[PN]\d{2}_\d|GVS_\d{2}_P\d{2}_\d)`;
+
+const VOICE_PATH_KEY = new RegExp(`^STREAMPATH_ST_(${VOICE_STEM})$`, "i");
 
 export function pilotVoiceStemFromPathKey(key: string): string | null {
   const match = VOICE_PATH_KEY.exec(key.trim());
@@ -159,7 +162,8 @@ function buildVoiceStemMap(): Map<number, string> {
   const map = new Map<number, string>();
   const works: number[] = [];
   for (let work = 0; work < 200; work += 1) works.push(work);
-  works.push(900, 1000);
+  works.push(900);
+  for (let work = 1000; work <= 2113; work += 1) works.push(work);
   for (const work of works) {
     const workText = String(work).padStart(4, "0");
     for (const kind of ["P", "N"] as const) {
@@ -172,34 +176,80 @@ function buildVoiceStemMap(): Map<number, string> {
       }
     }
   }
+  for (let series = 0; series < 100; series += 1) {
+    const seriesText = String(series).padStart(2, "0");
+    for (let pilot = 0; pilot < 100; pilot += 1) {
+      const pilotText = String(pilot).padStart(2, "0");
+      for (let variant = 0; variant < 10; variant += 1) {
+        const stem = `GVS_${seriesText}_P${pilotText}_${variant}`;
+        map.set(crc32IeeeUint32(stem), stem);
+      }
+    }
+  }
   return map;
 }
 
 /** A stem, or a stem plus a game suffix such as `_01_ST_01`. */
-const VOICE_FILE_NAME = /^(VO_\d{4}_[PN]\d{2}_\d)(?:_[A-Za-z0-9_]+)?$/i;
+const VOICE_FILE_NAME = new RegExp(`^(${VOICE_STEM})(?:_[A-Za-z0-9_]+)?$`, "i");
 
-/** New-bank byte synthesis stays off until a proven TONE donor exists. */
-export const NEW_BANK_SYNTHESIS_READY = false;
+/** How a cue of the picked audio was found in the source voice. Rust `CueMatch`. */
+export type CueMatch = "name" | "suffix";
 
-export type VoiceBankMode = "donor" | "new";
+export type NewVoiceBankCue = {
+  name: string;
+  /** Null only when the copied record has no clock and the track length is unreadable. */
+  seconds: number | null;
+  /** Source record the TONE fields came from. Null is the bank's common layout. */
+  copiedFrom: CueMatch | null;
+};
+
+export type NewVoiceSituation = {
+  situationId: number;
+  /** Audio cue names this situation plays. */
+  cues: string[];
+};
+
+/**
+ * Rust `NewVoicePlan`: the bank and `.vot` Save writes for a picked
+ * `.nus3audio`. The bank lists every audio cue; the `.vot` is the built-in
+ * template with the audio cues of the same suffix; the lip sync is empty.
+ */
+export type NewVoicePlan = {
+  stem: string;
+  audioCuePrefix: string;
+  /** The vanilla bank that lends the shared sections and the TONE layout. */
+  bankBase: {
+    stem: string | null;
+    bankPackage: number;
+  };
+  bank: {
+    name: string;
+    id: number;
+    clockCueCount: number;
+    /** PS4 ATRAC9 tracks; the game decodes them only through libatrac9.dll. */
+    at9CueCount: number;
+    cues: NewVoiceBankCue[];
+  };
+  vot: {
+    templateVoices: number;
+    situations: NewVoiceSituation[];
+    cueRefs: number;
+  };
+  unusedAudioCues: string[];
+};
 
 export type VoiceDraft = {
   stem: string;
   sourceAudioPath: string;
-  /** File name without `.nus3audio`. Bank id is CRC32 of this plus `_bank`. */
-  originName: string;
   voiceKey: number;
   streamPathId: number;
   source: string;
   bankPackage: number;
   votPackage: number;
   dummyPackage: number;
-  bankMode: VoiceBankMode;
   saved: boolean;
-  /** Donor row copied before Save. Zero until that copy. */
-  donorVotPackage: number;
-  donorBankPackage: number;
-  donorStem: string;
+  /** What Save writes. Null until the plan is built from the picked audio. */
+  plan: NewVoicePlan | null;
 };
 
 export function voiceKeyForStem(stem: string): number {
@@ -210,23 +260,19 @@ export function streamPathIdForStem(stem: string): number {
   return crc32IeeeUint32(voicePathKeyForStem(stem));
 }
 
-export function bankPackageForNewStem(stem: string): number {
-  return bankPackageForOriginName(stem);
+/** `{STEM}_01_ST_01`: the generated bank's name, as vanilla banks name themselves. */
+export function voiceBankName(stem: string): string {
+  return `${stem.trim().toUpperCase()}_01_ST_01`;
 }
 
-/** `CRC32("{originName}_bank")`. `originName` is the picked file name without the extension. */
-export function bankPackageForOriginName(originName: string): number {
-  return crc32IeeeUint32(`${originName.trim().toUpperCase()}_bank`);
+/** Chosen pack id `CRC32("{STEM}_01_ST_01_bank")`. Not a restored vanilla package id. */
+export function bankPackageForStem(stem: string): number {
+  return crc32IeeeUint32(`${voiceBankName(stem)}_bank`);
 }
 
 /** Chosen pack id `CRC32("{STEM}_vot")`. Not a restored vanilla package id. */
 export function votPackageForStem(stem: string): number {
   return crc32IeeeUint32(`${stem.trim().toUpperCase()}_vot`);
-}
-
-/** Loose file inside the new vot pack: `{lowercase stem}_01.vot`. */
-export function voiceOrderFileName(stem: string): string {
-  return `${stem.trim().toLowerCase()}_01.vot`;
 }
 
 export function formatPackageHash(value: number): string {
@@ -267,9 +313,14 @@ export function planVoiceOrderWorkspace(workspaceRoot: string, packageId: number
   };
 }
 
-/** New-voice pack uses the same folder as an extracted donor vot. */
+/** New-voice vot pack uses the same folder as an extracted vanilla vot. */
 export function planNewVoiceOrderPack(workspaceRoot: string, stem: string): PlannedVoicePack {
   return planVoiceOrderWorkspace(workspaceRoot, votPackageForStem(stem));
+}
+
+/** File 1 of a vot pack, its `KPKP` lip-sync table, as the sound unpack names it. */
+export function voiceLipSyncPath(plan: PlannedVoicePack): string {
+  return joinPackPath(plan.folderPath, "1.bin");
 }
 
 /** One new bank pack: `091waveform/voice/pilot/0xHASH/{name}.nus3bank` and the sibling structure json. */
@@ -290,39 +341,32 @@ export function planVoiceBankWorkspace(workspaceRoot: string, packageId: number)
 }
 
 /**
- * New-voice bank folder is the plaintext stem.
- * `hashHex` stays `CRC32("{origin}_bank")` and is written as structure `HashName`.
+ * New-voice bank folder is the plaintext stem, like an unpacked vanilla bank.
+ * `hashHex` is `bankPackageForStem` and is written as structure `HashName`.
  */
-export function planNewVoiceBankPack(workspaceRoot: string, originName: string): PlannedVoicePack {
-  const packageId = bankPackageForOriginName(originName);
+export function planNewVoiceBankPack(workspaceRoot: string, stem: string): PlannedVoicePack {
+  const upper = stem.trim().toUpperCase();
+  const packageId = bankPackageForStem(upper);
   const hashHex = formatPackageHash(packageId);
-  const stem = audioFileStem(`${originName.trim()}.nus3audio`) ?? originName.trim().toUpperCase();
-  const innerName = `${originName.trim().toLowerCase()}.nus3bank`;
-  const folderPath = joinPackPath(workspaceRoot, "091waveform", "voice", "pilot", stem);
+  const innerName = `${voiceBankName(upper)}.nus3bank`;
+  const folderPath = joinPackPath(workspaceRoot, "091waveform", "voice", "pilot", upper);
   return {
     hashHex,
     packageId,
     folderPath,
     filePath: joinPackPath(folderPath, innerName),
-    structurePath: joinPackPath(workspaceRoot, "091waveform", "voice", "pilot", `${stem}_structure.json`),
+    structurePath: joinPackPath(workspaceRoot, "091waveform", "voice", "pilot", `${upper}_structure.json`),
     innerName,
     prefix: "091waveform/voice/pilot",
     routeId: "unit.waveform",
   };
 }
 
-/** Uppercase file name without `.nus3audio`, when that name contains a voice stem. */
-export function audioOriginName(fileName: string): string | null {
-  const base = fileName.replace(/\\/g, "/").split("/").pop() ?? "";
-  const match = /^(.*)\.nus3audio$/i.exec(base);
-  if (!match || !VOICE_FILE_NAME.test(match[1])) return null;
-  return match[1].toUpperCase();
-}
-
+/** Stream source of a stem: `vo_<work>/` for OB stems, `gvs_<series>/` for GVS port stems. */
 export function pilotVoiceSourceForStem(stem: string): string {
   const upper = stem.trim().toUpperCase();
-  const digits = upper.slice(3, 7);
-  return `091waveform/voice/pilot/vo_${digits}/${upper}_01_ST_01.nus3audio`;
+  const folder = upper.startsWith("GVS_") ? `gvs_${upper.slice(4, 6)}` : `vo_${upper.slice(3, 7)}`;
+  return `091waveform/voice/pilot/${folder}/${upper}_01_ST_01.nus3audio`;
 }
 
 /** True when the file name contains a voice stem. A longer game name is allowed. */
@@ -345,22 +389,17 @@ export function audioFileStem(fileName: string): string | null {
 
 export function createVoiceDraft(stem: string, sourceAudioPath: string): VoiceDraft {
   const normalized = stem.trim().toUpperCase();
-  const originName = audioOriginName(sourceAudioPath) ?? normalized;
   return {
     stem: normalized,
     sourceAudioPath,
-    originName,
     voiceKey: voiceKeyForStem(normalized),
     streamPathId: streamPathIdForStem(normalized),
     source: pilotVoiceSourceForStem(normalized),
-    bankPackage: bankPackageForOriginName(originName),
+    bankPackage: bankPackageForStem(normalized),
     votPackage: votPackageForStem(normalized),
     dummyPackage: DUMMY_VOICE_PACKAGE,
-    bankMode: "new",
     saved: false,
-    donorVotPackage: 0,
-    donorBankPackage: 0,
-    donorStem: "",
+    plan: null,
   };
 }
 
@@ -377,7 +416,7 @@ export function voiceSaveRepackHashes(wrotePath: boolean, extra: string[] = []):
   return hashes;
 }
 
-/** Reverse of CRC32(stem) for work 0..199 plus 900 and 1000. */
+/** Reverse of CRC32(stem) for work 0..199, 900, 1000..2113, and the GVS port stems. */
 export function voiceStemForKey(voiceKey: number): string | null {
   const key = voiceKey >>> 0;
   if (key === 0) return null;

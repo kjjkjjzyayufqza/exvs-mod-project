@@ -630,6 +630,37 @@ pub fn extract_fhm2d_to_memory_impl(
     })
 }
 
+/// Type field (structure JSON `Magic`) and file count of an OB `.fhm2d`,
+/// without decoding its files. Only the metadata block is inflated.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ObFhm2dSummary {
+    pub type_field: u32,
+    pub file_count: u32,
+}
+
+/// `bytes` needs only the header and the compressed metadata block.
+/// Offsets match `parse_ob_fhm2d` (type at meta 0x00, file count at meta 0x1C).
+pub fn read_ob_fhm2d_summary(bytes: &[u8]) -> Result<ObFhm2dSummary, String> {
+    let magic = bytes
+        .get(0..4)
+        .ok_or_else(|| "Invalid fhm2d file: missing magic".to_string())?;
+    if magic != MAGIC_OB {
+        return Err("Unsupported fhm2d magic. Only OB is supported.".to_string());
+    }
+    let meta_comp_size = read_u32_le(bytes, 0x20)? as usize;
+    let meta_end = 0x30usize
+        .checked_add(meta_comp_size)
+        .ok_or_else(|| "Meta compressed range overflow".to_string())?;
+    let meta_comp = bytes
+        .get(0x30..meta_end)
+        .ok_or_else(|| "Meta compressed range out of bounds".to_string())?;
+    let meta = inflate_raw(meta_comp)?;
+    Ok(ObFhm2dSummary {
+        type_field: read_u32_le(meta.as_slice(), 0x00)?,
+        file_count: read_u32_le(meta.as_slice(), 0x1c)?,
+    })
+}
+
 fn parse_ob_fhm2d(bytes: &[u8]) -> Result<(ParsedOb, Vec<u8>), String> {
     let magic = bytes
         .get(0..4)

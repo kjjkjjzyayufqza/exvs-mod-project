@@ -39,6 +39,18 @@ fn derives_vo_1000_stream_key_and_source() {
 }
 
 #[test]
+fn derives_gvs_port_stream_key_and_series_folder() {
+    let (key, source) = derive_pilot_voice_source("gvs_48_p42_0").expect("GVS stem");
+    assert_eq!(key, "STREAMPATH_ST_GVS_48_P42_0");
+    assert_eq!(
+        source,
+        "091waveform/voice/pilot/gvs_48/GVS_48_P42_0_01_ST_01.nus3audio"
+    );
+    assert!(derive_pilot_voice_source("GVS_4_P42_0").is_err());
+    assert!(derive_pilot_voice_source("GVS_48_N42_0").is_err());
+}
+
+#[test]
 fn json_and_vgsht1_round_trip_two_streams() {
     let first = finalize_entry(FinalizeRawPathIdInput {
         key: "STREAMPATH_SE_STAGE_AMB_01".to_string(),

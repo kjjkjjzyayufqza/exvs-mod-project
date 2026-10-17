@@ -93,6 +93,20 @@ describe("mainViewTabGroups", () => {
   });
 });
 
+describe("gui group", () => {
+  it("lists the GUI pack editors in their own group after Stage", () => {
+    expect(MAIN_VIEW_TAB_GROUP_LABELS.gui).toBe("GUI");
+    expect(MAIN_VIEW_TAB_GROUP_ORDER.indexOf("gui")).toBe(MAIN_VIEW_TAB_GROUP_ORDER.indexOf("stage") + 1);
+    const guiTabs = MAIN_VIEW_TAB_META.filter((entry) => entry.group === "gui").map((entry) => entry.value);
+    expect(guiTabs).toEqual(["gui-hud-index", "gui-hud-skins", "gui-collections", "gui-images"]);
+  });
+
+  it("keeps a GUI table editor mounted only while it holds unsaved edits", () => {
+    expect(shouldKeepMainViewTabMounted("gui-collections", false, true)).toBe(true);
+    expect(shouldKeepMainViewTabMounted("gui-collections", false, false)).toBe(false);
+  });
+});
+
 describe("mission group", () => {
   it("lists the triad route editor in its own group before MSC", () => {
     expect(MAIN_VIEW_TAB_GROUP_ORDER.indexOf("mission")).toBeGreaterThanOrEqual(0);

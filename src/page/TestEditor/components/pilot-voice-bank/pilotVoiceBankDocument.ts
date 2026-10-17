@@ -14,30 +14,13 @@ export interface PilotVoiceBankDocument {
   cues: PilotVoiceCue[];
 }
 
-export interface SyncUpdate {
-  name: string;
-  oldNSamples: number;
-  newNSamples: number;
-  /** Set when the track was not 48000 Hz mono and its length was converted. */
-  note: string | null;
-}
-
-export interface SyncSkip {
-  name: string;
-  reason: string;
-}
-
-export interface SyncReport {
-  updated: SyncUpdate[];
-  unchanged: string[];
-  bankOnly: string[];
-  audioOnly: string[];
-  skipped: SyncSkip[];
-}
-
-export interface SyncOutcome {
+export interface BankRebuild {
   document: PilotVoiceBankDocument;
-  report: SyncReport;
+  plan: { clockCueCount: number; at9CueCount: number };
+  /** Audio track names the old TONE list did not have. */
+  added: string[];
+  /** Old TONE names the audio does not have. */
+  removed: string[];
 }
 
 export interface SampleEdit {
@@ -50,15 +33,6 @@ export interface SampleEdit {
 
 export function secondsFromSamples(nSamples: number): string {
   return (nSamples / 48000).toFixed(1);
-}
-
-export function applySyncReport(cues: PilotVoiceCue[], report: SyncReport): PilotVoiceCue[] {
-  const nextSamples = new Map(report.updated.map((row) => [row.name, row.newNSamples]));
-  return cues.map((cue) => {
-    const nSamples = nextSamples.get(cue.name);
-    if (nSamples === undefined) return cue;
-    return { ...cue, nSamples, seconds: nSamples / 48000 };
-  });
 }
 
 function sameClock(left: PilotVoiceCue, right: PilotVoiceCue): boolean {
@@ -91,40 +65,10 @@ export async function applyPilotVoiceBankSamples(
   return invoke<PilotVoiceBankDocument>("apply_pilot_voice_bank_samples", { filePath, edits });
 }
 
-export async function syncPilotVoiceBankFromAudio(
+/** Rebuilds the bank's TONE list from the audio track list and writes the bank. */
+export async function rebuildPilotVoiceBankFromAudio(
   bankPath: string,
   audioPath: string,
-): Promise<SyncOutcome> {
-  return invoke<SyncOutcome>("sync_pilot_voice_bank_from_audio", { bankPath, audioPath });
-}
-
-export async function clonePilotVoiceBankFromDonor(
-  donorPath: string,
-  newCueNames: string[],
-): Promise<number[]> {
-  return invoke<number[]>("clone_pilot_voice_bank_from_donor", { donorPath, newCueNames });
-}
-
-export async function listNus3audioTrackNames(filePath: string): Promise<string[]> {
-  return invoke<string[]>("list_nus3audio_track_names", { filePath });
-}
-
-export async function writeClonedPilotVoiceBank(input: {
-  donorBankPath: string;
-  donorPackPath: string;
-  newCueNames: string[];
-  savePath: string;
-  structurePath: string;
-  hashName: string;
-  innerName: string;
-}): Promise<void> {
-  await invoke("write_cloned_pilot_voice_bank", {
-    donorBankPath: input.donorBankPath,
-    donorPackPath: input.donorPackPath,
-    newCueNames: input.newCueNames,
-    savePath: input.savePath,
-    structurePath: input.structurePath,
-    hashName: input.hashName,
-    innerName: input.innerName,
-  });
+): Promise<BankRebuild> {
+  return invoke<BankRebuild>("rebuild_pilot_voice_bank_from_audio", { bankPath, audioPath });
 }

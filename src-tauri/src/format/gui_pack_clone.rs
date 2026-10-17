@@ -1002,6 +1002,9 @@ pub fn list_workspace_gui_packs(workspace_root: &Path) -> Result<Vec<WorkspaceGu
     }
     let mut packs = Vec::new();
     walk_gui_extract_packs(&gui_dir, &gui_dir, &mut packs)?;
+    // One hash, one folder. A second extract of the same pack (the hash-suffixed
+    // name nested inside the first) loses to the shallower folder.
+    dedupe_gui_packs_by_hash(&mut packs);
     packs.sort_by(|a, b| a.workspace_relative.cmp(&b.workspace_relative));
     Ok(packs)
 }
@@ -1011,11 +1014,15 @@ fn walk_gui_extract_packs(
     dir: &Path,
     out: &mut Vec<WorkspaceGuiPack>,
 ) -> Result<(), String> {
-    if dir != gui_root {
-        if let Some(pack) = pack_from_extract_dir(gui_root, dir) {
-            out.push(pack);
-            return Ok(());
-        }
+    // A collapsed parent (`courseselect/courseselect` → `courseselect`) occupies
+    // the directory that also holds sibling extracts (`courseselect_start`).
+    // Record this pack, then keep looking for those nested extracts.
+    let found = (dir != gui_root)
+        .then(|| pack_from_extract_dir(gui_root, dir))
+        .flatten();
+    let is_pack = found.is_some();
+    if let Some(pack) = found {
+        out.push(pack);
     }
     let entries = match fs::read_dir(dir) {
         Ok(entries) => entries,
@@ -1030,9 +1037,51 @@ fn walk_gui_extract_packs(
         if name.eq_ignore_ascii_case("__convert") {
             continue;
         }
+        // Content folders (`0`, `1`, …) are not packs. A nested extract is a
+        // child directory with its own sibling structure JSON.
+        if is_pack {
+            let nested_json = PathBuf::from(format!("{}_structure.json", path.display()));
+            if !nested_json.is_file() {
+                continue;
+            }
+        }
         walk_gui_extract_packs(gui_root, &path, out)?;
     }
     Ok(())
+}
+
+fn relative_depth(relative: &str) -> usize {
+    relative.split('/').filter(|segment| !segment.is_empty()).count()
+}
+
+/// Keep one extract per hash. The shallower folder is the package-path extract;
+/// a later hash-suffixed copy sits inside it.
+fn dedupe_gui_packs_by_hash(packs: &mut Vec<WorkspaceGuiPack>) {
+    let depths: Vec<usize> = packs
+        .iter()
+        .map(|pack| relative_depth(&pack.workspace_relative))
+        .collect();
+    let hashes: Vec<u32> = packs.iter().map(|pack| pack.hash).collect();
+    let mut best: HashMap<u32, usize> = HashMap::new();
+    let mut drop = vec![false; packs.len()];
+    for index in 0..packs.len() {
+        if let Some(&previous) = best.get(&hashes[index]) {
+            if depths[index] < depths[previous] {
+                drop[previous] = true;
+                best.insert(hashes[index], index);
+            } else {
+                drop[index] = true;
+            }
+        } else {
+            best.insert(hashes[index], index);
+        }
+    }
+    let mut index = 0;
+    packs.retain(|_| {
+        let keep = !drop[index];
+        index += 1;
+        keep
+    });
 }
 
 fn pack_from_extract_dir(gui_root: &Path, dir: &Path) -> Option<WorkspaceGuiPack> {
@@ -1202,25 +1251,125 @@ fn resolve_gui_source(
     ))
 }
 
+/// Where a `009gui` pack lands in the workspace.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum GuiPackFolderMode {
+    /// Extract under its own id: `<package path>/` when the name equals the
+    /// package's last segment, else `<package path>/<name>/`.
+    Extract,
+    /// Consumer clone: `<package parent>/<name>/`, beside the donor.
+    Clone,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GuiPackFolderRequest {
+    pub workspace_root: String,
+    pub package_path: String,
+    pub structure_name: String,
+    pub mode: GuiPackFolderMode,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GuiPackFolderPlan {
+    pub folder_path: String,
+    /// `009gui/...`, relative to the workspace root.
+    pub relative_path: String,
+    pub exists: bool,
+}
+
+struct GuiPackTarget {
+    folder: PathBuf,
+    /// Relative to the workspace `009gui` folder.
+    relative: String,
+    structure_name: String,
+}
+
+fn gui_pack_target(
+    workspace_root: &Path,
+    package_path: &str,
+    structure_name: &str,
+    mode: GuiPackFolderMode,
+) -> Result<GuiPackTarget, String> {
+    let structure_name = sanitize_structure_name(structure_name);
+    if structure_name.is_empty() {
+        return Err("structureName is required".to_string());
+    }
+    if package_path.trim().is_empty() {
+        return Err("packagePath is required".to_string());
+    }
+    let (folder, relative) = match mode {
+        GuiPackFolderMode::Extract => (
+            gui_extract_folder(workspace_root, package_path, &structure_name),
+            vs2_gui_extract_relative(package_path, &structure_name),
+        ),
+        GuiPackFolderMode::Clone => {
+            let donor_name = package_leaf_name(package_path)?;
+            (
+                gui_clone_extract_folder(workspace_root, package_path, &donor_name, &structure_name),
+                gui_clone_extract_relative(package_path, &donor_name, &structure_name),
+            )
+        }
+    };
+    Ok(GuiPackTarget {
+        folder,
+        relative,
+        structure_name,
+    })
+}
+
+/// A pack is never written into an existing folder: with nested package
+/// paths (`tournament` and `tournament/pcbinfo`) that folder holds other packs.
+fn require_free_folder(target: &GuiPackTarget) -> Result<(), String> {
+    if target.folder.exists() {
+        return Err(format!(
+            "009gui/{} already exists and holds other files (for example another pack's folder). Choose another folder name.",
+            target.relative
+        ));
+    }
+    Ok(())
+}
+
+/// Where an extract or a consumer clone would land, and whether that folder is taken.
+pub fn plan_gui_pack_folder(request: &GuiPackFolderRequest) -> Result<GuiPackFolderPlan, String> {
+    let workspace_root = request.workspace_root.trim();
+    if workspace_root.is_empty() {
+        return Err("Set the EXVS2 Workspace folder first".to_string());
+    }
+    let target = gui_pack_target(
+        Path::new(workspace_root),
+        &request.package_path,
+        &request.structure_name,
+        request.mode,
+    )?;
+    Ok(GuiPackFolderPlan {
+        exists: target.folder.exists(),
+        folder_path: target.folder.display().to_string(),
+        relative_path: format!("009gui/{}", target.relative),
+    })
+}
+
 pub fn extract_workspace_gui_pack(
     request: ExtractWorkspaceGuiPackRequest,
 ) -> Result<WorkspaceGuiPack, String> {
     if request.hash == 0 {
         return Err("hash must be a non-zero FHM2D HashName".to_string());
     }
-    let structure_name = sanitize_structure_name(request.structure_name.as_str());
-    if structure_name.is_empty() {
-        return Err("structureName is required".to_string());
-    }
-    if request.package_path.trim().is_empty() {
-        return Err("packagePath is required".to_string());
-    }
     let workspace_root = request.workspace_root.trim();
     if workspace_root.is_empty() {
         return Err("workspaceRoot is required".to_string());
     }
-    let dpl = PathBuf::from(request.dpl_cache_path.trim());
     let workspace = PathBuf::from(workspace_root);
+    let target = gui_pack_target(
+        &workspace,
+        &request.package_path,
+        &request.structure_name,
+        GuiPackFolderMode::Extract,
+    )?;
+    require_free_folder(&target)?;
+    let dpl = PathBuf::from(request.dpl_cache_path.trim());
     let ob_mod = request
         .ob_mod_path
         .as_deref()
@@ -1228,13 +1377,11 @@ pub fn extract_workspace_gui_pack(
         .filter(|value| !value.is_empty())
         .map(PathBuf::from);
     let source = resolve_gui_source(&dpl, ob_mod.as_deref(), request.hash)?;
-    let extract_dir =
-        gui_extract_folder(&workspace, request.package_path.as_str(), &structure_name);
     let cloned = clone_gui_pack_extract(
         &source,
         request.hash,
-        &extract_dir,
-        Some(structure_name.as_str()),
+        &target.folder,
+        Some(target.structure_name.as_str()),
     )?;
     Ok(WorkspaceGuiPack {
         hash: request.hash,
@@ -1242,13 +1389,10 @@ pub fn extract_workspace_gui_pack(
             .trim_end_matches(".fhm2d")
             .to_string(),
         name: cloned.structure_name,
-        folder_path: extract_dir.display().to_string(),
+        folder_path: target.folder.display().to_string(),
         structure_json_path: cloned.structure_json_path,
-        workspace_relative: vs2_gui_extract_relative(
-            request.package_path.as_str(),
-            &structure_name,
-        ),
-        preview_nutexb_path: find_preview_nutexb(&extract_dir, &structure_name),
+        workspace_relative: target.relative,
+        preview_nutexb_path: find_preview_nutexb(&target.folder, &target.structure_name),
     })
 }
 
@@ -1799,4 +1943,134 @@ fn append_cloned_navi_rows(
         appended_entry_ids,
         remapped_pack_count: remap.len() as u32,
     })
+}
+
+/// Clone request from a GUI table editor (`hudidtable`, `hud_list`, collection
+/// tables): the clone is not tied to a `character_list` entry.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConsumerGuiCloneRequest {
+    pub dpl_cache_path: String,
+    pub workspace_root: String,
+    #[serde(default)]
+    pub ob_mod_path: Option<String>,
+    pub donor_hash: u32,
+    /// Table and row the clone is for, e.g. `hud_list|0x437D0FBF`.
+    pub consumer_key: String,
+    pub structure_name: String,
+    /// Donor package path (`009gui/...`) used to place the extract folder.
+    pub package_path: String,
+}
+
+pub fn consumer_gui_clone_hash_key(consumer_key: &str, structure_name: &str, n: u32) -> String {
+    if n == 0 {
+        format!("GUI_CLONE|{consumer_key}|{structure_name}")
+    } else {
+        format!("GUI_CLONE|{consumer_key}|{structure_name}#{n}")
+    }
+}
+
+/// CRC-32 of the consumer seed, bumped until the id is non-zero and unused.
+pub fn allocate_consumer_gui_clone_hash(
+    consumer_key: &str,
+    structure_name: &str,
+    is_taken: impl Fn(u32) -> bool,
+) -> Result<u32, String> {
+    for n in 0u32..1_000_000 {
+        let hash = crc32_ieee(consumer_gui_clone_hash_key(consumer_key, structure_name, n).as_bytes());
+        if hash != 0 && !is_taken(hash) {
+            return Ok(hash);
+        }
+    }
+    Err(format!(
+        "exhausted GUI clone hash allocation for {consumer_key}/{structure_name}"
+    ))
+}
+
+fn package_leaf_name(package_path: &str) -> Result<String, String> {
+    let leaf = package_path
+        .replace('\\', "/")
+        .split('/')
+        .filter(|segment| !segment.is_empty())
+        .last()
+        .map(sanitize_structure_name)
+        .unwrap_or_default();
+    if leaf.is_empty() {
+        return Err(format!("packagePath has no folder name: {package_path}"));
+    }
+    Ok(leaf)
+}
+
+pub fn clone_gui_pack_for_consumer(request: ConsumerGuiCloneRequest) -> Result<ClonedPack, String> {
+    if request.donor_hash == 0 {
+        return Err("donorHash must be a non-zero FHM2D HashName".to_string());
+    }
+    if request.consumer_key.trim().is_empty() {
+        return Err("consumerKey is required".to_string());
+    }
+    let workspace_root = request.workspace_root.trim();
+    if workspace_root.is_empty() {
+        return Err("Set the EXVS2 Workspace folder first".to_string());
+    }
+    let dpl_cache = request.dpl_cache_path.trim();
+    if dpl_cache.is_empty() {
+        return Err("Set the OB dplcache folder in Config first".to_string());
+    }
+    let workspace_root = Path::new(workspace_root);
+    let dpl_cache = Path::new(dpl_cache);
+    let ob_mod = request
+        .ob_mod_path
+        .as_deref()
+        .map(str::trim)
+        .filter(|path| !path.is_empty())
+        .map(Path::new);
+
+    let target = gui_pack_target(
+        workspace_root,
+        &request.package_path,
+        &request.structure_name,
+        GuiPackFolderMode::Clone,
+    )?;
+    require_free_folder(&target)?;
+    let donor_name = package_leaf_name(&request.package_path)?;
+    let workspace_packs = list_workspace_gui_packs(workspace_root)?;
+    let source = resolve_gui_clone_source(
+        dpl_cache,
+        ob_mod,
+        workspace_root,
+        &workspace_packs,
+        request.donor_hash,
+    )?;
+
+    let mut taken: HashSet<u32> = collect_workspace_gui_pack_hashes(&workspace_root.join("009gui"));
+    taken.extend(workspace_packs.iter().map(|pack| pack.hash));
+    let new_hash = allocate_consumer_gui_clone_hash(&request.consumer_key, &target.structure_name, |hash| {
+        taken.contains(&hash)
+            || dplcache_has_pack(dpl_cache, hash)
+            || ob_mod.is_some_and(|dir| dplcache_has_pack(dir, hash))
+    })?;
+
+    let mut pack = match &source {
+        GuiCloneSource::Packed(path) => {
+            clone_gui_pack_extract(path, new_hash, &target.folder, Some(target.structure_name.as_str()))?
+        }
+        GuiCloneSource::Extract {
+            folder,
+            structure_json,
+        } => clone_gui_pack_from_extract(
+            folder,
+            structure_json,
+            request.donor_hash,
+            new_hash,
+            &target.folder,
+            &target.structure_name,
+        )?,
+    };
+    pack.donor_hash = request.donor_hash;
+    pack.donor_file_name = pack_file_name(request.donor_hash);
+    pack.donor_name = donor_name;
+    pack.bind_target = request.consumer_key.clone();
+    pack.source_path = source.display_path();
+    pack.workspace_relative = target.relative;
+    Ok(pack)
 }

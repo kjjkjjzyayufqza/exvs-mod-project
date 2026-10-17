@@ -1,16 +1,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { dirname } from "@tauri-apps/api/path";
+import { dirname, join } from "@tauri-apps/api/path";
+import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { exists } from "@tauri-apps/plugin-fs";
 import { openPath } from "@tauri-apps/plugin-opener";
+import { FileDown, FileUp } from "lucide-react";
 import { toast } from "sonner";
 import { useConfigStore } from "@/store/configStore";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from "@/lib/utils";
 import { formatHash } from "@/models/commandTable";
+import { DialogLastPathKey, getDialogDefaultPath, rememberDialogSelection } from "@/utils/dialogLastPath";
 import {
   resolveWorkspaceContent,
   type ResolvedWorkspaceContentPack,
@@ -19,7 +23,12 @@ import type { TestEditorWorkspaceDocument, WorkspacePackIdentity } from "@/servi
 import { LegacyWorkspaceMoveNotice } from "../workspace-layout/LegacyWorkspaceMoveNotice";
 import { SoundTableWorkbench } from "../sound-table/SoundTableWorkbench";
 import { VoiceChainRail } from "../sound-table/SoundChainRail";
-import { planVoiceOrderWorkspace, voiceChainTabForStep, type SoundFocus } from "../sound-table/soundChainModel";
+import {
+  formatPackageHash,
+  planVoiceOrderWorkspace,
+  voiceChainTabForStep,
+  type SoundFocus,
+} from "../sound-table/soundChainModel";
 import { ensureVoiceOrderExtracted } from "./initVoiceOrderPack";
 import { invalidateSoundChainCache, openSoundChainPath } from "../sound-table/soundChainResolve";
 import { useVoiceChain } from "../sound-table/useSoundChain";
@@ -31,12 +40,27 @@ import {
   appendCue,
   buildVoiceOrderTable,
   cueIdFromCueName,
+  exportVoiceOrderJson,
+  generateVoiceOrderFromBank,
+  importVoiceOrderJson,
   parseVoiceOrderTable,
   removeCue,
   replaceCueId,
+  voiceOrderSelfName,
+  type HearFlags,
+  type VoiceCondition,
   type VoiceOrderDocument,
   type VoiceOrderSituation,
 } from "./voiceOrderTableDocument";
+
+const tactileClass = "transition-[transform,background-color] duration-150 ease-out active:scale-[0.98]";
+
+/** `unit 10005001`, `voice 0x...`: a condition as one short label. */
+function conditionLabel(condition: VoiceCondition): string {
+  if (condition.kind === "always") return "";
+  if (condition.kind === "unit") return `unit ${condition.key >>> 0}`;
+  return `${condition.kind} ${formatHash(condition.key)}`;
+}
 
 type VoiceOrderTableViewProps = {
   folderPath: string;
@@ -282,6 +306,79 @@ export default function VoiceOrderTableView({
     }
   }, [document, folderPath, onPackMutated, onUnsavedChanges, selectedStem, slotList, t]);
 
+  /** The selected voice's bank: the unpacked workspace file, else its dplcache pack. */
+  const bankPathForNames = useCallback(async (): Promise<string | null> => {
+    if (voiceChain?.bankFilePath) return voiceChain.bankFilePath;
+    const record = slotList?.records.find(
+      (row) => (row.voiceStem ?? "").toUpperCase() === (selectedStem ?? "").toUpperCase(),
+    );
+    if (!record || !obDplCachePath || (record.bankPackage >>> 0) === 0) return null;
+    const pack = await join(obDplCachePath, `${formatPackageHash(record.bankPackage)}.fhm2d`);
+    return (await exists(pack)) ? pack : null;
+  }, [obDplCachePath, selectedStem, slotList, voiceChain]);
+
+  const handleExportJson = useCallback(async () => {
+    if (!document || !selectedStem) return;
+    const selfName = voiceOrderSelfName(selectedStem);
+    const folder = getDialogDefaultPath(DialogLastPathKey.voiceOrderJsonExport, folderPath);
+    const jsonPath = await saveDialog({
+      defaultPath: folder ? await join(folder, `${selfName}.vot.json`) : `${selfName}.vot.json`,
+      filters: [{ name: "JSON", extensions: ["json"] }],
+    });
+    if (!jsonPath) return;
+    rememberDialogSelection(DialogLastPathKey.voiceOrderJsonExport, jsonPath, "file");
+    try {
+      await exportVoiceOrderJson({
+        table: document.table,
+        bankPath: await bankPathForNames(),
+        selfName,
+        jsonPath,
+      });
+      toast.success(t("voiceOrder.jsonExported", { path: jsonPath }));
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : String(error));
+    }
+  }, [bankPathForNames, document, folderPath, selectedStem, t]);
+
+  const handleImportJson = useCallback(async () => {
+    if (!document) return;
+    const picked = await openDialog({
+      multiple: false,
+      defaultPath: getDialogDefaultPath(DialogLastPathKey.voiceOrderJsonImport, folderPath),
+      filters: [{ name: "JSON", extensions: ["json"] }],
+    });
+    const jsonPath = Array.isArray(picked) ? picked[0] : picked;
+    if (!jsonPath) return;
+    rememberDialogSelection(DialogLastPathKey.voiceOrderJsonImport, jsonPath, "file");
+    try {
+      const table = await importVoiceOrderJson(jsonPath);
+      mark({ ...cloneDocument(document), table });
+      setSelectedIndex(table.situations.length ? 0 : null);
+      setCueNames({});
+      toast.success(t("voiceOrder.jsonImported", { count: table.situations.length }));
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : String(error));
+    }
+  }, [document, folderPath, mark, t]);
+
+  const handleGenerateFromBank = useCallback(async () => {
+    if (!document || !selectedStem) return;
+    try {
+      const bankPath = await bankPathForNames();
+      if (!bankPath) {
+        toast.error(t("voiceOrder.noBank"));
+        return;
+      }
+      const table = await generateVoiceOrderFromBank(bankPath, selectedStem);
+      mark({ ...cloneDocument(document), table });
+      setSelectedIndex(table.situations.length ? 0 : null);
+      setCueNames({});
+      toast.success(t("voiceOrder.generatedFromBank", { count: table.situations.length }));
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : String(error));
+    }
+  }, [bankPathForNames, document, mark, selectedStem, t]);
+
   const openChainFile = useCallback(
     (path: string) => {
       void openSoundChainPath(path).then((result) => {
@@ -415,8 +512,48 @@ export default function VoiceOrderTableView({
           ) : null}
           {document ? (
             <div className="flex min-h-0 flex-1 flex-col gap-3">
-              <p className="font-mono text-[11px] tabular-nums text-muted-foreground">
-                {document.innerName} · selfId {formatHash(document.table.selfId)} · {document.table.situations.length}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="font-mono text-[11px] tabular-nums text-muted-foreground">
+                  {document.innerName} · selfId {formatHash(document.table.selfId)}
+                </p>
+                <div className="flex gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className={cn("h-10", tactileClass)}
+                    onClick={() => void handleExportJson()}
+                  >
+                    <FileDown className="h-4 w-4" />
+                    {t("voiceOrder.exportJson")}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className={cn("h-10", tactileClass)}
+                    onClick={() => void handleImportJson()}
+                  >
+                    <FileUp className="h-4 w-4" />
+                    {t("voiceOrder.importJson")}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className={cn("h-10", tactileClass)}
+                    onClick={() => void handleGenerateFromBank()}
+                  >
+                    {t("voiceOrder.generateFromBank")}
+                  </Button>
+                </div>
+              </div>
+              <p className="text-xs text-muted-foreground text-pretty tabular-nums">
+                {t("voiceOrder.tableCounts", {
+                  situations: document.table.situations.length,
+                  dialogues: document.table.dialogues.length,
+                  deferred: document.table.deferredCues.length,
+                })}
               </p>
               {document.insidePack ? (
                 <p className="text-xs font-medium text-amber-700 text-pretty dark:text-amber-400">
@@ -437,7 +574,12 @@ export default function VoiceOrderTableView({
                         )}
                       >
                         <span className="font-mono tabular-nums">{formatHash(situation.situationId)}</span>
-                        <span className="ml-2 text-muted-foreground">{situation.cues.length}</span>
+                        <span className="ml-2 tabular-nums text-muted-foreground">{situation.cues.length}</span>
+                        {situation.condition.kind !== "always" ? (
+                          <span className="ml-2 font-mono text-[10px] text-amber-700 dark:text-amber-400">
+                            {conditionLabel(situation.condition)}
+                          </span>
+                        ) : null}
                       </button>
                     ))}
                   </div>
@@ -461,22 +603,52 @@ export default function VoiceOrderTableView({
                         {t("voiceOrder.duplicate")}
                       </Button>
                     </div>
+                    {selected.condition.kind !== "always" ? (
+                      <p className="text-xs text-pretty">
+                        {t("voiceOrder.condition", { condition: conditionLabel(selected.condition) })}
+                      </p>
+                    ) : null}
                     <div className="grid grid-cols-3 gap-2">
                       <NumberField
-                        label={t("voiceOrder.volume")}
-                        value={selected.volumePercent}
-                        onCommit={(volumePercent) => updateSituation(selectedIndex, { volumePercent })}
+                        label={t("voiceOrder.playerChance")}
+                        value={selected.playerChance}
+                        onCommit={(playerChance) => updateSituation(selectedIndex, { playerChance })}
                       />
                       <NumberField
-                        label="param50"
-                        value={selected.param50}
-                        onCommit={(param50) => updateSituation(selectedIndex, { param50 })}
+                        label={t("voiceOrder.otherChance")}
+                        value={selected.otherChance}
+                        onCommit={(otherChance) => updateSituation(selectedIndex, { otherChance })}
                       />
                       <NumberField
-                        label="param100"
-                        value={selected.param100}
-                        onCommit={(param100) => updateSituation(selectedIndex, { param100 })}
+                        label="param14"
+                        value={selected.param14}
+                        onCommit={(param14) => updateSituation(selectedIndex, { param14 })}
                       />
+                    </div>
+                    <div className="space-y-1">
+                      <Label className="text-xs">{t("voiceOrder.hear")}</Label>
+                      <div className="flex flex-wrap gap-x-4 gap-y-1">
+                        {(["own", "team", "all", "target"] as (keyof HearFlags)[]).map((key) => (
+                          <FlagField
+                            key={key}
+                            label={t(`voiceOrder.hear_${key}`)}
+                            checked={selected.hear[key]}
+                            onChange={(checked) =>
+                              updateSituation(selectedIndex, { hear: { ...selected.hear, [key]: checked } })
+                            }
+                          />
+                        ))}
+                        <FlagField
+                          label="flag18"
+                          checked={selected.flag18}
+                          onChange={(flag18) => updateSituation(selectedIndex, { flag18 })}
+                        />
+                        <FlagField
+                          label="flag2C"
+                          checked={selected.flag2c}
+                          onChange={(flag2c) => updateSituation(selectedIndex, { flag2c })}
+                        />
+                      </div>
                     </div>
                     <div className="space-y-2">
                       {selected.cues.map((cue, cueIndex) => {
@@ -488,11 +660,11 @@ export default function VoiceOrderTableView({
                               <p className="font-mono text-xs tabular-nums">{formatHash(cue.cueId)}</p>
                             </div>
                             <NumberField
-                              label={t("voiceOrder.flags")}
-                              value={cue.flags}
-                              onCommit={(flags) => {
+                              label={t("voiceOrder.defer")}
+                              value={cue.defer}
+                              onCommit={(defer) => {
                                 const cues = selected.cues.map((row, index) =>
-                                  index === cueIndex ? { ...row, flags } : row,
+                                  index === cueIndex ? { ...row, defer } : row,
                                 );
                                 updateSituation(selectedIndex, { cues });
                               }}
@@ -543,6 +715,23 @@ export default function VoiceOrderTableView({
         </div>
       }
     />
+  );
+}
+
+function FlagField({
+  label,
+  checked,
+  onChange,
+}: {
+  label: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  return (
+    <label className="flex min-h-10 cursor-pointer items-center gap-2 text-xs">
+      <Checkbox checked={checked} onCheckedChange={(next) => onChange(next === true)} />
+      {label}
+    </label>
   );
 }
 

@@ -20,6 +20,7 @@
     "check:i18n-coverage": "node scripts/check_i18n_coverage.mjs",
     "version:bump": "node .github/scripts/stamp-release-version.mjs",
     "release:publish": "pwsh -NoProfile -File .github/scripts/publish-windows-release.ps1",
+    "release:lazy": "node .github/scripts/release-one-shot.mjs",
     "release:windows": "pnpm release:publish"
   },
   "dependencies": {

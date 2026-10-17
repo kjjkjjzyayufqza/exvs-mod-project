@@ -20,7 +20,8 @@
       "stage-icon-list": "Stage icon list",
       "stage-list": "Stage list",
       "triad-route": "Missions",
-      "param-editor": "Param Editor"
+      "param-editor": "Param Editor",
+      "gvs-voice-port": "GVS voice port"
     },
     "loading": "Loading...",
     "reload": "Reload",
@@ -147,6 +148,78 @@
     "triad": {
       "tables": "Mission tables",
       "briefings": "Briefings"
+    },
+    "voicePort": {
+      "intro": "Port every GVS pilot voice into the Over Boost mod folder as GVS_SS_Pnn_0 voice slots. Every step reads and writes the mod folder; the plan file in gvs_voice is where you choose slots and edit names.",
+      "planFile": "Plan and staging",
+      "paths": {
+        "gvsRoot": "GVS game folder",
+        "workspace": "Over Boost mod folder",
+        "gameData": "Over Boost data/x64 folder",
+        "modDir": "Repack output folder",
+        "audioEditor": "EXVS2-Audio-Editor exe"
+      },
+      "hints": {
+        "gvsRoot": "Folder with archives/ and the <sha1>.nus3audio streams",
+        "workspace": "090sound, raw_path_id and 012list extracted (E:\\XB\\mod)",
+        "gameData": "Holds dplcache_release; the BNSF streams are copied here",
+        "modDir": "Packs are written here (data/x64/mod)",
+        "audioEditor": "exvs2_audio_editor.exe with its tools folder"
+      },
+      "steps": {
+        "plan": "Plan",
+        "stage": "Stage audio",
+        "convert": "Convert to BNSF",
+        "build": "Build",
+        "deploy": "Deploy"
+      },
+      "replacePlan": "Replace the existing plan",
+      "convertAgain": "Convert streams that have BNSF already",
+      "converting": "{{done}} of {{total}} streams, {{failed}} failed.",
+      "toggle": "Update slots",
+      "noPlan": "Choose the folders and run Plan.",
+      "noReport": "Run Build to see the report.",
+      "search": "Search stem, pilot, actor or unit",
+      "enableShown": "Enable shown",
+      "disableShown": "Disable shown",
+      "unbound": "No voice",
+      "views": {
+        "slots": "Slots",
+        "missing": "Not in the dump",
+        "bindings": "Character list",
+        "report": "Build report"
+      },
+      "columns": {
+        "stem": "Slot",
+        "pilot": "Pilot",
+        "actor": "Voice actor",
+        "units": "Units",
+        "tracks": "Tracks",
+        "size": "AT9 size",
+        "reason": "Reason",
+        "entry": "Entry id",
+        "character": "Character",
+        "rule": "Rule",
+        "situations": "Situations",
+        "dialogues": "Dialogues",
+        "lipSync": "Lip sync",
+        "unresolved": "Cues not in the bank"
+      },
+      "rules": {
+        "firstPilot": "First pilot",
+        "soleSlot": "Only slot of the unit"
+      },
+      "tables": "Voice rows {{voiceRows}}, stream rows {{streamRows}}, pilot group values +{{pilotValues}}, character group values +{{characterValues}}, character_list rows bound {{bound}}, packs to repack {{packs}}.",
+      "jsonMissing": "character_list.json has no row {{rows}}; only the .bin was changed for them.",
+      "deployTitle": "Deploy the voice port",
+      "deployBody": "Copies the BNSF streams into {{gameData}}/091waveform/voice/pilot and repacks every voice pack and the 090sound, raw_path_id and character_list packs into {{modDir}}. Packs it replaces are backed up first.",
+      "result": {
+        "plan": "{{slots}} slots, {{missingSlots}} not in the dump, {{tracks}} tracks ({{size}}), {{characterBindings}} character_list rows to bind.",
+        "stage": "{{streamsCopied}} streams copied, {{streamsKept}} kept ({{size}}), {{votPacks}} vot packs.",
+        "convert": "{{converted}} converted, {{existing}} kept of {{files}} in {{time}}.",
+        "build": "{{slots}} slots built, {{review}} to review, {{bound}} character_list rows bound in {{time}}.",
+        "deploy": "{{streamsCopied}} streams ({{size}}) copied, {{count}} packs written, {{backups}} replaced packs backed up to gvs_voice/deploy_backup."
+      }
     },
     "briefing": {
       "count_one": "{{count}} briefing",

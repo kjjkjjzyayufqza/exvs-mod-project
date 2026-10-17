@@ -80,6 +80,11 @@ path = "src/bin/mbon_stage_port.rs"
 test = false
 
 [[bin]]
+name = "gvs_voice_port"
+path = "src/bin/gvs_voice_port.rs"
+test = false
+
+[[bin]]
 name = "fhm2d_extract_folder"
 path = "legacy-bin/fhm2d_extract_folder.rs"
 test = false
@@ -221,8 +226,36 @@ name = "pilot_voice_bank_format_test"
 path = "tests/pilot_voice_bank_format_test.rs"
 
 [[test]]
+name = "pilot_voice_build_test"
+path = "tests/pilot_voice_build_test.rs"
+
+[[test]]
+name = "gui_pack_tables_test"
+path = "tests/gui_pack_tables_test.rs"
+
+[[test]]
+name = "gui_table_codecs_test"
+path = "tests/gui_table_codecs_test.rs"
+
+[[test]]
+name = "gui_pack_ob_disk_test"
+path = "tests/gui_pack_ob_disk_test.rs"
+
+[[test]]
 name = "voice_order_table_format_test"
 path = "tests/voice_order_table_format_test.rs"
+
+[[test]]
+name = "gvs_voice_port_test"
+path = "tests/gvs_voice_port_test.rs"
+
+[[test]]
+name = "voice_category_table_format_test"
+path = "tests/voice_category_table_format_test.rs"
+
+[[test]]
+name = "voice_order_template_test"
+path = "tests/voice_order_template_test.rs"
 
 [[test]]
 name = "characterlist_json_signed_hash_test"

@@ -209,7 +209,7 @@ export function VoiceChainRail({
   if (preview) {
     warnings.push(t("soundChain.draftUnsaved"));
     warnings.push(t("soundChain.audioNotCopied"));
-    if (preview.bankMode === "new") warnings.push(t("soundChain.bankInMemory"));
+    warnings.push(preview.plan ? t("soundChain.packsOnSave") : t("soundChain.planMissing"));
   }
   const missingPackages = preview
     ? missingVoicePackages(preview)
@@ -261,7 +261,14 @@ export function VoiceChainRail({
       onOpenFile={openTarget ? () => onOpenFile(openTarget) : undefined}
       steps={[
         { id: "slot", label: t("soundChain.slot"), status: slotStatus, current: current === "slot", onClick: () => onOpenStep("slot") },
-        { id: "vot", label: t("soundChain.vot"), status: votStatus, current: current === "vot", onClick: () => onOpenStep("vot") },
+        {
+          id: "vot",
+          label: t("soundChain.vot"),
+          status: votStatus,
+          current: current === "vot",
+          disabled: preview !== null,
+          onClick: () => onOpenStep("vot"),
+        },
         { id: "path", label: t("soundChain.path"), status: pathStatus, current: current === "path", onClick: () => onOpenStep("path") },
         {
           id: "audio",
@@ -273,7 +280,14 @@ export function VoiceChainRail({
             else if (snapshot?.audioAbsolute) onOpenFile(snapshot.audioAbsolute);
           },
         },
-        { id: "voiceBank", label: t("soundChain.voiceBank"), status: bankStatus, current: current === "voiceBank", onClick: () => onOpenStep("voiceBank") },
+        {
+          id: "voiceBank",
+          label: t("soundChain.voiceBank"),
+          status: bankStatus,
+          current: current === "voiceBank",
+          disabled: preview !== null,
+          onClick: () => onOpenStep("voiceBank"),
+        },
       ]}
     />
   );

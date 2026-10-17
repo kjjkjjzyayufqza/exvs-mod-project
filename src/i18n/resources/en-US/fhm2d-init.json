@@ -46,7 +46,15 @@
     "triad_battle_list": "arcade course / scene / ribbon tables → 012list/triad_battle_list",
     "scene_id_table": "scene key → mission script package → 051mission/sceneidtable",
     "outmission": "one briefing (loading screen) per scene → 051mission/outmission",
-    "pilot_name_list": "pilot names a mission slot can use → 051mission/pilot_name_list"
+    "pilot_name_list": "pilot names a mission slot can use → 051mission/pilot_name_list",
+    "hud_id_table": "HUD type → screen pack (64 rows) → 009gui/hudidtable",
+    "hud_list": "battle HUD skin number → skin pack → 012list/hud_list",
+    "shougou_list": "titles and three reward lists → 012list/shougou_list",
+    "tag_list": "tag backgrounds, plates and achievement tags → 012list/tag_list",
+    "stamp_list": "stamps (left and right image packs) → 012list/stamp_list",
+    "skill_list": "skills and their icon packs → 012list/skill_list",
+    "reward_image_list": "reward items and their image packs → 012list/ob_89407144",
+    "number_image_list": "numbered image packs → 012list/ob_1e21646b"
   },
   "labels": {
     "sourceFolder": "Source Folder",

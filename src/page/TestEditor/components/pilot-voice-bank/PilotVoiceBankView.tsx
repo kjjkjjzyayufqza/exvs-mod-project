@@ -30,13 +30,12 @@ import {
 import { derivePilotVoiceSource } from "../raw-path-id/rawPathIdDocument";
 import {
   applyPilotVoiceBankSamples,
-  applySyncReport,
   dirtyCueNames,
   parsePilotVoiceBank,
+  rebuildPilotVoiceBankFromAudio,
   secondsFromSamples,
-  syncPilotVoiceBankFromAudio,
+  type BankRebuild,
   type PilotVoiceCue,
-  type SyncReport,
 } from "./pilotVoiceBankDocument";
 import {
   PILOT_VOICE_BANK_PREFIX,
@@ -221,7 +220,7 @@ export default function PilotVoiceBankView({
   const [stemQuery, setStemQuery] = useState("");
   const [cueQuery, setCueQuery] = useState("");
   const [selectedCueName, setSelectedCueName] = useState<string | null>(null);
-  const [syncReport, setSyncReport] = useState<SyncReport | null>(null);
+  const [rebuild, setRebuild] = useState<BankRebuild | null>(null);
   const [chainRefresh, setChainRefresh] = useState(0);
   const [isInitializing, setIsInitializing] = useState(false);
   const lastLoadedKeyRef = useRef("");
@@ -290,6 +289,7 @@ export default function PilotVoiceBankView({
       setAudioRelative("");
       setSelectedCueName(null);
       setCueQuery("");
+      setRebuild(null);
       if (!stem) return;
       try {
         const derived = await derivePilotVoiceSource(stem);
@@ -359,6 +359,10 @@ export default function PilotVoiceBankView({
 
   const handleGenerate = useCallback(async () => {
     if (!bankFilePath || !selected) return;
+    if (dirty.size > 0) {
+      toast.error(t("pilotVoiceBank.saveFirst"));
+      return;
+    }
     const defaultPath = pilotVoiceAudioFolder(obDplCachePath ?? "", audioRelative);
     const picked = await open({
       title: t("pilotVoiceBank.generate"),
@@ -368,23 +372,24 @@ export default function PilotVoiceBankView({
     });
     if (!picked || Array.isArray(picked)) return;
     try {
-      const outcome = await syncPilotVoiceBankFromAudio(bankFilePath, picked);
-      setCues((current) => applySyncReport(current, outcome.report));
-      setSyncReport(outcome.report);
-      const report = outcome.report;
+      const rebuilt = await rebuildPilotVoiceBankFromAudio(bankFilePath, picked);
+      setCues(rebuilt.document.cues);
+      setLoadedCues(rebuilt.document.cues);
+      setSelectedCueName(rebuilt.document.cues[0]?.name ?? null);
+      setRebuild(rebuilt);
+      invalidateSoundChainCache();
+      setChainRefresh((value) => value + 1);
       toast.success(
         t("pilotVoiceBank.generateDone", {
-          updated: report.updated.length,
-          unchanged: report.unchanged.length,
-          bankOnly: report.bankOnly.length,
-          audioOnly: report.audioOnly.length,
-          skipped: report.skipped.length,
+          count: rebuilt.document.cues.length,
+          added: rebuilt.added.length,
+          removed: rebuilt.removed.length,
         }),
       );
     } catch (error) {
       toast.error(error instanceof Error ? error.message : String(error));
     }
-  }, [audioRelative, bankFilePath, obDplCachePath, selected, t]);
+  }, [audioRelative, bankFilePath, dirty, obDplCachePath, selected, t]);
 
   const handleSave = useCallback(async () => {
     if (!bankFilePath) return;
@@ -620,27 +625,14 @@ export default function PilotVoiceBankView({
             }}
             onOpenFile={openChainFile}
           />
-          {syncReport && (syncReport.bankOnly.length > 0 || syncReport.audioOnly.length > 0 || syncReport.skipped.length > 0) ? (
-            <div className="space-y-2 rounded-lg bg-muted/20 p-3 text-xs">
-              <p className="text-muted-foreground text-pretty">{t("pilotVoiceBank.mismatchNote")}</p>
-              {syncReport.bankOnly.length > 0 ? (
-                <div>
-                  <div className="font-medium">{t("pilotVoiceBank.bankOnly")}</div>
-                  <div className="font-mono tabular-nums">{syncReport.bankOnly.join(", ")}</div>
-                </div>
+          {rebuild && (rebuild.added.length > 0 || rebuild.removed.length > 0 || rebuild.plan.at9CueCount > 0) ? (
+            <div className="space-y-1 rounded-lg bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-700 text-pretty dark:text-amber-400">
+              {rebuild.added.length > 0 || rebuild.removed.length > 0 ? (
+                <p className="tabular-nums">
+                  {t("pilotVoiceBank.votStale", { added: rebuild.added.length, removed: rebuild.removed.length })}
+                </p>
               ) : null}
-              {syncReport.audioOnly.length > 0 ? (
-                <div>
-                  <div className="font-medium">{t("pilotVoiceBank.audioOnly")}</div>
-                  <div className="font-mono tabular-nums">{syncReport.audioOnly.join(", ")}</div>
-                </div>
-              ) : null}
-              {syncReport.skipped.length > 0 ? (
-                <div>
-                  <div className="font-medium">{t("pilotVoiceBank.skipped")}</div>
-                  <div className="font-mono tabular-nums">{syncReport.skipped.map((row) => row.name).join(", ")}</div>
-                </div>
-              ) : null}
+              {rebuild.plan.at9CueCount > 0 ? <p>{t("pilotVoiceBank.at9Note")}</p> : null}
             </div>
           ) : null}
           {selected ? (

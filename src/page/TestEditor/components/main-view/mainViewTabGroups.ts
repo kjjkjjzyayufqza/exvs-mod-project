@@ -3,6 +3,7 @@ export type MainViewTabGroupId =
   | "character"
   | "sound"
   | "stage"
+  | "gui"
   | "mission"
   | "msc"
   | "param";
@@ -12,6 +13,7 @@ export const MAIN_VIEW_TAB_GROUP_ORDER: MainViewTabGroupId[] = [
   "character",
   "sound",
   "stage",
+  "gui",
   "mission",
   "msc",
   "param",
@@ -22,6 +24,7 @@ export const MAIN_VIEW_TAB_GROUP_LABELS: Record<MainViewTabGroupId, string> = {
   character: "Character",
   sound: "Sound",
   stage: "Stage",
+  gui: "GUI",
   mission: "Mission",
   msc: "MSC",
   param: "Param",
@@ -66,6 +69,10 @@ export const MAIN_VIEW_TAB_META: MainViewTabMeta[] = [
   { value: "card-icon-list", name: "Card Icon List", shortName: "Card icons", group: "stage" },
   { value: "stage-icon-list", name: "Stage Icon List", shortName: "Stage icons", group: "stage" },
   { value: "stage-list", name: "Stage List", shortName: "Stages", group: "stage" },
+  { value: "gui-hud-index", name: "HUD Index", shortName: "HUD index", group: "gui" },
+  { value: "gui-hud-skins", name: "Battle HUD Skins", shortName: "HUD skins", group: "gui" },
+  { value: "gui-collections", name: "GUI Collections", shortName: "Collections", group: "gui" },
+  { value: "gui-images", name: "GUI Images", shortName: "Images", group: "gui" },
   { value: "triad-route", name: "Triad Route Editor", shortName: "Triad", group: "mission" },
   { value: "msc-workspace", name: "MSC Workspace", shortName: "MSC", group: "msc" },
   { value: "param-editor", name: "Param Editor", shortName: "Param", group: "param" },

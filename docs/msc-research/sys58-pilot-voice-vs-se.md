@@ -107,9 +107,11 @@ Older unit notes that gloss `sys_58(0x1/0x6/0x9, hash)` as one "sound / SE" buck
 0x20  u32 situationCount
 0x30  situation[situationCount] x 0x38:
         +0x00 u32 situationId
-        +0x0C u32 volumePercent     constant 100 in the sampled file
-        +0x10 u32 param50           constant 50
-        +0x14 u32 param100          constant 100
+        +0x0C u32 playerChance      percent when the unit is the local player's (OB 0x1405FEEE0)
+        +0x10 u32 otherChance       percent for every other unit
+        +0x14 u32 param14           100..950 in OB; reader not traced
+        (full layout, conditions and the dialogue / deferred-cue tables:
+         docs/exvs2-audio-voice-bgm-indexing.md, `.vot`)
         +0x30 u32 cueCount
         +0x34 u32 cueListOffset
       cueEntry x 8: { u32 cueId, u32 flags }

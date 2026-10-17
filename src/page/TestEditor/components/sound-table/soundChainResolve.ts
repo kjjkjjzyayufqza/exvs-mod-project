@@ -25,7 +25,9 @@ import {
   missingVoicePackages,
   planVoiceBankWorkspace,
   planVoiceOrderWorkspace,
+  voiceKeyForStem,
   voicePathKeyForStem,
+  voiceStemForKey,
   type BgmChainSnapshot,
   type VoiceChainSnapshot,
 } from "./soundChainModel";
@@ -178,7 +180,15 @@ export async function resolveVoiceChain(input: {
       derived = null;
     }
   }
-  const slotRecord = tables.slots?.find((record) => (record.voiceStem ?? "").toUpperCase() === stem.toUpperCase()) ?? null;
+  const stemUpper = stem.toUpperCase();
+  const expectedVoiceKey = stem ? voiceKeyForStem(stem) : 0;
+  const slotRecord =
+    tables.slots?.find((record) => {
+      const rowStem = (record.voiceStem ?? "").trim().toUpperCase();
+      if (stem && rowStem === stemUpper) return true;
+      if (expectedVoiceKey && (record.voiceKey >>> 0) === expectedVoiceKey) return true;
+      return false;
+    }) ?? null;
   const pathKey = derived?.key ?? (stem ? voicePathKeyForStem(stem) : "");
   const pathRecord =
     tables.paths?.find((entry) => entry.key.toUpperCase() === pathKey.toUpperCase()) ?? null;

@@ -1,0 +1,6556 @@
+{
+  "format": "exvs2.vot.template",
+  "derivedFrom": {
+    "voices": 251,
+    "rule": "Situation rows without a condition. Order: the order most voices share, then the ids those voices lack in the order they first appear. Chances, param14 and flags: the values most voices give the situation. A cue suffix is listed under a situation when at least half of the voices that use the suffix put it there; most voices first, then by suffix. defer: the value most of those voices give it."
+  },
+  "situations": [
+    {
+      "situation": "0x209DC2FC",
+      "chance": {
+        "player": 100,
+        "other": 50
+      },
+      "param14": 100,
+      "hear": {
+        "own": false,
+        "team": false,
+        "all": false,
+        "target": false
+      },
+      "flag2C": false,
+      "cues": [
+        "chara_select_01",
+        "chara_select_02",
+        "chara_select_03",
+        "chara_select_04",
+        "chara_select_05",
+        "chara_select_06",
+        "chara_select_07",
+        "ta_chara_select_02",
+        "t1_chara_select_01",
+        "t1_chara_select_02",
+        "t1_chara_select_03",
+        "chara_select_08",
+        "chara_select_12",
+        "ta_chara_select_03",
+        "ta_chara_select_04",
+        "02_chara_select_02",
+        "02_chara_select_03",
+        "02_chara_select_04",
+        "02_chara_select_05",
+        "chara_select_11",
+        "chara_select_13",
+        "chara_select_16",
+        "original_53",
+        "original_69",
+        "other_06",
+        "start_s_01",
+        "t1_chara_select_04",
+        "t9_chara_select_01",
+        "t9_words_002_02",
+        "ta_chara_select_01",
+        "ta_respawn_04",
+        "v_6_s_01",
+        "words_s_06"
+      ]
+    },
+    {
+      "situation": "0x7B79F2C8",
+      "chance": {
+        "player": 100,
+        "other": 50
+      },
+      "param14": 100,
+      "hear": {
+        "own": false,
+        "team": false,
+        "all": false,
+        "target": false
+      },
+      "flag2C": false,
+      "cues": [
+        "game_over_01",
+        "game_over_02",
+        "game_over_03",
+        "game_over_04",
+        "game_over_05",
+        "ta_game_over_01",
+        "ta_game_over_02",
+        "t9_game_over_01",
+        "ta_original_04",
+        "02_game_over_01",
+        "02_game_over_02",
+        "original_36",
+        "t1_game_over_01",
+        "t1_game_over_02",
+        "t9_game_over_03",
+        "t9_original_10",
+        "words_b_s_01"
+      ]
+    },
+    {
+      "situation": "0xAAD4E79E",
+      "chance": {
+        "player": 100,
+        "other": 50
+      },
+      "param14": 100,
+      "hear": {
+        "own": false,
+        "team": false,
+        "all": false,
+        "target": false
+      },
+      "flag2C": false,
+      "cues": [
+        "continue_01",
+        "continue_02",
+        "continue_03",
+        "continue_04",
+        "02_continue_01",
+        "02_continue_02",
+        "continue_05",
+        "original_21",
+        "t1_continue_01",
+        "t1_continue_02",
+        "t9_continue_01",
+        "t9_continue_02",
+        "ta_continue_01",
+        "ta_continue_02"
+      ]
+    },
+    {
+      "situation": "0xF9959694",
+      "chance": {
+        "player": 100,
+        "other": 50
+      },
+      "param14": 100,
+      "hear": {
+        "own": false,
+        "team": false,
+        "all": false,
+        "target": false
+      },
+      "flag2C": false,
+      "cues": [
+        "continue_dec_01",
+        "continue_dec_02",
+        "continue_dec_03",
+        "continue_dec_04",
+        "continue_dec_05",
+        "continue_dec_06",
+        "continue_dec_07",
+        "ta_continue_dec_02",
+        "ta_continue_dec_01",
+        "02_continue_dec_01",
+        "02_continue_dec_02",
+        "continue_dec_08",
+        "continue_dec_09",
+        "continue_dec_10",
+        "original_42",
+        "t1_continue_dec_01",
+        "t1_continue_dec_02",
+        "t9_game_over_02",
+        "t9_original_21"
+      ]
+    },
+    {
+      "situation": "0xEF9A3DCA",
+      "chance": {
+        "player": 100,
+        "other": 50
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": false,
+        "all": false,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "directly_01",
+        "directly_02",
+        "directly_03",
+        "ta_directly_01",
+        "ta_directly_02",
+        "directly_04",
+        "t1_directly_01",
+        "02_directly_01",
+        "02_directly_02",
+        "t1_directly_02",
+        "t1_g_full_02",
+        "t9_directly_01",
+        "t9_directly_02",
+        "words_s_16"
+      ]
+    },
+    {
+      "situation": "0x0B471EB3",
+      "chance": {
+        "player": 100,
+        "other": 50
+      },
+      "param14": 700,
+      "hear": {
+        "own": true,
+        "team": false,
+        "all": false,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "hurry_01",
+        "hurry_02",
+        "hurry_03",
+        "ta_hurry_02",
+        "hurry_04",
+        "ta_hurry_01",
+        "t9_hurry_01",
+        "02_hurry_01",
+        "02_hurry_02",
+        "hurry_05",
+        "hurry_06",
+        "t9_directly_01",
+        "ta_g_lack_02"
+      ]
+    },
+    {
+      "situation": "0x5A59CF41",
+      "chance": {
+        "player": 100,
+        "other": 50
+      },
+      "param14": 700,
+      "hear": {
+        "own": true,
+        "team": false,
+        "all": false,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "win_near_01",
+        "win_near_02",
+        "win_near_03",
+        "ta_win_near_02",
+        "ta_win_near_01",
+        "win_near_04",
+        "t9_win_near_01",
+        "02_win_near_01",
+        "02_win_near_02",
+        "targe_b_02",
+        "win_near_05",
+        "win_near_06"
+      ]
+    },
+    {
+      "situation": "0xF63F2E39",
+      "chance": {
+        "player": 100,
+        "other": 50
+      },
+      "param14": 700,
+      "hear": {
+        "own": true,
+        "team": false,
+        "all": false,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "lose_near_01",
+        "lose_near_02",
+        "lose_near_03",
+        "lose_near_04",
+        "ta_lose_near_01",
+        "ta_lose_near_02",
+        "02_lose_near_01",
+        "02_lose_near_02",
+        "02_lose_near_03",
+        "death_s_01",
+        "escape_a_02",
+        "lose_near_05",
+        "neardeath_04",
+        "original_24",
+        "t1_down_me_01",
+        "t9_lose_near_01"
+      ]
+    },
+    {
+      "situation": "0xC1409258",
+      "chance": {
+        "player": 100,
+        "other": 50
+      },
+      "param14": 500,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "destroy_02",
+        "destroy_03",
+        "destroy_01",
+        "destroy_04",
+        "destroy_05",
+        "destroy_06",
+        "destroy_07",
+        "destroy_08",
+        "destroy_09",
+        "destroy_10",
+        "ta_destroy_01",
+        "ta_destroy_02",
+        "ta_destroy_03",
+        "ta_destroy_04",
+        "ta_destroy_05",
+        "02_destroy_01",
+        "02_destroy_02",
+        "02_destroy_03",
+        "02_destroy_04",
+        "02_destroy_05",
+        "boss_in2_s_01",
+        "cross_b_s_01",
+        "death_e_f_b_s_01",
+        "destroy2_b_s_03",
+        "destroy_12",
+        "t1_down_ene_01",
+        "t9_destroy_01",
+        "t9_destroy_02",
+        "t9_destroy_03",
+        "t9_destroy_b_s_01",
+        "t9_dmg_1_02",
+        "t9_more_dmg_01",
+        "words_s_17"
+      ]
+    },
+    {
+      "situation": "0xCE57CB1C",
+      "chance": {
+        "player": 12,
+        "other": 6
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": false,
+        "all": false,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "lock_front_01",
+        "lock_front_02",
+        "02_lock_front_01",
+        "lock_front_03",
+        "lock_up_01"
+      ]
+    },
+    {
+      "situation": "0x3059E97E",
+      "chance": {
+        "player": 12,
+        "other": 6
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": false,
+        "all": false,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "lock_back_01",
+        "lock_back_02",
+        "lock_back_03",
+        "02_lock_back_01",
+        "atk_assist_13",
+        "lock_back_04",
+        "lock_back_05"
+      ]
+    },
+    {
+      "situation": "0x56C19E2D",
+      "chance": {
+        "player": 12,
+        "other": 6
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": false,
+        "all": false,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "lock_left_01",
+        "lock_left_02",
+        "02_lock_left_01",
+        "lock_left_03"
+      ]
+    },
+    {
+      "situation": "0x893E46BA",
+      "chance": {
+        "player": 12,
+        "other": 6
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": false,
+        "all": false,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "lock_right_01",
+        "lock_right_02",
+        "02_lock_right_01",
+        "lock_right_03"
+      ]
+    },
+    {
+      "situation": "0xC8A55FF1",
+      "chance": {
+        "player": 12,
+        "other": 6
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": false,
+        "all": false,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "lock_las_me_01",
+        "lock_las_me_02",
+        "lock_las_me_03",
+        "ta_lock_las_me_01",
+        "ta_lock_las_me_02",
+        "lock_las_me_04",
+        "02_atk_assist_01",
+        "02_monologue_05",
+        "dodge_07",
+        "lock_las2_a_s_01",
+        "lose_near_06",
+        "original_55",
+        "t9_lose_near_01",
+        "t9_original_08",
+        "ta_death_f_02",
+        "ta_empty_06",
+        "ta_hit_3_01"
+      ]
+    },
+    {
+      "situation": "0x470EF6D5",
+      "chance": {
+        "player": 12,
+        "other": 6
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": false,
+        "all": false,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "lock_01",
+        "lock_02",
+        "lock_03",
+        "lock_04",
+        "lock_05",
+        "lock_06",
+        "lock_07",
+        "ta_lock_01",
+        "ta_lock_02",
+        "ta_lock_03",
+        "ta_lock_04",
+        "lock_las_a_s_03",
+        "t9_lock_01",
+        "t9_lock_02",
+        "02_lock_01",
+        "02_lock_02",
+        "02_lock_03",
+        "02_lock_04",
+        "lock_s_03",
+        "lock_s_04",
+        "original_45",
+        "t9_lock_03"
+      ]
+    },
+    {
+      "situation": "0x76D57995",
+      "chance": {
+        "player": 25,
+        "other": 12
+      },
+      "param14": 300,
+      "hear": {
+        "own": true,
+        "team": false,
+        "all": false,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "lock_las_02",
+        "lock_las_01",
+        "lock_las_03",
+        "lock_las_04",
+        "ta_lock_las_01",
+        "ta_lock_las_02",
+        "t9_lock_las_02",
+        "02_lock_las_01",
+        "02_lock_las_02",
+        "lock_las_05",
+        "lock_las_s_01",
+        "original_76",
+        "t9_lock_las_01"
+      ]
+    },
+    {
+      "situation": "0x57DA8BEE",
+      "chance": {
+        "player": 25,
+        "other": 12
+      },
+      "param14": 200,
+      "hear": {
+        "own": true,
+        "team": false,
+        "all": false,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "cross_01",
+        "cross_02",
+        "cross_03",
+        "ta_cross_01",
+        "cross_04",
+        "cross_a_s_01",
+        "ta_cross_02",
+        "t9_cross_01",
+        "02_cross_01",
+        "02_cross_02",
+        "cross_06",
+        "cross_s_01",
+        "t9_cross_02",
+        "t9_destroy_01",
+        "ta_empty_05",
+        "ta_item_03",
+        "ta_v_3_03",
+        "ta_words_001_04"
+      ]
+    },
+    {
+      "situation": "0xFC5DE4DC",
+      "chance": {
+        "player": 25,
+        "other": 12
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": false,
+        "all": false,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "more_dmg_01",
+        "more_dmg_02",
+        "more_dmg_03",
+        "ta_more_dmg_01",
+        "ta_more_dmg_02",
+        "02_more_dmg_01",
+        "02_more_dmg_02",
+        "more_dmg_05",
+        "t9_more_dmg_01"
+      ]
+    },
+    {
+      "situation": "0x091584A1",
+      "chance": {
+        "player": 25,
+        "other": 12
+      },
+      "param14": 300,
+      "hear": {
+        "own": true,
+        "team": false,
+        "all": false,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "empty_01",
+        "empty_02",
+        "empty_03",
+        "empty_04",
+        "empty_07",
+        "ta_empty_03",
+        "ta_empty_04",
+        "02_empty_01",
+        "02_empty_02",
+        "02_empty_03",
+        "02_empty_04",
+        "original_93",
+        "t1_empty_01",
+        "t1_empty_02"
+      ]
+    },
+    {
+      "situation": "0x901CD51B",
+      "chance": {
+        "player": 25,
+        "other": 12
+      },
+      "param14": 300,
+      "hear": {
+        "own": true,
+        "team": false,
+        "all": false,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "ta_empty_02",
+        "ta_empty_01",
+        "02_empty_04",
+        "t1_empty_03"
+      ]
+    },
+    {
+      "situation": "0xE71BE58D",
+      "chance": {
+        "player": 25,
+        "other": 12
+      },
+      "param14": 300,
+      "hear": {
+        "own": true,
+        "team": false,
+        "all": false,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0x1822C7E4",
+      "chance": {
+        "player": 100,
+        "other": 50
+      },
+      "param14": 700,
+      "hear": {
+        "own": true,
+        "team": false,
+        "all": false,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "g_full_01",
+        "g_full_02",
+        "g_full_03",
+        "g_full_04",
+        "ta_g_full_02",
+        "g_full_05",
+        "02_g_full_01",
+        "02_g_full_02",
+        "g_sta_10",
+        "t1_g_full_01",
+        "ta_g_full_01",
+        "ta_lv_up_01"
+      ]
+    },
+    {
+      "situation": "0xD55EADDD",
+      "chance": {
+        "player": 100,
+        "other": 100
+      },
+      "param14": 700,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "g_sta_01",
+        "g_sta_02",
+        "g_sta_03",
+        "t1_g_sta_02",
+        "ta_g_sta_02",
+        "g_sta_12",
+        "t1_g_sta_01",
+        "t1_sp_finish_01",
+        "02_g_sta_01",
+        "02_g_sta_02",
+        "02_g_sta_03",
+        "dodge_08",
+        "g_sta_10",
+        "g_sta_14",
+        "g_sta_15",
+        "lock_las2_b_s_01",
+        "t1_enemy_me_01",
+        "t1_enemy_me_02",
+        "t1_g_sta_03",
+        "t1_sp_finish_02",
+        "t9_g_full_01",
+        "t9_sp_finish_01",
+        "ta_g_sta_01",
+        "ta_sp_finish_03",
+        "ta_sp_finish_04",
+        "targe_a_s_01"
+      ]
+    },
+    {
+      "situation": "0x5297CD52",
+      "chance": {
+        "player": 100,
+        "other": 100
+      },
+      "param14": 700,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "g_sta_04",
+        "t1_g_sta_05",
+        "t1_g_sta_06",
+        "g_sta_09",
+        "g_sta_11",
+        "me_in_03",
+        "02_g_sta_04",
+        "02_g_sta_05",
+        "chara_select_11",
+        "chara_select_13",
+        "chara_select_14",
+        "dodge_08",
+        "g_sta_12",
+        "g_sta_14",
+        "lock_las2_b_s_03",
+        "lock_las2_s_03",
+        "monologue2_s_03",
+        "t1_atk_ex_33",
+        "t1_cross_a_s_03",
+        "t1_enemy_me_01",
+        "t1_enemy_me_02",
+        "t1_g_full_02",
+        "t1_g_sta_03",
+        "t1_g_sta_04",
+        "t9_lock_las_01",
+        "t9_words_004_01",
+        "ta_g_sta_03",
+        "targe_a_s_01",
+        "words_004_05"
+      ]
+    },
+    {
+      "situation": "0x3F411E4C",
+      "chance": {
+        "player": 100,
+        "other": 50
+      },
+      "param14": 700,
+      "hear": {
+        "own": true,
+        "team": false,
+        "all": false,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "g_end_01",
+        "g_end_02",
+        "g_end_03",
+        "g_end_04",
+        "ta_g_end_01",
+        "ta_g_end_02",
+        "g_end_05",
+        "02_g_end_01",
+        "02_g_end_02",
+        "g_end_06",
+        "t1_g_end_01",
+        "t1_g_end_02"
+      ]
+    },
+    {
+      "situation": "0x84C82544",
+      "chance": {
+        "player": 50,
+        "other": 25
+      },
+      "param14": 300,
+      "hear": {
+        "own": true,
+        "team": false,
+        "all": false,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "atk_miss_02",
+        "atk_miss_01",
+        "atk_miss_03",
+        "atk_miss_04",
+        "atk_miss_05",
+        "02_atk_miss_01",
+        "02_atk_miss_02",
+        "02_atk_miss_03",
+        "atk_miss_06",
+        "original_48",
+        "original_60",
+        "t9_atk_miss_01",
+        "ta_destruction_01"
+      ]
+    },
+    {
+      "situation": "0xFA3E72E3",
+      "chance": {
+        "player": 100,
+        "other": 50
+      },
+      "param14": 300,
+      "hear": {
+        "own": true,
+        "team": false,
+        "all": false,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "dmg_miss_01",
+        "dmg_miss_02",
+        "dmg_miss_03",
+        "dmg_miss_04",
+        "dmg_miss_05",
+        "dmg_miss_06",
+        "02_dmg_miss_01",
+        "02_dmg_miss_02",
+        "02_dmg_miss_03",
+        "t9_dmg_miss_01",
+        "ta_monologue_01",
+        "ta_original_02",
+        "ta_original_06"
+      ]
+    },
+    {
+      "situation": "0xF471F892",
+      "chance": {
+        "player": 100,
+        "other": 50
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "guard_02",
+        "guard_01",
+        "guard_03",
+        "guard_04",
+        "guard_05",
+        "ta_dodge_02",
+        "t1_guard_01",
+        "t9_guard_01",
+        "ta_hit_2_01",
+        "02_guard_01",
+        "02_guard_02",
+        "02_guard_03",
+        "cross_a_s_02",
+        "guard_06",
+        "t1_atk_ex_32",
+        "t1_dodge_02",
+        "t1_guard_02",
+        "t9_guard_02"
+      ]
+    },
+    {
+      "situation": "0x2197CA05",
+      "chance": {
+        "player": 50,
+        "other": 25
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": false
+      },
+      "flag2C": true,
+      "cues": [
+        "dmg_armor_01",
+        "dmg_armor_02",
+        "dmg_armor_03",
+        "t9_atk_serif_23",
+        "t9_dmg_1_02"
+      ]
+    },
+    {
+      "situation": "0x355FE746",
+      "chance": {
+        "player": 50,
+        "other": 25
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": false
+      },
+      "flag2C": true,
+      "cues": [
+        "dmg_armor_01",
+        "dmg_armor_02",
+        "dmg_armor_03",
+        "t9_atk_serif_23",
+        "t9_dmg_1_02"
+      ]
+    },
+    {
+      "situation": "0x6C26E31B",
+      "chance": {
+        "player": 50,
+        "other": 25
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": false
+      },
+      "flag2C": true,
+      "cues": [
+        "dmg_armor_01",
+        "dmg_armor_02",
+        "dmg_armor_03",
+        "t9_atk_serif_23",
+        "t9_dmg_1_02"
+      ]
+    },
+    {
+      "situation": "0x2FC1B71E",
+      "chance": {
+        "player": 50,
+        "other": 25
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": false
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0xB2DD2F0B",
+      "chance": {
+        "player": 50,
+        "other": 25
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": false
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0x62709E00",
+      "chance": {
+        "player": 50,
+        "other": 25
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": false
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0xB103098E",
+      "chance": {
+        "player": 50,
+        "other": 25
+      },
+      "param14": 500,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": false,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "thanks_01",
+        "thanks_02",
+        "thanks_03",
+        "ta_thanks_01",
+        "thanks_04",
+        "ta_thanks_02",
+        "thanks2_01",
+        "thanks2_02",
+        "02_thanks_01",
+        "02_thanks_02",
+        "t1_thanks_01",
+        "t1_thanks_02",
+        "t9_thanks_01",
+        "ta_monologue_04"
+      ]
+    },
+    {
+      "situation": "0x60DB8667",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 500,
+      "hear": {
+        "own": true,
+        "team": false,
+        "all": false,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "surprise_01",
+        "surprise_02",
+        "ta_surprise_01",
+        "surprise_s_01",
+        "01surprise_01",
+        "02_surprise_01",
+        "back_up_03",
+        "original_24",
+        "surprise_03",
+        "surprise_07",
+        "surprise_08",
+        "surprise_10",
+        "surprise_11",
+        "t1_surprise_01",
+        "t9_guard_miss_01",
+        "ta_suicide_01",
+        "ta_suicide_02"
+      ]
+    },
+    {
+      "situation": "0xB2C94A33",
+      "chance": {
+        "player": 100,
+        "other": 50
+      },
+      "param14": 500,
+      "hear": {
+        "own": true,
+        "team": false,
+        "all": false,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "death_f_01",
+        "death_f_02",
+        "death_f_03",
+        "death_f_04",
+        "death_f_05",
+        "down_fre_01",
+        "ta_death_f_01",
+        "ta_death_f_03",
+        "down_fre_02",
+        "death_f_06",
+        "02_death_f_01",
+        "02_death_f_02",
+        "destruction_03",
+        "t1_death_f_01",
+        "t1_death_f_02",
+        "t1_death_f_03",
+        "t9_me_in_01",
+        "t9_suicide_02",
+        "ta_death_f_02",
+        "ta_defeat_1_04",
+        "ta_g_lack_01",
+        "ta_lose_01"
+      ]
+    },
+    {
+      "situation": "0x8C9064FE",
+      "chance": {
+        "player": 50,
+        "other": 25
+      },
+      "param14": 500,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": false,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "destroy_frie_02",
+        "destroy_frie_01",
+        "ta_destroy_frie_01",
+        "ta_destroy_frie_02",
+        "destroy_frie_03",
+        "destroy_frie_04",
+        "02_enemy_0_01",
+        "02_words_003_01",
+        "death_e_f_a_s_01",
+        "death_e_f_b_s_02",
+        "original_34",
+        "original_37",
+        "original_42",
+        "original_49",
+        "original_73",
+        "special_20",
+        "t1_destroy_frie_01",
+        "t1_destroy_frie_02",
+        "t9_dmg_2_01",
+        "t9_words_003_01",
+        "v_5_s_05",
+        "v_6_s_05"
+      ]
+    },
+    {
+      "situation": "0x77D3E8D9",
+      "chance": {
+        "player": 25,
+        "other": 12
+      },
+      "param14": 200,
+      "hear": {
+        "own": true,
+        "team": false,
+        "all": false,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "monologue_03",
+        "monologue_01",
+        "monologue_02",
+        "monologue_04",
+        "monologue_05",
+        "monologue_06",
+        "monologue_07",
+        "monologue_08",
+        "monologue_09",
+        "monologue_10",
+        "monologue_11",
+        "ta_monologue_02",
+        "t1_monologue_02",
+        "t1_monologue_03",
+        "t9_monologue_01",
+        "ta_lv_up_02",
+        "ta_monologue_03",
+        "02_extermi_a_01",
+        "02_monologue_01",
+        "02_monologue_02",
+        "02_monologue_03",
+        "02_monologue_04",
+        "02_original_02",
+        "other_08",
+        "stage_02",
+        "t1_monologue_01",
+        "t1_monologue_04",
+        "t1_original_03",
+        "t9_continue_dec_01",
+        "t9_continue_dec_02",
+        "t9_continue_dec_03",
+        "t9_original_13",
+        "ta_monologue_01",
+        "ta_original_02",
+        "win_frie_04"
+      ]
+    },
+    {
+      "situation": "0xD1206C7F",
+      "chance": {
+        "player": 100,
+        "other": 50
+      },
+      "param14": 700,
+      "hear": {
+        "own": true,
+        "team": false,
+        "all": false,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "enemy_in_01",
+        "enemy_in_02",
+        "enemy_in_03",
+        "ta_enemy_in_02",
+        "enemy_in_04",
+        "ta_enemy_in_01",
+        "enemy_in_05",
+        "t9_enemy_in_01",
+        "02_enemy_in_01",
+        "02_enemy_in_02",
+        "t1_enemy_in_01",
+        "t1_enemy_in_02",
+        "t9_enemy_in_02"
+      ]
+    },
+    {
+      "situation": "0x6964D465",
+      "chance": {
+        "player": 100,
+        "other": 50
+      },
+      "param14": 700,
+      "hear": {
+        "own": true,
+        "team": false,
+        "all": false,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "ufo_in_01",
+        "ufo_in_02",
+        "ufo_in_03",
+        "ta_ufo_in_01",
+        "ta_ufo_in_02",
+        "t9_ufo_in_01",
+        "ufo_in_04",
+        "02_ufo_in_01",
+        "02_ufo_in_02",
+        "t1_ufo_in_01",
+        "t1_ufo_in_02"
+      ]
+    },
+    {
+      "situation": "0x83C018E2",
+      "chance": {
+        "player": 50,
+        "other": 25
+      },
+      "param14": 500,
+      "hear": {
+        "own": true,
+        "team": false,
+        "all": false,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "enemy_0_01",
+        "enemy_0_02",
+        "enemy_0_03",
+        "ta_enemy_0_02",
+        "ta_enemy_0_01",
+        "enemy_0_04",
+        "t9_enemy_0_01",
+        "02_destroy_06",
+        "02_enemy_0_02"
+      ]
+    },
+    {
+      "situation": "0xBC243E70",
+      "chance": {
+        "player": 100,
+        "other": 50
+      },
+      "param14": 800,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "death_01",
+        "death_03",
+        "death_02",
+        "death_04",
+        "death_05",
+        "death_06",
+        "death_07",
+        "death_08",
+        "ta_death_02",
+        "ta_death_03",
+        "ta_death_01",
+        "ta_death_04",
+        "ta_death_miss_01",
+        "t1_death_01",
+        "t1_death_02",
+        "02_death_01",
+        "02_death_02",
+        "02_death_03",
+        "02_death_04",
+        "02_death_05",
+        "death_10",
+        "death_a_s_03",
+        "enemy_in_a_s_01",
+        "lose_05",
+        "neardeath_03",
+        "t1_death_03",
+        "t1_death_04",
+        "t1_death_05",
+        "t9_death_01",
+        "t9_death_02",
+        "t9_death_03",
+        "ta_death_05"
+      ]
+    },
+    {
+      "situation": "0x135337F3",
+      "chance": {
+        "player": 100,
+        "other": 50
+      },
+      "param14": 850,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "death_miss_01",
+        "death_miss_02",
+        "death_miss_03",
+        "ta_death_miss_01",
+        "ta_death_miss_02",
+        "02_death_miss_01",
+        "02_death_miss_02",
+        "t1_death_miss_02"
+      ]
+    },
+    {
+      "situation": "0x5584AC4C",
+      "chance": {
+        "player": 100,
+        "other": 50
+      },
+      "param14": 900,
+      "flag18": true,
+      "hear": {
+        "own": true,
+        "team": false,
+        "all": false,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "respawn_03",
+        "respawn_01",
+        "respawn_02",
+        "respawn_04",
+        "ta_respawn_01",
+        "ta_respawn_02",
+        "respawn_07",
+        "t1_respawn_02",
+        "t9_respawn_01",
+        "ta_respawn_03",
+        "ta_start_02",
+        "02_respawn_01",
+        "02_respawn_02",
+        "02_respawn_03",
+        "02_respawn_04",
+        "back_up_04",
+        "reinforcement_me_in_01",
+        "t1_respawn_03",
+        "t1_respawn_04",
+        "t9_respawn_02",
+        "ta_continue_02",
+        "ta_g_lack_02",
+        "ta_respawn_04",
+        "v_4_s_04"
+      ]
+    },
+    {
+      "situation": "0x21831D72",
+      "chance": {
+        "player": 100,
+        "other": 50
+      },
+      "param14": 900,
+      "flag18": true,
+      "hear": {
+        "own": true,
+        "team": false,
+        "all": false,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "hit_3_01",
+        "hit_2_01",
+        "neardeath_01",
+        "respawn_06",
+        "respawn_esp_01",
+        "neardeath_02",
+        "hit_3_02",
+        "t1_respawn_01",
+        "ta_lock_las_me_02",
+        "02_hit_2_01",
+        "02_hit_3_01",
+        "hit_2_02",
+        "hit_3_03",
+        "lose_near_05",
+        "neardeath_04",
+        "original_56",
+        "respawn_10",
+        "t1_death_miss_01",
+        "t1_respawn_03",
+        "t1_respawn_04",
+        "t1_respawn_05",
+        "ta_continue_01",
+        "ta_empty_06",
+        "ta_g_lack_01",
+        "ta_hit_3_01",
+        "ta_respawn_05"
+      ]
+    },
+    {
+      "situation": "0x3B9D2D57",
+      "chance": {
+        "player": 100,
+        "other": 50
+      },
+      "param14": 300,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0xE10558C0",
+      "chance": {
+        "player": 100,
+        "other": 50
+      },
+      "param14": 300,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0x5AF4CF57",
+      "chance": {
+        "player": 100,
+        "other": 50
+      },
+      "param14": 300,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0xC78FBEE4",
+      "chance": {
+        "player": 100,
+        "other": 50
+      },
+      "param14": 900,
+      "hear": {
+        "own": true,
+        "team": false,
+        "all": false,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "targe_in_02",
+        "targe_in_01",
+        "targe_in_03",
+        "ta_targe_in_01",
+        "ta_targe_in_02",
+        "ta_targe_a_01",
+        "t9_targe_in_01",
+        "targe_in_04",
+        "02_targe_in_01",
+        "02_targe_in_02",
+        "t1_boss_in_02",
+        "t1_targe_in_02",
+        "t9_boss_in_01",
+        "targe_a_s_01",
+        "targe_b_s_02",
+        "targe_in_05"
+      ]
+    },
+    {
+      "situation": "0x438D0DAF",
+      "chance": {
+        "player": 100,
+        "other": 50
+      },
+      "param14": 900,
+      "hear": {
+        "own": true,
+        "team": false,
+        "all": false,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "boss_in_01",
+        "boss_in_02",
+        "boss_in_03",
+        "ta_boss_in_02",
+        "ta_boss_in_01",
+        "02_boss_in_01",
+        "02_boss_in_02",
+        "boss_in2_a_s_01",
+        "boss_in_04",
+        "lock_s_09",
+        "t1_boss_in_01",
+        "t1_boss_in_b_s_02",
+        "t1_targe_in_01",
+        "t9_boss_in_01"
+      ]
+    },
+    {
+      "situation": "0x2B421D5D",
+      "chance": {
+        "player": 100,
+        "other": 50
+      },
+      "param14": 950,
+      "hear": {
+        "own": true,
+        "team": false,
+        "all": false,
+        "target": true
+      },
+      "flag2C": false,
+      "cues": [
+        "win_01",
+        "win_02",
+        "win_03",
+        "win_04",
+        "ta_win_01",
+        "ta_win_02",
+        "win_05",
+        "02_win_01",
+        "02_win_me_01",
+        "cross_b_s_03",
+        "frie_in_a_s_01",
+        "t1_lock_las_me_01",
+        "t1_win_01",
+        "t1_win_02",
+        "t9_win_01",
+        "v_5_01"
+      ]
+    },
+    {
+      "situation": "0xD81AC5A0",
+      "chance": {
+        "player": 100,
+        "other": 50
+      },
+      "param14": 950,
+      "hear": {
+        "own": true,
+        "team": false,
+        "all": false,
+        "target": true
+      },
+      "flag2C": false,
+      "cues": [
+        "win_me_01",
+        "win_me_02",
+        "win_me_03",
+        "win_me_04",
+        "ta_win_me_01",
+        "ta_win_me_02",
+        "win_me_05",
+        "t9_win_me_01",
+        "02_win_02",
+        "02_win_me_02",
+        "cross_b_s_03",
+        "original_32",
+        "t1_lock_las_me_01",
+        "t1_win_02",
+        "t1_win_me_01",
+        "t9_win_01",
+        "v_4_02",
+        "v_5_01"
+      ]
+    },
+    {
+      "situation": "0xF46F3640",
+      "chance": {
+        "player": 100,
+        "other": 50
+      },
+      "param14": 950,
+      "hear": {
+        "own": true,
+        "team": false,
+        "all": false,
+        "target": true
+      },
+      "flag2C": false,
+      "cues": [
+        "win_01",
+        "win_02",
+        "win_frie_01",
+        "win_frie_02",
+        "win_03",
+        "win_04",
+        "ta_win_frie_01",
+        "ta_win_frie_02",
+        "win_frie_03",
+        "02_win_01",
+        "02_win_me_01",
+        "death_e_f_b_s_04",
+        "frie_in_a_s_01",
+        "t1_win_01",
+        "t1_win_frie_01",
+        "t1_win_frie_02",
+        "t9_win_01",
+        "t9_words_003_01",
+        "ta_original_01"
+      ]
+    },
+    {
+      "situation": "0x87A81E02",
+      "chance": {
+        "player": 100,
+        "other": 50
+      },
+      "param14": 900,
+      "hear": {
+        "own": true,
+        "team": false,
+        "all": false,
+        "target": true
+      },
+      "flag2C": false,
+      "cues": [
+        "time_out_02",
+        "time_out_01",
+        "time_out_03",
+        "ta_time_out_01",
+        "ta_time_out_02",
+        "time_out_04",
+        "02_time_out_01",
+        "02_time_out_02",
+        "02_time_out_03",
+        "other_57",
+        "t1_g_end_01",
+        "t1_time_out_01",
+        "t1_time_out_02",
+        "t9_time_out_01",
+        "time_out_05"
+      ]
+    },
+    {
+      "situation": "0x31930C84",
+      "chance": {
+        "player": 100,
+        "other": 100
+      },
+      "param14": 900,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": false,
+      "cues": [
+        "lose_me_01",
+        "lose_me_02",
+        "lose_me_03",
+        "lose_me_04",
+        "lose_me_05",
+        "t9_lose_me_01",
+        "ta_lose_me_01",
+        "02_lose_01",
+        "02_lose_02",
+        "02_lose_me_01",
+        "02_lose_me_02",
+        "boss_me_lose_04",
+        "death_11",
+        "death_12",
+        "death_a_s_01",
+        "lose_05",
+        "lose_06",
+        "original_116",
+        "t1_defeat_1_01",
+        "t1_defeat_1_03",
+        "t1_lose_02",
+        "t1_lose_me_01",
+        "t1_lose_me_02",
+        "t9_defeat_2_01"
+      ]
+    },
+    {
+      "situation": "0xFE7C924B",
+      "chance": {
+        "player": 100,
+        "other": 100
+      },
+      "param14": 900,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "boss_me_01",
+        "boss_me_02",
+        "boss_me_03",
+        "boss_me_04",
+        "ta_boss_me_01",
+        "ta_boss_me_02",
+        "boss_me_05",
+        "02_boss_me_01",
+        "02_boss_me_02",
+        "boss_me_06",
+        "destroy2_b_s_01",
+        "lock_las2_b_s_01",
+        "original_105",
+        "t1_back_up_01",
+        "t1_boss_me_01",
+        "t1_boss_me_02",
+        "t9_original_14",
+        "words_s_10"
+      ]
+    },
+    {
+      "situation": "0xED69A9A8",
+      "chance": {
+        "player": 100,
+        "other": 100
+      },
+      "param14": 900,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": false,
+      "cues": [
+        "boss_me_lose_01",
+        "boss_me_lose_02",
+        "boss_me_lose_03",
+        "ta_neardeath_01",
+        "t9_boss_me_lose_01",
+        "ta_boss_me_lose_01",
+        "ta_lose_me_02",
+        "02_boss_me_lose_01",
+        "02_boss_me_lose_02",
+        "boss_me_lose_04",
+        "death_b_s_01",
+        "lose_05",
+        "lose_06",
+        "original_114",
+        "t1_boss_me_lose_02",
+        "t1_lose_01",
+        "t9_death_b_s_01",
+        "v_5_01"
+      ]
+    },
+    {
+      "situation": "0x2655484B",
+      "chance": {
+        "player": 100,
+        "other": 100
+      },
+      "param14": 900,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "enemy_me_01",
+        "enemy_me_02",
+        "me_in_02",
+        "me_in_01",
+        "ta_enemy_me_02",
+        "enemy_me_03",
+        "ta_me_in_01",
+        "reinforcement_me_in_02",
+        "t9_enemy_me_01",
+        "ta_enemy_me_01",
+        "02_atk_ex_26",
+        "02_atk_ex_38",
+        "back_up_03",
+        "boss_in_b_s_01",
+        "cross_b_s_01",
+        "dodge_07",
+        "extermi_a_02",
+        "extermi_b_s_01",
+        "greeting_03",
+        "original_92",
+        "reinforcement_me_in_01",
+        "t1_enemy_me_01",
+        "t1_enemy_me_02",
+        "t9_enemy_me_02"
+      ]
+    },
+    {
+      "situation": "0x56EAD916",
+      "chance": {
+        "player": 100,
+        "other": 50
+      },
+      "param14": 900,
+      "flag18": true,
+      "hear": {
+        "own": true,
+        "team": false,
+        "all": false,
+        "target": false
+      },
+      "flag2C": false,
+      "cues": [
+        "words_001_02",
+        "words_001_03",
+        "words_001_01",
+        "words_001_04",
+        "words_001_05",
+        "words_001_06",
+        "words_001_07",
+        "words_001_08",
+        "words_001_09",
+        "words_001_10",
+        "words_001_11",
+        "ta_words_001_03",
+        "02_words_001_01",
+        "02_words_001_02",
+        "02_words_001_03",
+        "02_words_001_04",
+        "extermi_a_02",
+        "extermi_b_02",
+        "stage_03",
+        "start_13",
+        "start_s_03",
+        "t1_start_05",
+        "t1_words_001_01",
+        "t1_words_001_02",
+        "t1_words_001_03",
+        "t1_words_001_04",
+        "t9_start_02",
+        "t9_words_001_02",
+        "ta_start_01",
+        "ta_words_001_02",
+        "words_a_s_01",
+        "words_s_09"
+      ]
+    },
+    {
+      "situation": "0x72CB7D4D",
+      "chance": {
+        "player": 100,
+        "other": 50
+      },
+      "param14": 900,
+      "flag18": true,
+      "hear": {
+        "own": true,
+        "team": false,
+        "all": false,
+        "target": false
+      },
+      "flag2C": false,
+      "cues": [
+        "words_002_01",
+        "words_002_02",
+        "words_002_03",
+        "words_002_04",
+        "words_002_05",
+        "words_002_06",
+        "words_002_08",
+        "words_002_07",
+        "ta_frie_in_02",
+        "ta_greeting_01",
+        "02_words_002_01",
+        "02_words_002_02",
+        "02_words_002_03",
+        "02_words_002_04",
+        "t9_start_01",
+        "t9_words_002_01",
+        "t9_words_002_02",
+        "ta_words_002_01",
+        "ta_words_002_02",
+        "words_002_09",
+        "words_002_10",
+        "words_b_s_06"
+      ]
+    },
+    {
+      "situation": "0x05CC4DDB",
+      "chance": {
+        "player": 100,
+        "other": 50
+      },
+      "param14": 900,
+      "flag18": true,
+      "hear": {
+        "own": true,
+        "team": false,
+        "all": false,
+        "target": false
+      },
+      "flag2C": false,
+      "cues": [
+        "words_003_01",
+        "words_003_02",
+        "words_003_03",
+        "words_003_04",
+        "words_003_05",
+        "words_004_02",
+        "words_004_04",
+        "words_003_06",
+        "words_003_07",
+        "words_003_08",
+        "02_words_003_02",
+        "02_words_003_03",
+        "02_words_003_04",
+        "ords_003_01",
+        "ords_003_02",
+        "ords_003_03",
+        "ords_003_04",
+        "t9_start_01",
+        "t9_words_003_02",
+        "t9_words_005_02",
+        "ta_me_in_02",
+        "words_004_06"
+      ]
+    },
+    {
+      "situation": "0x9F26ACE3",
+      "chance": {
+        "player": 100,
+        "other": 50
+      },
+      "param14": 900,
+      "flag18": true,
+      "hear": {
+        "own": true,
+        "team": false,
+        "all": false,
+        "target": false
+      },
+      "flag2C": false,
+      "cues": [
+        "start_01",
+        "start_02",
+        "start_04",
+        "start_03",
+        "start_05",
+        "stage_01",
+        "start_06",
+        "start_07",
+        "start_08",
+        "start_10",
+        "t1_start_02",
+        "t1_start_03",
+        "t1_start_04",
+        "ta_stage_01",
+        "ta_start_03",
+        "02_original_04",
+        "02_start_01",
+        "02_start_02",
+        "02_start_03",
+        "02_start_04",
+        "02_start_05",
+        "escape_b_s_01",
+        "original_35",
+        "start_13",
+        "start_14",
+        "start_15",
+        "t1_chara_select_05",
+        "t9_words_001_01",
+        "t9_words_a_s_01",
+        "ta_escape_a_01",
+        "ta_start_01",
+        "ta_words_001_04",
+        "targe_a_02",
+        "words_005_06"
+      ]
+    },
+    {
+      "situation": "0xACDEE876",
+      "chance": {
+        "player": 100,
+        "other": 50
+      },
+      "param14": 900,
+      "hear": {
+        "own": true,
+        "team": false,
+        "all": false,
+        "target": false
+      },
+      "flag2C": false,
+      "cues": [
+        "v_1_01",
+        "v_1_02",
+        "v_1_03",
+        "v_1_04",
+        "v_1_05",
+        "v_1_06",
+        "original_30",
+        "t1_v_1_01",
+        "t1_v_1_02",
+        "t1_v_1_03",
+        "t9_v_1_01",
+        "ta_v_1_02",
+        "ta_v_1_03",
+        "v_2_07",
+        "v_6_s_06",
+        "02_v_1_01",
+        "02_v_1_02",
+        "02_v_1_03",
+        "destroy2_a_s_01",
+        "t1_monologue_04",
+        "t1_monologue_05",
+        "t1_v_1_04",
+        "t1_win_me_03",
+        "t9_original_05",
+        "ta_v_2_03",
+        "v_4_02",
+        "v_5_s_01",
+        "v_6_s_07",
+        "v_6_s_09"
+      ]
+    },
+    {
+      "situation": "0xCDADA2AB",
+      "chance": {
+        "player": 100,
+        "other": 50
+      },
+      "param14": 900,
+      "hear": {
+        "own": true,
+        "team": false,
+        "all": false,
+        "target": false
+      },
+      "flag2C": false,
+      "cues": [
+        "v_2_02",
+        "v_2_01",
+        "v_2_03",
+        "v_2_04",
+        "v_2_05",
+        "v_2_06",
+        "v_3_05",
+        "t1_v_2_01",
+        "t1_v_2_02",
+        "t1_v_2_03",
+        "ta_v_2_01",
+        "ta_v_2_02",
+        "ta_v_3_01",
+        "ta_v_3_02",
+        "02_v_2_01",
+        "02_v_2_02",
+        "02_v_3_02",
+        "chara_select_15",
+        "lock_las_b_s_02",
+        "original_26",
+        "original_60",
+        "t1_v_2_04",
+        "t1_v_3_03",
+        "t9_destroy_03",
+        "t9_v_2_01",
+        "t9_v_3_01",
+        "ta_item_03",
+        "ta_v_2_03",
+        "v_2_08",
+        "v_2_09",
+        "v_2_10",
+        "v_3_07",
+        "v_4_s_04",
+        "v_5_02"
+      ]
+    },
+    {
+      "situation": "0xB8D17D80",
+      "chance": {
+        "player": 100,
+        "other": 50
+      },
+      "param14": 900,
+      "hear": {
+        "own": true,
+        "team": false,
+        "all": false,
+        "target": false
+      },
+      "flag2C": false,
+      "cues": [
+        "defeat_1_01",
+        "defeat_1_02",
+        "defeat_1_03",
+        "defeat_1_04",
+        "defeat_1_05",
+        "defeat_1_06",
+        "defeat_1_07",
+        "ta_defeat_1_01",
+        "t1_defeat_1_02",
+        "t1_defeat_1_04",
+        "t1_defeat_2_01",
+        "t9_lose_01",
+        "ta_defeat_1_02",
+        "ta_defeat_1_03",
+        "ta_lose_02",
+        "02_defeat_1_01",
+        "02_defeat_1_02",
+        "02_defeat_2_01",
+        "death_13",
+        "death_a_s_02",
+        "death_s_01",
+        "defeat_1_08",
+        "defeat_1_09",
+        "defeat_4_s_02",
+        "defeat_5_s_10",
+        "original_33",
+        "original_48",
+        "t1_boss_me_lose_01",
+        "t1_defeat_1_01",
+        "t1_defeat_1_03",
+        "t1_defeat_2_02",
+        "t1_defeat_2_03",
+        "t1_defeat_2_04",
+        "t9_defeat_1_01",
+        "t9_defeat_1_02",
+        "t9_defeat_2_01",
+        "t9_original_11",
+        "ta_lose_01",
+        "v_5_02"
+      ]
+    },
+    {
+      "situation": "0xA643C884",
+      "chance": {
+        "player": 100,
+        "other": 50
+      },
+      "param14": 900,
+      "hear": {
+        "own": true,
+        "team": false,
+        "all": false,
+        "target": false
+      },
+      "flag2C": false,
+      "cues": [
+        "defeat_2_01",
+        "defeat_2_02",
+        "defeat_2_03",
+        "defeat_2_04",
+        "ta_defeat_2_03",
+        "defeat_2_05",
+        "ta_defeat_2_01",
+        "defeat_2_06",
+        "ta_defeat_2_02",
+        "02_defeat_2_02",
+        "boss_me_06",
+        "defeat_2_08",
+        "defeat_2_09",
+        "defeat_2_10",
+        "original_32",
+        "t1_defeat_2_02",
+        "t1_defeat_2_03",
+        "t9_death_01",
+        "t9_defeat_1_01",
+        "t9_v_3_01"
+      ]
+    },
+    {
+      "situation": "0xC39136EA",
+      "chance": {
+        "player": 50,
+        "other": 25
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": false,
+        "all": false,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "dmg_1_01",
+        "dmg_1_02",
+        "dmg_1_03",
+        "dmg_1_04",
+        "dmg_1_05",
+        "dmg_1_06",
+        "02_dmg_1_01",
+        "02_dmg_1_02",
+        "02_dmg_1_03",
+        "t9_dmg_1_01"
+      ]
+    },
+    {
+      "situation": "0x6139A463",
+      "chance": {
+        "player": 50,
+        "other": 25
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": false,
+        "all": false,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "dmg_2_01",
+        "dmg_2_02",
+        "dmg_2_03",
+        "dmg_2_04",
+        "dmg_2_05",
+        "dmg_o_03",
+        "dmg_2_07",
+        "t9_dmg_2_02",
+        "02_dmg_2_02",
+        "02_dmg_2_03",
+        "02_guard_miss_03",
+        "t9_dmg_2_01",
+        "t9_dmg_2_03"
+      ]
+    },
+    {
+      "situation": "0x9F34D5D0",
+      "chance": {
+        "player": 100,
+        "other": 50
+      },
+      "param14": 300,
+      "hear": {
+        "own": true,
+        "team": false,
+        "all": false,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "dmg_3_01",
+        "dmg_3_03",
+        "dmg_3_02",
+        "dmg_3_04",
+        "dmg_3_05",
+        "dmg_3_06",
+        "t9_dmg_3_02",
+        "02_dmg_3_01",
+        "02_dmg_3_02",
+        "02_dmg_3_03",
+        "dmg_3_07",
+        "enemy_me_04",
+        "hit_1_02",
+        "t1_down_me_01",
+        "t1_down_me_02",
+        "t9_dmg_3_01"
+      ]
+    },
+    {
+      "situation": "0x9590C9A4",
+      "chance": {
+        "player": 100,
+        "other": 50
+      },
+      "param14": 300,
+      "hear": {
+        "own": true,
+        "team": false,
+        "all": false,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "dmg_b_01",
+        "dmg_b_02",
+        "dmg_o_01",
+        "dmg_b_03",
+        "02_dmg_2_01",
+        "02_dmg_b_02",
+        "t9_dmg_b_01",
+        "t9_dmg_o_01"
+      ]
+    },
+    {
+      "situation": "0xE5765EA1",
+      "chance": {
+        "player": 100,
+        "other": 50
+      },
+      "param14": 300,
+      "hear": {
+        "own": true,
+        "team": false,
+        "all": false,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "guard_miss_01",
+        "guard_miss_02",
+        "guard_miss_03",
+        "02_guard_miss_01",
+        "02_guard_miss_02",
+        "death_e_f_b_s_02",
+        "defeat_5_s_04",
+        "t9_dmg_3_01",
+        "t9_guard_miss_02",
+        "t9_guard_miss_03"
+      ]
+    },
+    {
+      "situation": "0x4C9A9D5B",
+      "chance": {
+        "player": 50,
+        "other": 25
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "02_atk_ex_01",
+        "02_atk_ex_03",
+        "02_atk_ex_06",
+        "02_atk_ex_30",
+        "02_atk_ex_34",
+        "02_atk_ex_45",
+        "02_atk_serif_20",
+        "02_response_02",
+        "original_37",
+        "other_69",
+        "t1_atk_ex_17",
+        "t1_atk_ex_30",
+        "t9_atk_ex_07",
+        "t9_atk_ex_08",
+        "t9_atk_serif_01",
+        "t9_atk_serif_03",
+        "t9_atk_serif_04",
+        "t9_atk_serif_10",
+        "t9_sp_finish_03",
+        "ta_atk_ex_24"
+      ]
+    },
+    {
+      "situation": "0x2FC59B65",
+      "chance": {
+        "player": 100,
+        "other": 50
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "t1_atk_ex_01",
+        "02_atk_ex_09",
+        "02_atk_ex_61",
+        "02_atk_serif_07",
+        "02_atk_serif_11",
+        "atk_serif_60",
+        "destroy_a_s_02",
+        "original_26",
+        "t1_atk_ex_18",
+        "t1_down_ene_01",
+        "t1_original_01",
+        "t9_atk_ex_01",
+        "t9_atk_ex_03",
+        "t9_atk_ex_04",
+        "t9_atk_serif_08",
+        "t9_atk_serif_19",
+        "ta_atk_ex_22"
+      ]
+    },
+    {
+      "situation": "0x7B2B595E",
+      "chance": {
+        "player": 100,
+        "other": 50
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "escape_a_s_04",
+        "t1_atk_ex_09",
+        "02_atk_ex_05",
+        "02_atk_ex_18",
+        "02_atk_ex_37",
+        "02_atk_ex_48",
+        "02_atk_ex_57",
+        "atk_ex_139",
+        "cross_b_s_03",
+        "greeting_03",
+        "t1_atk_assist_05",
+        "t1_atk_ex_12",
+        "t1_atk_ex_19"
+      ]
+    },
+    {
+      "situation": "0x4DD676E5",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "ta_atk_assist_06",
+        "02_atk_ex_04",
+        "02_atk_ex_13",
+        "02_atk_ex_42",
+        "02_atk_ex_47",
+        "02_atk_serif_05",
+        "lock_s_01",
+        "request_03",
+        "t1_atk_ex_22",
+        "t1_atk_ex_24",
+        "ta_death_e_f_a_s_01"
+      ]
+    },
+    {
+      "situation": "0xA398B282",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "t1_atk_ex_03",
+        "02_atk_ex_51",
+        "02_original_05",
+        "02_other_02",
+        "02_other_03",
+        "atk_assist_01_a",
+        "atk_assist_16",
+        "atk_nuclear_01",
+        "death_f_s_01",
+        "defeat_4_s_01",
+        "down_f_s_03",
+        "item_04",
+        "special_18",
+        "t1_atk_ex_14",
+        "t1_atk_ex_20",
+        "t1_atk_ex_21",
+        "t1_atk_ex_22",
+        "t1_atk_serif_23",
+        "t1_g_sta_04",
+        "t9_atk_assist_02",
+        "t9_atk_ex_07",
+        "t9_atk_ex_14",
+        "t9_boss_in_a_s_02",
+        "t9_dodge_02",
+        "words_a_s_02"
+      ]
+    },
+    {
+      "situation": "0x45C973AC",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "ta_atk_assist_01",
+        "02_atk_ex_21",
+        "02_atk_ex_29",
+        "02_atk_ex_31",
+        "02_atk_ex_59",
+        "02_atk_serif_03",
+        "02_atk_serif_04",
+        "change_02",
+        "change_04",
+        "change_05",
+        "original_46",
+        "original_69",
+        "request_03",
+        "special_21",
+        "special_22",
+        "special_35",
+        "special_36",
+        "t1_atk_ex_17",
+        "t1_atk_ex_18",
+        "t9_atk_assist_01",
+        "t9_atk_assist_02",
+        "t9_atk_serif_11",
+        "t9_atk_serif_24",
+        "ta_back_up_01",
+        "ta_g_full_01",
+        "ta_response_01",
+        "ta_targe_b_01",
+        "v_5_s_05",
+        "words_s_07"
+      ]
+    },
+    {
+      "situation": "0xBA291BF3",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "02_atk_02",
+        "02_atk_08",
+        "02_atk_ex_56",
+        "02_atk_serif_16",
+        "02_atk_serif_18",
+        "mission_06",
+        "t9_atk_04",
+        "t9_atk_ex_13",
+        "t9_atk_serif_12"
+      ]
+    },
+    {
+      "situation": "0x9B9CF92A",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "02_atk_01",
+        "02_atk_07",
+        "02_atk_ex_08",
+        "02_atk_ex_11",
+        "02_atk_ex_16",
+        "atk_37",
+        "lock_las_b_s_01",
+        "original_35",
+        "t1_guard_02",
+        "t9_atk_09",
+        "t9_atk_ex_11",
+        "t9_atk_serif_17"
+      ]
+    },
+    {
+      "situation": "0xB2D2C3A0",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "02_atk_ex_17",
+        "02_atk_serif_08",
+        "02_atk_serif_10",
+        "02_atk_serif_14",
+        "02_atk_serif_15",
+        "t9_atk_07",
+        "t9_atk_serif_14",
+        "t9_atk_serif_16",
+        "t9_atk_serif_26",
+        "ta_atk_ex_12"
+      ]
+    },
+    {
+      "situation": "0x1ECA667D",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "02_atk_ex_28",
+        "02_atk_ex_39",
+        "02_atk_ex_40",
+        "02_atk_ex_50",
+        "02_atk_serif_21",
+        "t9_atk_10",
+        "t9_atk_12",
+        "t9_atk_14"
+      ]
+    },
+    {
+      "situation": "0xAF6736AD",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "02_atk_10",
+        "02_atk_ex_07",
+        "02_atk_ex_14",
+        "02_atk_ex_35",
+        "02_atk_ex_58",
+        "t1_atk_ex_21",
+        "ta_atk_ex_22"
+      ]
+    },
+    {
+      "situation": "0x968B4FF4",
+      "chance": {
+        "player": 100,
+        "other": 100
+      },
+      "param14": 700,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "02_sp_finish_01",
+        "02_sp_finish_02",
+        "atk_35",
+        "boss_me_a_s_02",
+        "change_03",
+        "defeat_5_s_06",
+        "original_43",
+        "special_19",
+        "special_27",
+        "special_31",
+        "t1_atk_serif_24",
+        "t1_sp_finish_02",
+        "t1_sp_finish_03",
+        "t9_destroy_02",
+        "ta_atk_assist_04",
+        "ta_atk_ex_25",
+        "ta_cross_b_s_01",
+        "v_6_01"
+      ]
+    },
+    {
+      "situation": "0x1E4C4372",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "atk_assist_11",
+        "02_atk_ex_15",
+        "02_atk_ex_20",
+        "02_atk_ex_43",
+        "02_atk_serif_19",
+        "atk_33",
+        "dmg_3_07",
+        "special_17",
+        "stage_02",
+        "t1_atk_assist_01",
+        "t1_atk_assist_03",
+        "t1_atk_ex_19",
+        "t1_atk_ex_23",
+        "t1_empty_01",
+        "t1_empty_02",
+        "t1_empty_03",
+        "t9_atk_01",
+        "t9_atk_serif_05",
+        "t9_dodge_03"
+      ]
+    },
+    {
+      "situation": "0x874512C8",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "02_dodge_03",
+        "atk_assist_01_b",
+        "atk_serif_55",
+        "escape_b_s_01",
+        "special_25",
+        "special_26",
+        "special_37",
+        "special_38",
+        "t1_atk_ex_12",
+        "t1_atk_ex_13",
+        "t9_atk_06",
+        "ta_v_5_s_02",
+        "words_a_s_03"
+      ]
+    },
+    {
+      "situation": "0xF042225E",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "02_atk_06",
+        "02_atk_ex_23",
+        "02_atk_serif_01",
+        "02_atk_serif_09",
+        "empty_09",
+        "request_03",
+        "t1_atk_ex_14",
+        "t1_atk_ex_16",
+        "t9_atk_serif_22",
+        "ta_atk_ex_21",
+        "ta_v_5_s_01",
+        "ta_words_b_s_01",
+        "words_s_02"
+      ]
+    },
+    {
+      "situation": "0x6E26B7FD",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "atk_1",
+        "atk_2",
+        "defeat_4_s_07",
+        "t1_atk_ex_20",
+        "t1_atk_ex_23",
+        "t9_atk_ex_04",
+        "t9_atk_serif_13",
+        "ta_words_s_02",
+        "v_5_s_02"
+      ]
+    },
+    {
+      "situation": "0x1921876B",
+      "chance": {
+        "player": 100,
+        "other": 50
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        {
+          "suffix": "02_atk_ex_49",
+          "defer": 8
+        },
+        "02_atk_serif_13",
+        "atk_assist_15",
+        "escape_a_s_05",
+        "extermi_a_s_04",
+        "t9_atk_16",
+        "t9_atk_ex_03",
+        "t9_atk_ex_10",
+        "words_s_07"
+      ]
+    },
+    {
+      "situation": "0x8028D6D1",
+      "chance": {
+        "player": 100,
+        "other": 50
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "02_atk_ex_22",
+        "02_atk_ex_62",
+        "atk_8",
+        "change_01",
+        "down_fre_04",
+        {
+          "suffix": "t9_atk_13",
+          "defer": 28
+        },
+        {
+          "suffix": "t9_atk_serif_25",
+          "defer": 28
+        },
+        "words_s_07"
+      ]
+    },
+    {
+      "situation": "0xF72FE647",
+      "chance": {
+        "player": 100,
+        "other": 50
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "02_atk_05",
+        "02_atk_ex_10",
+        "02_atk_ex_46",
+        "atk_ex_133",
+        "atk_ex_135",
+        "atk_ex_138",
+        "atk_ex_140",
+        "atk_ex_141",
+        "atk_ex_144",
+        "atk_ex_146",
+        "t9_atk_ex_12",
+        "t9_atk_serif_15",
+        {
+          "suffix": "v_5_s_03",
+          "defer": 10
+        },
+        "words_005_05"
+      ]
+    },
+    {
+      "situation": "0x6790FBD6",
+      "chance": {
+        "player": 100,
+        "other": 50
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "02_atk_ex_52",
+        "02_atk_ex_55",
+        "02_atk_ex_60",
+        "02_atk_serif_02",
+        "atk_1",
+        "atk_6",
+        "atk_assist_12",
+        "escape_a_s_01",
+        "t9_atk_03"
+      ]
+    },
+    {
+      "situation": "0x1097CB40",
+      "chance": {
+        "player": 100,
+        "other": 50
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "02_atk_assist_03",
+        "02_atk_assist_04",
+        "02_other_01",
+        "02_request_02",
+        "extermi_a_s_02",
+        "start_a_s_02",
+        "t9_atk_ex_06",
+        "t9_guard_02"
+      ]
+    },
+    {
+      "situation": "0x4ACE8372",
+      "chance": {
+        "player": 100,
+        "other": 50
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "ta_atk_ex_16",
+        "02_atk_11",
+        "02_atk_ex_12",
+        "02_atk_ex_54",
+        "02_atk_serif_06",
+        "02_atk_serif_12",
+        "02_atk_serif_17",
+        "atk_9",
+        "destroy_a_s_03",
+        "extermi_a_s_02",
+        "other_03",
+        "t9_atk_11",
+        "t9_atk_serif_02"
+      ]
+    },
+    {
+      "situation": "0x3DC9B3E4",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "02_atk_03",
+        "02_atk_ex_02",
+        "02_atk_ex_24",
+        "atk_ex_134",
+        "atk_ex_137",
+        "mission_03",
+        "sp_finish_19",
+        "t9_sp_finish_02",
+        "t9_sp_finish_04"
+      ]
+    },
+    {
+      "situation": "0xA4C0E25E",
+      "chance": {
+        "player": 100,
+        "other": 50
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "02_atk_ex_19",
+        "02_atk_ex_41",
+        "02_atk_ex_63",
+        "atk_ex_139",
+        "atk_ex_143",
+        "atk_ex_145",
+        "atk_ex_148",
+        "lock_las_s_01",
+        "t9_atk_05",
+        "t9_atk_serif_21"
+      ]
+    },
+    {
+      "situation": "0xD3C7D2C8",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "atk_3",
+        "extermi_b_02"
+      ]
+    },
+    {
+      "situation": "0x4DA3476B",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "atk_serif_48",
+        "boss_in_s_01",
+        "mission_19",
+        "t1_atk_ex_26",
+        "t1_atk_serif_20",
+        "t1_atk_serif_22",
+        "t9_atk_serif_09"
+      ]
+    },
+    {
+      "situation": "0x3AA477FD",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "greeting_04",
+        "original_49",
+        "t1_atk_ex_24",
+        "t1_dodge_01",
+        "t9_atk_ex_09",
+        "t9_dodge_01",
+        "ta_atk_ex_24"
+      ]
+    },
+    {
+      "situation": "0xA3AD2647",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "atk_27",
+        "t9_atk_serif_20",
+        "ta_atk_ex_23"
+      ]
+    },
+    {
+      "situation": "0xD4AA16D1",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "t9_request_01",
+        "ta_atk_assist_04",
+        "v_5_s_02"
+      ]
+    },
+    {
+      "situation": "0x44150B40",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "t1_atk_ex_32",
+        "t9_atk_15",
+        "t9_atk_serif_07"
+      ]
+    },
+    {
+      "situation": "0x33123BD6",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "atk_38",
+        "t1_atk_ex_13",
+        {
+          "suffix": "t1_atk_ex_34",
+          "defer": 20
+        },
+        {
+          "suffix": "t1_atk_ex_35",
+          "defer": 20
+        },
+        "t1_sp_finish_03",
+        {
+          "suffix": "t1_sp_finish_04",
+          "defer": 2
+        },
+        "t9_atk_ex_02",
+        "t9_atk_ex_05"
+      ]
+    },
+    {
+      "situation": "0x61E3D0B1",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "atk_ex_132",
+        "destroy_a_s_04",
+        "original_120",
+        "t1_atk_assist_01",
+        "t1_atk_assist_03",
+        {
+          "suffix": "t1_win_me_02",
+          "defer": 15
+        },
+        "t9_atk_08",
+        "t9_atk_serif_06",
+        "t9_atk_serif_18",
+        "v_6_s_04"
+      ]
+    },
+    {
+      "situation": "0x16E4E027",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "atk_34",
+        "atk_36",
+        "atk_ex_141",
+        "original_46",
+        "other_03",
+        "other_04",
+        "t9_atk_ex_08",
+        "t9_sp_finish_02"
+      ]
+    },
+    {
+      "situation": "0x8FEDB19D",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "atk_ex_151",
+        "atk_serif_44",
+        "ta_atk_ex_21",
+        "v_6_03"
+      ]
+    },
+    {
+      "situation": "0xF8EA810B",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "atk_ex_162",
+        "request_03",
+        "t9_guard_miss_02",
+        "t9_original_19"
+      ]
+    },
+    {
+      "situation": "0x668E14A8",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "atk_ex_160",
+        "original_118",
+        "request_03",
+        "t1_atk_serif_19",
+        "t1_atk_serif_21"
+      ]
+    },
+    {
+      "situation": "0x1189243E",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "atk_ex_137",
+        "atk_ex_148",
+        "atk_ex_161",
+        "atk_serif_51",
+        "lock_las_b_s_03",
+        "t1_atk_serif_25"
+      ]
+    },
+    {
+      "situation": "0x88807584",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "atk_ex_121",
+        "atk_ex_145",
+        "atk_ex_149",
+        "atk_serif_61",
+        "other_67",
+        "start_14",
+        "t1_atk_ex_30"
+      ]
+    },
+    {
+      "situation": "0xFF874512",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "atk_serif_48",
+        "atk_serif_49",
+        "atk_serif_50",
+        "original_38",
+        "words_a_s_02"
+      ]
+    },
+    {
+      "situation": "0x6F385883",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "atk_ex_136",
+        "atk_ex_158",
+        "atk_serif_44"
+      ]
+    },
+    {
+      "situation": "0x183F6815",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "atk_ex_152",
+        "atk_serif_46",
+        "atk_serif_50",
+        "defeat_4_s_01",
+        "sp_finish_11"
+      ]
+    },
+    {
+      "situation": "0x78F8E1F0",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "atk_ex_159",
+        "sp_finish_12"
+      ]
+    },
+    {
+      "situation": "0x0FFFD166",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "atk_30",
+        "atk_ex_150",
+        "destroy_s_01",
+        "sp_finish_13",
+        "ta_g_sta_01"
+      ]
+    },
+    {
+      "situation": "0x96F680DC",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "atk_ex_135"
+      ]
+    },
+    {
+      "situation": "0xE1F1B04A",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "sp_finish_16"
+      ]
+    },
+    {
+      "situation": "0x7F9525E9",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "atk_serif_40",
+        "atk_serif_49",
+        "sp_finish_21"
+      ]
+    },
+    {
+      "situation": "0x0892157F",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "atk_ex_132",
+        "atk_ex_140"
+      ]
+    },
+    {
+      "situation": "0x919B44C5",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "atk_ex_153",
+        "lock_down_01",
+        "other_68",
+        {
+          "suffix": "sp_finish_17",
+          "defer": 10
+        }
+      ]
+    },
+    {
+      "situation": "0xE69C7453",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "atk_30",
+        "atk_ex_121",
+        "other_66",
+        "sp_finish_10",
+        "sp_finish_22"
+      ]
+    },
+    {
+      "situation": "0x762369C2",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "atk_ex_147",
+        "down_e_s_03",
+        "sp_finish_12"
+      ]
+    },
+    {
+      "situation": "0x01245954",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "atk_27",
+        "atk_ex_133",
+        "atk_ex_154",
+        "sp_finish_18"
+      ]
+    },
+    {
+      "situation": "0x37B97737",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "sp_finish_20"
+      ]
+    },
+    {
+      "situation": "0x40BE47A1",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "atk_ex_138",
+        "atk_ex_143",
+        "atk_serif_46",
+        "lose_me_06",
+        "lose_me_09",
+        "lose_me_10",
+        "sp_finish_16"
+      ]
+    },
+    {
+      "situation": "0xD9B7161B",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "atk_ex_156",
+        "win_me_08",
+        "win_me_09"
+      ]
+    },
+    {
+      "situation": "0xAEB0268D",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "atk_ex_142",
+        "destroy_12"
+      ]
+    },
+    {
+      "situation": "0x30D4B32E",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "atk_ex_134",
+        "atk_ex_144",
+        "death_09",
+        "death_10",
+        "death_13",
+        "death_14"
+      ]
+    },
+    {
+      "situation": "0x47D383B8",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "atk_ex_155"
+      ]
+    },
+    {
+      "situation": "0xDEDAD202",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0xA9DDE294",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0x3962FF05",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0x4E65CF93",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "dmg_2_09",
+        "dmg_2_10",
+        "lock_las_a_s_04"
+      ]
+    },
+    {
+      "situation": "0x2EA24676",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0x59A576E0",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0xC0AC275A",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "extermi_a_s_01",
+        "words_s_02"
+      ]
+    },
+    {
+      "situation": "0xB7AB17CC",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0x29CF826F",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0x5EC8B2F9",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "death_11",
+        "death_12"
+      ]
+    },
+    {
+      "situation": "0xC7C1E343",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0xB0C6D3D5",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0x2079CE44",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0x577EFED2",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0x058F15B5",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "dmg_2_08"
+      ]
+    },
+    {
+      "situation": "0x72882523",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "atk_ex_157"
+      ]
+    },
+    {
+      "situation": "0xEB817499",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "lose_me_07",
+        "lose_me_08"
+      ]
+    },
+    {
+      "situation": "0x9C86440F",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "atk_serif_52",
+        "win_me_07"
+      ]
+    },
+    {
+      "situation": "0x02E2D1AC",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "atk_serif_51"
+      ]
+    },
+    {
+      "situation": "0x75E5E13A",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0xECECB080",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0x9BEB8016",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0x0B549D87",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0x7C53AD11",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0x1C9424F4",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0x6B931462",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0xF29A45D8",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0x859D754E",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "atk_ex_146"
+      ]
+    },
+    {
+      "situation": "0x1BF9E0ED",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0x6CFED07B",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0xF5F781C1",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0x82F0B157",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0x124FACC6",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0x65489C50",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0x9B0C383B",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0xEC0B08AD",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0x75025917",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0x02056981",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0x9C61FC22",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "respawn_10"
+      ]
+    },
+    {
+      "situation": "0xEB66CCB4",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": [
+        "respawn_11"
+      ]
+    },
+    {
+      "situation": "0x726F9D0E",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0x0568AD98",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0x95D7B009",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0xE2D0809F",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0x8217097A",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0xF51039EC",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0x6C196856",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0x1B1E58C0",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0x857ACD63",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0xF27DFDF5",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0x6B74AC4F",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0x1C739CD9",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0x8CCC8148",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0xFBCBB1DE",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0x4A9A01B2",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0x3D9D3124",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0xA494609E",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0xD3935008",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0x4DF7C5AB",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0x3AF0F53D",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0xA3F9A487",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0xD4FE9411",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0x44418980",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0x3346B916",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0x538130F3",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0x24860065",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0xBD8F51DF",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0xCA886149",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0x54ECF4EA",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0x23EBC47C",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0xBAE295C6",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0xCDE5A550",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0x5D5AB8C1",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0x2A5D8857",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0x78AC6330",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0x0FAB53A6",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0x96A2021C",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0xE1A5328A",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0x7FC1A729",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0x08C697BF",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0x91CFC605",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0xE6C8F693",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0x7677EB02",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0x0FF1647D",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": false
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0x96F835C7",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": false
+      },
+      "flag2C": true,
+      "cues": [
+        "assist_death_01",
+        "assist_death_02",
+        "boss_me_a_s_02"
+      ]
+    },
+    {
+      "situation": "0xE1FF0551",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": false
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0x7F9B90F2",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": false
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0x089CA064",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": false
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0x9195F1DE",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": false
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0xE692C148",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": false
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0x762DDCD9",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": false
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0x012AEC4F",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": false
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0xDA6023C4",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": false
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0xAD671352",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": false
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0x346E42E8",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": false
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0x4369727E",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": false
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0xDD0DE7DD",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": false
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0xAA0AD74B",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": false
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0x330386F1",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": false
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0x4404B667",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": false
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0xD4BBABF6",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": false
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0xA3BC9B60",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": false
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0xF14D7007",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": false
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0x864A4091",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": false
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0x1F43112B",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": false
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0x684421BD",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": false
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0xF620B41E",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": false
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0x81278488",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": false
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0x182ED532",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": false
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0x6F29E5A4",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": false
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0xFF96F835",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": false
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0x8891C8A3",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": false
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0xE8564146",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": false
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0x9F5171D0",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": false
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0x0658206A",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": false
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0x81EFA1F7",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": false
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0x18E6F04D",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": false
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0x6FE1C0DB",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": false
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0xF1855578",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": false
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0x868265EE",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": false
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0x1F8B3454",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": false
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0x688C04C2",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": false
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0xF8331953",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": false
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0x8F3429C5",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": false
+      },
+      "flag2C": true,
+      "cues": [
+        "special_01",
+        "special_02"
+      ]
+    },
+    {
+      "situation": "0xD783573F",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": false
+      },
+      "flag2C": true,
+      "cues": [
+        "special_03",
+        "special_04"
+      ]
+    },
+    {
+      "situation": "0xA08467A9",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": false
+      },
+      "flag2C": true,
+      "cues": [
+        "special_05",
+        "special_06"
+      ]
+    },
+    {
+      "situation": "0x398D3613",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": false
+      },
+      "flag2C": true,
+      "cues": [
+        "special_07",
+        "special_08"
+      ]
+    },
+    {
+      "situation": "0x4E8A0685",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": false
+      },
+      "flag2C": true,
+      "cues": [
+        "special_09",
+        "special_10"
+      ]
+    },
+    {
+      "situation": "0xD0EE9326",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": false
+      },
+      "flag2C": true,
+      "cues": [
+        "special_11",
+        "special_12"
+      ]
+    },
+    {
+      "situation": "0xA7E9A3B0",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": false
+      },
+      "flag2C": true,
+      "cues": [
+        "special_15",
+        "special_16"
+      ]
+    },
+    {
+      "situation": "0x3EE0F20A",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": false
+      },
+      "flag2C": true,
+      "cues": [
+        "special_13",
+        "special_14"
+      ]
+    },
+    {
+      "situation": "0x49E7C29C",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": false
+      },
+      "flag2C": true,
+      "cues": [
+        "assist_death_01",
+        "special_02"
+      ]
+    },
+    {
+      "situation": "0xD958DF0D",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": false
+      },
+      "flag2C": true,
+      "cues": [
+        "assist_death_02",
+        "special_04"
+      ]
+    },
+    {
+      "situation": "0xAE5FEF9B",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": false
+      },
+      "flag2C": true,
+      "cues": [
+        "assist_death_03",
+        "special_05"
+      ]
+    },
+    {
+      "situation": "0xFCAE04FC",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": false
+      },
+      "flag2C": true,
+      "cues": [
+        "assist_death_04",
+        "special_07"
+      ]
+    },
+    {
+      "situation": "0x8BA9346A",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": false
+      },
+      "flag2C": true,
+      "cues": [
+        "assist_death_05",
+        "special_09"
+      ]
+    },
+    {
+      "situation": "0x12A065D0",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": false
+      },
+      "flag2C": true,
+      "cues": [
+        "assist_death_06",
+        "special_12"
+      ]
+    },
+    {
+      "situation": "0x65A75546",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": false
+      },
+      "flag2C": true,
+      "cues": [
+        "assist_death_07",
+        "special_16"
+      ]
+    },
+    {
+      "situation": "0xFBC3C0E5",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": false
+      },
+      "flag2C": true,
+      "cues": [
+        "assist_death_08",
+        "special_13"
+      ]
+    },
+    {
+      "situation": "0x8CC4F073",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": false
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0x15CDA1C9",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": false
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0x62CA915F",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": false
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0xF2758CCE",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": false
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0x8572BC58",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": false
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0xE5B535BD",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": false
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0x92B2052B",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": false
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0x0BBB5491",
+      "chance": {
+        "player": 60,
+        "other": 30
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": false
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0xB855ED6A",
+      "chance": {
+        "player": 100,
+        "other": 100
+      },
+      "param14": 700,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0x6F8CE9D9",
+      "chance": {
+        "player": 50,
+        "other": 100
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0xD6F91B79",
+      "chance": {
+        "player": 50,
+        "other": 50
+      },
+      "param14": 100,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0xC017D7C3",
+      "chance": {
+        "player": 100,
+        "other": 50
+      },
+      "param14": 500,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0x591E8679",
+      "chance": {
+        "player": 50,
+        "other": 50
+      },
+      "param14": 500,
+      "hear": {
+        "own": true,
+        "team": true,
+        "all": true,
+        "target": true
+      },
+      "flag2C": true,
+      "cues": []
+    },
+    {
+      "situation": "0xDBD9D8E0",
+      "chance": {
+        "player": 100,
+        "other": 50
+      },
+      "param14": 900,
+      "hear": {
+        "own": true,
+        "team": false,
+        "all": false,
+        "target": false
+      },
+      "flag2C": false,
+      "cues": [
+        "v_2_08",
+        "v_2_09",
+        "v_2_10"
+      ]
+    },
+    {
+      "situation": "0x42D0895A",
+      "chance": {
+        "player": 100,
+        "other": 50
+      },
+      "param14": 900,
+      "hear": {
+        "own": true,
+        "team": false,
+        "all": false,
+        "target": false
+      },
+      "flag2C": false,
+      "cues": [
+        "monologue_14",
+        "v_2_08",
+        "v_2_09",
+        "v_2_10"
+      ]
+    },
+    {
+      "situation": "0x35D7B9CC",
+      "chance": {
+        "player": 100,
+        "other": 50
+      },
+      "param14": 900,
+      "hear": {
+        "own": true,
+        "team": false,
+        "all": false,
+        "target": false
+      },
+      "flag2C": false,
+      "cues": [
+        "monologue_12",
+        "v_2_08",
+        "v_2_09",
+        "v_2_10"
+      ]
+    },
+    {
+      "situation": "0xABB32C6F",
+      "chance": {
+        "player": 100,
+        "other": 50
+      },
+      "param14": 900,
+      "hear": {
+        "own": true,
+        "team": false,
+        "all": false,
+        "target": false
+      },
+      "flag2C": false,
+      "cues": []
+    },
+    {
+      "situation": "0xBAAA923D",
+      "chance": {
+        "player": 100,
+        "other": 50
+      },
+      "param14": 900,
+      "hear": {
+        "own": true,
+        "team": false,
+        "all": false,
+        "target": false
+      },
+      "flag2C": false,
+      "cues": [
+        "v_2_09",
+        "v_2_10"
+      ]
+    },
+    {
+      "situation": "0x23A3C387",
+      "chance": {
+        "player": 100,
+        "other": 50
+      },
+      "param14": 900,
+      "hear": {
+        "own": true,
+        "team": false,
+        "all": false,
+        "target": false
+      },
+      "flag2C": false,
+      "cues": [
+        "v_2_09",
+        "v_2_10"
+      ]
+    },
+    {
+      "situation": "0x54A4F311",
+      "chance": {
+        "player": 100,
+        "other": 50
+      },
+      "param14": 900,
+      "hear": {
+        "own": true,
+        "team": false,
+        "all": false,
+        "target": false
+      },
+      "flag2C": false,
+      "cues": [
+        "v_2_09",
+        "v_2_10"
+      ]
+    },
+    {
+      "situation": "0xCAC066B2",
+      "chance": {
+        "player": 100,
+        "other": 50
+      },
+      "param14": 900,
+      "hear": {
+        "own": true,
+        "team": false,
+        "all": false,
+        "target": false
+      },
+      "flag2C": false,
+      "cues": [
+        "monologue_13"
+      ]
+    },
+    {
+      "situation": "0xA11A2FFF",
+      "chance": {
+        "player": 100,
+        "other": 50
+      },
+      "param14": 900,
+      "hear": {
+        "own": true,
+        "team": false,
+        "all": false,
+        "target": false
+      },
+      "flag2C": false,
+      "cues": []
+    },
+    {
+      "situation": "0x9BA8D878",
+      "chance": {
+        "player": 100,
+        "other": 100
+      },
+      "param14": 900,
+      "hear": {
+        "own": true,
+        "team": false,
+        "all": false,
+        "target": false
+      },
+      "flag2C": false,
+      "cues": []
+    },
+    {
+      "situation": "0xECAFE8EE",
+      "chance": {
+        "player": 100,
+        "other": 100
+      },
+      "param14": 900,
+      "hear": {
+        "own": true,
+        "team": false,
+        "all": false,
+        "target": false
+      },
+      "flag2C": false,
+      "cues": []
+    },
+    {
+      "situation": "0x12CA3E3E",
+      "chance": {
+        "player": 100,
+        "other": 100
+      },
+      "param14": 900,
+      "hear": {
+        "own": true,
+        "team": false,
+        "all": false,
+        "target": false
+      },
+      "flag2C": false,
+      "cues": []
+    },
+    {
+      "situation": "0x7E7DB36A",
+      "chance": {
+        "player": 100,
+        "other": 50
+      },
+      "param14": 900,
+      "hear": {
+        "own": true,
+        "team": false,
+        "all": false,
+        "target": false
+      },
+      "flag2C": false,
+      "cues": []
+    }
+  ]
+}

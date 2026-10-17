@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { dirname, join } from "@tauri-apps/api/path";
+import { invoke } from "@tauri-apps/api/core";
+import { dirname } from "@tauri-apps/api/path";
 import { open } from "@tauri-apps/plugin-dialog";
-import { copyFile, exists, mkdir } from "@tauri-apps/plugin-fs";
+import { exists } from "@tauri-apps/plugin-fs";
 import { openPath } from "@tauri-apps/plugin-opener";
 import { Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -35,13 +36,13 @@ import { VoiceChainRail } from "../sound-table/SoundChainRail";
 import {
   audioFileStem,
   createVoiceDraft,
-  formatPackageHash,
   missingVoicePackages,
   planNewVoiceBankPack,
   planNewVoiceOrderPack,
-  votPackageForStem,
   voiceChainTabForStep,
+  voiceLipSyncPath,
   voiceSaveRepackHashes,
+  voiceStemForKey,
   type PlannedVoicePack,
   type SoundFocus,
   type VoiceDraft,
@@ -58,15 +59,6 @@ import {
   type RawPathIdEntry,
 } from "../raw-path-id/rawPathIdDocument";
 import { useVoiceChain } from "../sound-table/useSoundChain";
-import { findNus3bankFile } from "../bgm-table/bgmTableDocument";
-import { planPilotVoiceBankInit } from "../pilot-voice-bank/initPilotVoiceBank";
-import {
-  clonePilotVoiceBankFromDonor,
-  listNus3audioTrackNames,
-  parsePilotVoiceBank,
-  writeClonedPilotVoiceBank,
-} from "../pilot-voice-bank/pilotVoiceBankDocument";
-import { writeRemappedVoiceOrderPack } from "../voice-order-table/voiceOrderTableDocument";
 import {
   SoundTableWorkbench,
   soundTableMissingMessage,
@@ -86,6 +78,16 @@ import {
   buildPilotVoiceResourceSourceFhm2dPath,
   initPilotVoiceResourcePack,
 } from "./initPilotVoiceResourcePack";
+import {
+  planNewPilotVoice,
+  writeNewPilotVoice,
+  type NewVoiceRequest,
+  type NewVoiceTargets,
+  type VoiceRowRef,
+} from "./newVoicePlan";
+import { NewVoicePanel, type NewVoiceStatus } from "./NewVoicePanel";
+
+const IDLE_PLAN_STATUS: NewVoiceStatus = { kind: "idle" };
 
 type LoadState =
   | { status: "idle" }
@@ -106,27 +108,12 @@ type PlannedWrite = {
   action: "new" | "overwrite";
 };
 
-type GeneratedVotWrite = {
-  stem: string;
-  donorPath: string;
-  donorStem: string;
-  donorCueNames: string[];
-  newCueNames: string[];
-  votPackage: number;
-  votPath: string;
-  structurePath: string;
-  identity: WorkspacePackIdentity;
-};
-
-type GeneratedBankWrite = {
-  donorBankPath: string;
-  donorPackPath: string;
-  newCueNames: string[];
-  savePath: string;
-  structurePath: string;
-  hashName: string;
-  innerName: string;
-  identity: WorkspacePackIdentity;
+/** One new voice: the bank, `.vot` and lip sync Rust generates and writes on Save. */
+type GeneratedVoiceWrite = {
+  request: NewVoiceRequest;
+  targets: NewVoiceTargets;
+  votIdentity: WorkspacePackIdentity;
+  bankIdentity: WorkspacePackIdentity;
 };
 
 type PendingVoiceSave = {
@@ -139,8 +126,7 @@ type PendingVoiceSave = {
     pack: ResolvedWorkspaceContentPack;
   } | null;
   draftStems: string[];
-  generatedVots: GeneratedVotWrite[];
-  generatedBanks: GeneratedBankWrite[];
+  generated: GeneratedVoiceWrite[];
 };
 
 function voicePackIdentity(plan: PlannedVoicePack): WorkspacePackIdentity {
@@ -156,13 +142,14 @@ function voicePackIdentity(plan: PlannedVoicePack): WorkspacePackIdentity {
   };
 }
 
-async function cueNamesAt(path: string): Promise<string[]> {
-  if (!path || !(await exists(path))) return [];
-  try {
-    return await listNus3audioTrackNames(path);
-  } catch {
-    return [];
-  }
+/** Saved rows only, in table order. The first one with a vanilla bank lends the shared bank sections. */
+function savedVoiceRows(records: PilotVoiceResourceRecord[], drafts: Record<string, VoiceDraft>): VoiceRowRef[] {
+  return records.flatMap((record) => {
+    const stem = (record.voiceStem ?? "").trim().toUpperCase();
+    const draft = stem ? drafts[stem] : undefined;
+    if (draft && !draft.saved) return [];
+    return [{ stem: stem || null, bankPackage: record.bankPackage >>> 0 }];
+  });
 }
 
 type PilotVoiceResourceViewProps = {
@@ -266,11 +253,13 @@ export default function PilotVoiceResourceView({
   const [hasChanges, setHasChanges] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
-  const [donorIndex, setDonorIndex] = useState("");
+  const [copyFromIndex, setCopyFromIndex] = useState("");
   const [drafts, setDrafts] = useState<Record<string, VoiceDraft>>({});
   const [addOpen, setAddOpen] = useState(false);
   const [pendingSave, setPendingSave] = useState<PendingVoiceSave | null>(null);
   const [isInitializing, setIsInitializing] = useState(false);
+  const [planStatus, setPlanStatus] = useState<Record<string, NewVoiceStatus>>({});
+  const planTokens = useRef<Record<string, number>>({});
   const [chainRefresh, setChainRefresh] = useState(0);
   const consumedFocus = useRef<SoundFocus | null>(null);
   const lastLoadedKeyRef = useRef("");
@@ -301,13 +290,18 @@ export default function PilotVoiceResourceView({
       );
       const pack = content.existing ?? content.configured;
       const parsed = await parsePilotVoiceResourcePack(pack.folderPath);
+      const records = parsed.table.records.map((record) => {
+        if (record.voiceStem?.trim()) return record;
+        const stem = voiceStemForKey(record.voiceKey);
+        return stem ? { ...record, voiceStem: stem } : record;
+      });
       setLoadState({
         status: "ready",
         pack,
         sourceLayout: content.sourceLayout,
         writable: content.writable,
         filePath: parsed.filePath,
-        table: parsed.table,
+        table: { ...parsed.table, records },
       });
       setSelectedIndex(parsed.table.records.length ? 0 : null);
       setDrafts({});
@@ -348,15 +342,45 @@ export default function PilotVoiceResourceView({
       );
   }, [loadState, searchQuery]);
 
+  /** Build what Save would write for a draft. A newer request for the same stem wins. */
+  const requestPlan = useCallback(
+    (draft: VoiceDraft, rows: VoiceRowRef[]) => {
+      const stem = draft.stem;
+      const token = (planTokens.current[stem] ?? 0) + 1;
+      planTokens.current[stem] = token;
+      const setStatus = (status: NewVoiceStatus) => setPlanStatus((prev) => ({ ...prev, [stem]: status }));
+      if (!obDplCachePath) {
+        setStatus({ kind: "error", message: t("common.setObDplcacheInit") });
+        return;
+      }
+      setStatus({ kind: "loading" });
+      planNewPilotVoice({ audioPath: draft.sourceAudioPath, dplCacheDir: obDplCachePath, stem, rows })
+        .then((plan) => {
+          if (planTokens.current[stem] !== token) return;
+          setDrafts((prev) => {
+            const latest = prev[stem];
+            if (!latest || latest.saved || latest.sourceAudioPath !== draft.sourceAudioPath) return prev;
+            return { ...prev, [stem]: { ...latest, plan } };
+          });
+          setStatus(IDLE_PLAN_STATUS);
+        })
+        .catch((error: unknown) => {
+          if (planTokens.current[stem] !== token) return;
+          setStatus({ kind: "error", message: error instanceof Error ? error.message : String(error) });
+        });
+    },
+    [obDplCachePath, t],
+  );
+
   const updateSelected = useCallback(
-    async (
-      patch: Partial<PilotVoiceResourceRecord>,
-      donor?: { donorVotPackage: number; donorBankPackage: number; donorStem: string },
-    ) => {
+    async (patch: Partial<PilotVoiceResourceRecord>) => {
       if (loadState.status !== "ready" || selectedIndex == null || !loadState.writable) return;
       const current = loadState.table.records[selectedIndex];
       if (!current) return;
       let nextRecord = { ...current, ...patch };
+      const oldStem = (current.voiceStem ?? "").trim().toUpperCase();
+      const oldDraft = drafts[oldStem];
+      let rename: { from: string; to: VoiceDraft | null } | null = null;
       if (patch.voiceStem !== undefined) {
         try {
           nextRecord = await finalizePilotVoiceResourceEntry(nextRecord);
@@ -364,61 +388,47 @@ export default function PilotVoiceResourceView({
           toast.error(error instanceof Error ? error.message : String(error));
           return;
         }
-        const oldStem = (current.voiceStem ?? "").trim().toUpperCase();
-        const renaming = drafts[oldStem];
         const newStem = (nextRecord.voiceStem ?? "").trim().toUpperCase();
-        if (renaming && !renaming.saved && newStem) {
-          nextRecord = { ...nextRecord, votPackage: votPackageForStem(newStem) };
+        if (oldDraft && !oldDraft.saved && newStem !== oldStem) {
+          // A new stem changes every key and pack id, so the voice is generated again.
+          const fresh = newStem ? createVoiceDraft(newStem, oldDraft.sourceAudioPath) : null;
+          rename = { from: oldStem, to: fresh };
+          if (fresh) {
+            nextRecord = { ...nextRecord, votPackage: fresh.votPackage, bankPackage: fresh.bankPackage };
+          }
         }
       }
       const records = loadState.table.records.map((record, index) =>
         index === selectedIndex ? nextRecord : record,
       );
       markChanged({ ...loadState.table, records });
+      if (rename?.to) requestPlan(rename.to, savedVoiceRows(loadState.table.records, drafts));
       setDrafts((prev) => {
-        let next = prev;
-        if (patch.voiceStem !== undefined) {
-          const oldStem = (current.voiceStem ?? "").trim().toUpperCase();
-          const newStem = (nextRecord.voiceStem ?? "").trim().toUpperCase();
-          const draft = prev[oldStem];
-          if (draft && !draft.saved && oldStem !== newStem) {
-            next = { ...prev };
-            delete next[oldStem];
-            if (newStem) {
-              const fresh = createVoiceDraft(newStem, draft.sourceAudioPath);
-              next[newStem] = {
-                ...fresh,
-                votPackage: nextRecord.votPackage,
-                dummyPackage: nextRecord.dummyPackage,
-                bankPackage: nextRecord.bankPackage || fresh.bankPackage,
-                donorVotPackage: draft.donorVotPackage,
-                donorBankPackage: draft.donorBankPackage,
-                donorStem: draft.donorStem,
-              };
-            }
-          }
+        if (rename) {
+          const next = { ...prev };
+          delete next[rename.from];
+          if (rename.to) next[rename.to.stem] = rename.to;
+          return next;
         }
         const stem = (nextRecord.voiceStem ?? "").trim().toUpperCase();
-        const draft = next[stem];
+        const draft = prev[stem];
         const packagesChanged =
           patch.votPackage !== undefined ||
           patch.dummyPackage !== undefined ||
           patch.bankPackage !== undefined;
-        if (draft && !draft.saved && (packagesChanged || donor)) {
-          if (next === prev) next = { ...prev };
-          next[stem] = {
+        if (!draft || draft.saved || !packagesChanged) return prev;
+        return {
+          ...prev,
+          [stem]: {
             ...draft,
             votPackage: nextRecord.votPackage,
             dummyPackage: nextRecord.dummyPackage,
-            bankPackage:
-              patch.bankPackage === undefined ? draft.bankPackage : nextRecord.bankPackage,
-            ...(donor ?? {}),
-          };
-        }
-        return next;
+            bankPackage: nextRecord.bankPackage,
+          },
+        };
       });
     },
-    [drafts, loadState, markChanged, selectedIndex],
+    [drafts, loadState, markChanged, requestPlan, selectedIndex],
   );
 
   const pickAudio = useCallback(async () => {
@@ -454,10 +464,11 @@ export default function PilotVoiceResourceView({
       markChanged({ ...loadState.table, records });
       setSelectedIndex(records.length - 1);
       setDrafts((prev) => ({ ...prev, [stem]: draft }));
+      requestPlan(draft, savedVoiceRows(loadState.table.records, drafts));
     } catch (error) {
       toast.error(error instanceof Error ? error.message : String(error));
     }
-  }, [loadState, markChanged, t]);
+  }, [drafts, loadState, markChanged, requestPlan, t]);
 
   // Remove only drops this Slot row and its unsaved draft. Path, the copied
   // .nus3audio, the voice bank, and the character-list hash stay where they are.
@@ -502,10 +513,28 @@ export default function PilotVoiceResourceView({
         .filter(Boolean),
     );
     const unsaved = Object.values(drafts).filter((draft) => !draft.saved && present.has(draft.stem));
-    if (unsaved.some((draft) => (draft.donorVotPackage >>> 0) === 0 || !draft.donorStem)) {
-      toast.error(t("pilotVoice.votDonorMissing"));
+    const selectStem = (stem: string) => {
+      const index = loadState.table.records.findIndex(
+        (record) => (record.voiceStem ?? "").trim().toUpperCase() === stem,
+      );
+      if (index >= 0) setSelectedIndex(index);
+    };
+    for (const draft of unsaved) {
+      if (draft.plan) continue;
+      selectStem(draft.stem);
+      const status = planStatus[draft.stem];
+      toast.error(
+        status?.kind === "error"
+          ? t("pilotVoice.planFailed", { message: status.message })
+          : t("pilotVoice.planPending", { name: draft.stem }),
+      );
       return;
     }
+    const planWrite = async (label: string, path: string): Promise<PlannedWrite> => ({
+      label,
+      path,
+      action: (await exists(path)) ? "overwrite" : "new",
+    });
     const writes: PlannedWrite[] = [
       {
         label: "pilotvoiceresourcetable.vrtbl",
@@ -532,7 +561,6 @@ export default function PilotVoiceResourceView({
       audioCopies.push({ source: draft.sourceAudioPath, dest });
     }
     let pathWrite: PendingVoiceSave["pathWrite"] = null;
-    let pathEntries: RawPathIdEntry[] = [];
     if (unsaved.length > 0) {
       const content = await resolveWorkspaceContent(folderPath, workspaceDocument, "raw-path-id");
       if (!content.existing || content.sourceLayout === "missing") {
@@ -549,7 +577,6 @@ export default function PilotVoiceResourceView({
           added = true;
         }
       }
-      pathEntries = entries;
       if (added) {
         writes.push(
           {
@@ -571,167 +598,77 @@ export default function PilotVoiceResourceView({
         };
       }
     }
-    const generatedVots: GeneratedVotWrite[] = [];
-    const generatedBanks: GeneratedBankWrite[] = [];
+    const generated: GeneratedVoiceWrite[] = [];
     for (const draft of unsaved) {
-      if ((draft.donorVotPackage >>> 0) === 0 || !draft.donorStem) continue;
-      const donorPath = await join(obDplCachePath ?? "", `${formatPackageHash(draft.donorVotPackage)}.fhm2d`);
-      if (!(await exists(donorPath))) {
-        toast.error(t("pilotVoice.votDonorMissing"));
-        return;
-      }
-      const newCueNames = await cueNamesAt(draft.sourceAudioPath);
-      const donorNames = new Set<string>();
-      const donorEntry = await derivePilotVoiceSource(draft.donorStem);
-      const listed = pathEntries.find((row) => row.key === donorEntry.key);
-      const donorAudio = await pilotAudioAbsolutePath(
-        obDplCachePath ?? "",
-        listed?.source || donorEntry.source,
-      );
-      for (const name of await cueNamesAt(donorAudio)) donorNames.add(name);
-      let donorBankFile = "";
-      let donorPackPath = "";
-      if ((draft.donorBankPackage >>> 0) !== 0) {
-        const bankPlan = planPilotVoiceBankInit({
-          dplCacheDir: obDplCachePath ?? "",
-          workspaceRoot: folderPath,
-          stem: draft.donorStem,
-          bankPackage: draft.donorBankPackage,
-        });
-        donorPackPath = bankPlan.sourceFhm2dPath;
-        donorBankFile = (await findNus3bankFile(bankPlan.workspaceFolder)) ?? "";
-        if (donorBankFile) {
-          try {
-            const bank = await parsePilotVoiceBank(donorBankFile);
-            for (const cue of bank.cues) donorNames.add(cue.name);
-          } catch {
-            donorBankFile = "";
-          }
-        }
-      }
-      if (newCueNames.length === 0 || donorNames.size === 0) {
-        toast.error(t("pilotVoice.votCueNamesMissing", { name: draft.stem }));
-        return;
-      }
+      const plan = draft.plan;
+      if (!plan) continue;
       const vot = planNewVoiceOrderPack(folderPath, draft.stem);
-      generatedVots.push({
-        stem: draft.stem,
-        donorPath,
-        donorStem: draft.donorStem,
-        donorCueNames: [...donorNames],
-        newCueNames,
-        votPackage: vot.packageId,
+      const bank = planNewVoiceBankPack(folderPath, draft.stem);
+      const targets: NewVoiceTargets = {
         votPath: vot.filePath,
-        structurePath: vot.structurePath,
-        identity: voicePackIdentity(vot),
+        kpkpPath: voiceLipSyncPath(vot),
+        votStructurePath: vot.structurePath,
+        votHashName: vot.hashHex,
+        bankPath: bank.filePath,
+        bankStructurePath: bank.structurePath,
+        bankHashName: bank.hashHex,
+      };
+      generated.push({
+        // Only the previewed base bank, so Save writes exactly what the panel showed.
+        request: {
+          audioPath: draft.sourceAudioPath,
+          dplCacheDir: obDplCachePath ?? "",
+          stem: draft.stem,
+          rows: [{ stem: plan.bankBase.stem, bankPackage: plan.bankBase.bankPackage }],
+        },
+        targets,
+        votIdentity: voicePackIdentity(vot),
+        bankIdentity: voicePackIdentity(bank),
       });
       writes.push(
-        {
-          label: vot.innerName,
-          path: vot.filePath,
-          action: (await exists(vot.filePath)) ? "overwrite" : "new",
-        },
-        {
-          label: `${vot.hashHex}_structure.json`,
-          path: vot.structurePath,
-          action: (await exists(vot.structurePath)) ? "overwrite" : "new",
-        },
+        await planWrite(vot.innerName, targets.votPath),
+        await planWrite("1.bin (KPKP)", targets.kpkpPath),
+        await planWrite(`${vot.hashHex}_structure.json`, targets.votStructurePath),
+        await planWrite(bank.innerName, targets.bankPath),
+        await planWrite(`${draft.stem}_structure.json`, targets.bankStructurePath),
       );
-      if (donorBankFile && donorPackPath) {
-        try {
-          await clonePilotVoiceBankFromDonor(donorBankFile, newCueNames);
-          const bank = planNewVoiceBankPack(folderPath, draft.originName);
-          generatedBanks.push({
-            donorBankPath: donorBankFile,
-            donorPackPath,
-            newCueNames,
-            savePath: bank.filePath,
-            structurePath: bank.structurePath,
-            hashName: bank.hashHex,
-            innerName: bank.innerName,
-            identity: voicePackIdentity(bank),
-          });
-          writes.push(
-            {
-              label: bank.innerName,
-              path: bank.filePath,
-              action: (await exists(bank.filePath)) ? "overwrite" : "new",
-            },
-            {
-              label: `${bank.hashHex}_structure.json`,
-              path: bank.structurePath,
-              action: (await exists(bank.structurePath)) ? "overwrite" : "new",
-            },
-          );
-        } catch {
-          // The TONE template is not proven. Leave the bank file unwritten.
-        }
-      }
     }
     setPendingSave({
       writes,
       audioCopies,
       pathWrite,
       draftStems: unsaved.map((draft) => draft.stem),
-      generatedVots,
-      generatedBanks,
+      generated,
     });
-  }, [drafts, folderPath, loadState, obDplCachePath, t, workspaceDocument]);
+  }, [drafts, folderPath, loadState, obDplCachePath, planStatus, t, workspaceDocument]);
 
   const commitSave = useCallback(
     async (plan: PendingVoiceSave) => {
       if (loadState.status !== "ready") return;
       const written: string[] = [];
       try {
+        // Generated packs first: the build can still refuse, and then nothing else is written.
+        const writtenPacks: WorkspacePackIdentity[] = [];
+        for (const voice of plan.generated) {
+          await writeNewPilotVoice(voice.request, voice.targets);
+          written.push(
+            voice.targets.votPath,
+            voice.targets.kpkpPath,
+            voice.targets.votStructurePath,
+            voice.targets.bankPath,
+            voice.targets.bankStructurePath,
+          );
+          writtenPacks.push(voice.votIdentity, voice.bankIdentity);
+        }
         for (const copy of plan.audioCopies) {
-          await mkdir(await dirname(copy.dest), { recursive: true });
-          await copyFile(copy.source, copy.dest);
+          await invoke("copy_file_to_path", {
+            sourcePath: copy.source,
+            targetPath: copy.dest,
+            overwrite: true,
+          });
           written.push(copy.dest);
         }
-        const writtenVotPackages = new Map<string, number>();
-        for (const vot of plan.generatedVots) {
-          await writeRemappedVoiceOrderPack({
-            donorPath: vot.donorPath,
-            donorStem: vot.donorStem,
-            newStem: vot.stem,
-            donorCueNames: vot.donorCueNames,
-            newCueNames: vot.newCueNames,
-            votPath: vot.votPath,
-            structurePath: vot.structurePath,
-          });
-          written.push(vot.votPath, vot.structurePath);
-          writtenVotPackages.set(vot.stem, vot.votPackage);
-        }
-        const writtenBankIdentities: WorkspacePackIdentity[] = [];
-        for (const bank of plan.generatedBanks) {
-          try {
-            await writeClonedPilotVoiceBank({
-              donorBankPath: bank.donorBankPath,
-              donorPackPath: bank.donorPackPath,
-              newCueNames: bank.newCueNames,
-              savePath: bank.savePath,
-              structurePath: bank.structurePath,
-              hashName: bank.hashName,
-              innerName: bank.innerName,
-            });
-            written.push(bank.savePath, bank.structurePath);
-            writtenBankIdentities.push(bank.identity);
-          } catch {
-            // Refused template: do not write the bank and do not mark it dirty.
-          }
-        }
-        let table = loadState.table;
-        if (writtenVotPackages.size > 0) {
-          table = {
-            ...table,
-            records: table.records.map((record) => {
-              const stem = (record.voiceStem ?? "").trim().toUpperCase();
-              const votPackage = writtenVotPackages.get(stem);
-              return votPackage === undefined ? record : { ...record, votPackage };
-            }),
-          };
-        }
-        const writtenTable = await buildPilotVoiceResourcePack(table, loadState.filePath);
+        const writtenTable = await buildPilotVoiceResourcePack(loadState.table, loadState.filePath);
         written.push(loadState.filePath);
         if (plan.pathWrite) {
           await buildRawPathIdPack(
@@ -748,13 +685,7 @@ export default function PilotVoiceResourceView({
           const next = { ...prev };
           for (const stem of plan.draftStems) {
             const draft = next[stem];
-            if (!draft) continue;
-            const votPackage = writtenVotPackages.get(stem);
-            next[stem] = {
-              ...draft,
-              saved: true,
-              votPackage: votPackage === undefined ? draft.votPackage : votPackage,
-            };
+            if (draft) next[stem] = { ...draft, saved: true };
           }
           return next;
         });
@@ -763,10 +694,7 @@ export default function PilotVoiceResourceView({
         const dirtyHashes = new Set(
           voiceSaveRepackHashes(
             plan.pathWrite !== null,
-            [
-              ...plan.generatedVots.map((vot) => vot.identity.hashFolderName),
-              ...writtenBankIdentities.map((pack) => pack.hashFolderName),
-            ],
+            writtenPacks.map((pack) => pack.hashFolderName),
           ).map((hash) => hash.toUpperCase()),
         );
         if (
@@ -782,15 +710,7 @@ export default function PilotVoiceResourceView({
         ) {
           onPackMutated?.(workspacePackIdentityFromResolved(plan.pathWrite.pack, "configured"));
         }
-        for (const vot of plan.generatedVots) {
-          if (
-            dirtyHashes.has(vot.identity.hashFolderName.toUpperCase()) &&
-            (await exists(vot.structurePath))
-          ) {
-            onPackMutated?.(vot.identity);
-          }
-        }
-        for (const pack of writtenBankIdentities) {
+        for (const pack of writtenPacks) {
           if (
             dirtyHashes.has(pack.hashFolderName.toUpperCase()) &&
             (await exists(pack.structureJsonPath))
@@ -846,6 +766,8 @@ export default function PilotVoiceResourceView({
 
   const selectedStem = selected?.voiceStem?.trim().toUpperCase() ?? "";
   const selectedDraft = selectedStem ? drafts[selectedStem] ?? null : null;
+  // A new voice's pack ids name the packs Save generates, so they stay as computed.
+  const selectedUnsaved = Boolean(selectedDraft && !selectedDraft.saved);
   const selectedEmpty = selected ? emptyPilotVoiceFields(selected) : [];
   const chainStem = selected?.voiceStem?.trim() ?? "";
   const { snapshot: voiceChain, loading: voiceChainLoading } = useVoiceChain({
@@ -1036,54 +958,52 @@ export default function PilotVoiceResourceView({
               onCommit={() => undefined}
             />
             <p className="text-xs text-muted-foreground text-pretty">{t("pilotVoice.packagesHint")}</p>
-            <div className="flex items-center gap-2">
-              <select
-                value={donorIndex}
-                onChange={(event) => setDonorIndex(event.target.value)}
+            {selectedDraft && !selectedDraft.saved ? (
+              <NewVoicePanel
+                plan={selectedDraft.plan}
+                status={planStatus[selectedStem] ?? IDLE_PLAN_STATUS}
+                audioPath={selectedDraft.sourceAudioPath}
                 disabled={!loadState.writable}
-                className="h-10 min-w-0 flex-1 rounded-md border bg-background px-2 text-xs"
-              >
-                <option value="">{t("pilotVoice.copyPackages")}</option>
-                {loadState.table.records.map((record, index) =>
-                  index === selectedIndex ? null : (
-                    <option key={`${record.voiceStem ?? "row"}-${index}`} value={String(index)}>
-                      {recordLabel(record, t("pilotVoice.newVoice"))}
-                    </option>
-                  ),
-                )}
-              </select>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                className="h-10 transition-[transform,background-color] duration-150 ease-out active:scale-[0.98]"
-                disabled={!loadState.writable || donorIndex === ""}
-                onClick={() => {
-                  const donor = loadState.table.records[Number(donorIndex)];
-                  if (!donor) return;
-                  const donorPatch = {
-                    donorVotPackage: donor.votPackage >>> 0,
-                    donorBankPackage: donor.bankPackage >>> 0,
-                    donorStem: (donor.voiceStem ?? "").trim().toUpperCase(),
-                  };
-                  const stem = (selected.voiceStem ?? "").trim().toUpperCase();
-                  const draft = stem ? drafts[stem] : null;
-                  if (draft && !draft.saved) {
-                    void updateSelected({}, donorPatch);
-                    toast.message(t("pilotVoice.donorRemembered"));
-                    return;
-                  }
-                  void updateSelected({ votPackage: donor.votPackage }, donorPatch);
-                }}
-              >
-                {t("pilotVoice.copyPackages")}
-              </Button>
-            </div>
+                onRetry={() => requestPlan(selectedDraft, savedVoiceRows(loadState.table.records, drafts))}
+              />
+            ) : (
+              <div className="flex items-center gap-2">
+                <select
+                  value={copyFromIndex}
+                  onChange={(event) => setCopyFromIndex(event.target.value)}
+                  disabled={!loadState.writable}
+                  className="h-10 min-w-0 flex-1 rounded-md border bg-background px-2 text-xs"
+                >
+                  <option value="">{t("pilotVoice.copyVotPackage")}</option>
+                  {loadState.table.records.map((record, index) =>
+                    index === selectedIndex ? null : (
+                      <option key={`${record.voiceStem ?? "row"}-${index}`} value={String(index)}>
+                        {recordLabel(record, t("pilotVoice.newVoice"))}
+                      </option>
+                    ),
+                  )}
+                </select>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-10 transition-[transform,background-color] duration-150 ease-out active:scale-[0.98]"
+                  disabled={!loadState.writable || copyFromIndex === ""}
+                  onClick={() => {
+                    const source = loadState.table.records[Number(copyFromIndex)];
+                    if (!source) return;
+                    void updateSelected({ votPackage: source.votPackage });
+                  }}
+                >
+                  {t("pilotVoice.copyVotPackage")}
+                </Button>
+              </div>
+            )}
             <HashField
               label={t("pilotVoice.votPackage")}
               value={selected.votPackage}
               empty={selectedEmpty.includes("votPackage")}
-              disabled={!loadState.writable}
+              disabled={!loadState.writable || selectedUnsaved}
               onCommit={(votPackage) => void updateSelected({ votPackage })}
             />
             <HashField
@@ -1097,7 +1017,7 @@ export default function PilotVoiceResourceView({
               label={t("pilotVoice.bankPackage")}
               value={selected.bankPackage}
               empty={selectedEmpty.includes("bankPackage")}
-              disabled={!loadState.writable}
+              disabled={!loadState.writable || selectedUnsaved}
               onCommit={(bankPackage) => void updateSelected({ bankPackage })}
             />
             <Button
@@ -1133,7 +1053,6 @@ export default function PilotVoiceResourceView({
           >
             {t("pilotVoice.useDonorBank")}
           </Button>
-          <p className="text-xs text-muted-foreground text-pretty">{t("pilotVoice.bankNotWritten")}</p>
         </div>
         <AlertDialogFooter>
           <AlertDialogCancel>{t("common.cancel")}</AlertDialogCancel>
@@ -1152,9 +1071,19 @@ export default function PilotVoiceResourceView({
           <AlertDialogDescription>{t("pilotVoice.saveConfirmBody")}</AlertDialogDescription>
         </AlertDialogHeader>
         <div className="max-h-64 space-y-2 overflow-auto">
-          {pendingSave && pendingSave.draftStems.length > 0 && pendingSave.generatedBanks.length === 0 ? (
-            <p className="text-xs text-muted-foreground text-pretty">{t("pilotVoice.bankNotWritten")}</p>
-          ) : null}
+          {pendingSave?.draftStems.map((stem) => {
+            const plan = drafts[stem]?.plan;
+            if (!plan) return null;
+            return (
+              <p key={stem} className="text-xs text-pretty">
+                {t("pilotVoice.saveGenerates", {
+                  name: stem,
+                  count: plan.bank.cues.length,
+                  refs: plan.vot.cueRefs,
+                })}
+              </p>
+            );
+          })}
           {pendingSave?.writes.map((write) => (
             <div key={write.path} className="rounded-lg bg-muted/40 px-3 py-2">
               <div className="flex items-center justify-between gap-2 text-xs">

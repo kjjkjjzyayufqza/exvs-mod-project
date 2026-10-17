@@ -2482,25 +2482,38 @@ pub fn build_voice_order_table(data_json: Value, save_path: &str) -> Result<Valu
     serde_json::to_value(&table).map_err(|e| format!("Serialize failed: {e}"))
 }
 
+/// Write the readable JSON of a `.vot` table. Cue ids print as names that
+/// `bank_path` (a loose `.nus3bank` or its pack) holds; `self_name` is printed
+/// only when it hashes to the table's `selfId`.
 #[tauri::command]
-pub fn write_remapped_voice_order_pack(
-    donor_path: &str,
-    donor_stem: &str,
-    new_stem: &str,
-    donor_cue_names: Vec<String>,
-    new_cue_names: Vec<String>,
-    vot_path: &str,
-    structure_path: &str,
-) -> Result<u32, String> {
-    crate::format::voice_order_table::write_remapped_voice_order_pack(
-        std::path::Path::new(donor_path),
-        donor_stem,
-        new_stem,
-        &donor_cue_names,
-        &new_cue_names,
-        std::path::Path::new(vot_path),
-        std::path::Path::new(structure_path),
-    )
+pub fn export_voice_order_json(
+    data_json: Value,
+    bank_path: Option<String>,
+    self_name: Option<String>,
+    json_path: &str,
+) -> Result<(), String> {
+    let table: crate::format::voice_order_table::VoiceOrderTable =
+        serde_json::from_value(data_json).map_err(|e| format!("Deserialize failed: {e}"))?;
+    let names = match bank_path.as_deref() {
+        Some(path) => crate::format::pilot_voice_build::bank_cue_names_file(std::path::Path::new(path))?,
+        None => Vec::new(),
+    };
+    let self_name = self_name
+        .filter(|name| crate::format::voice_order_table::voice_order_self_id(name) == table.self_id);
+    let text = crate::format::voice_order_json::vot_to_json_text(
+        &table,
+        &crate::format::voice_order_json::CueNameBook::new(&names),
+        self_name.as_deref(),
+    )?;
+    std::fs::write(json_path, text).map_err(|e| format!("Failed to write {json_path}: {e}"))
+}
+
+/// Read a readable `.vot` JSON and return the table without writing it.
+#[tauri::command]
+pub fn import_voice_order_json(json_path: &str) -> Result<Value, String> {
+    let text = std::fs::read_to_string(json_path).map_err(|e| format!("Failed to read {json_path}: {e}"))?;
+    let table = crate::format::voice_order_json::vot_from_json_text(&text)?;
+    serde_json::to_value(&table).map_err(|e| format!("Serialize failed: {e}"))
 }
 
 #[tauri::command]
@@ -2518,52 +2531,56 @@ pub fn apply_pilot_voice_bank_samples(
     serde_json::to_value(&written).map_err(|e| format!("Serialize failed: {e}"))
 }
 
+/// Generate the bank, `.vot` and lip sync for a picked `.nus3audio` without
+/// writing. The first call of a session reads every row's vanilla packs.
 #[tauri::command]
-pub fn list_nus3audio_track_names(file_path: &str) -> Result<Vec<String>, String> {
-    let bytes = std::fs::read(file_path)
-        .map_err(|err| format!("Failed to read {file_path}: {err}"))?;
-    let tracks = crate::format::pilot_voice_bank::read_audio_tracks(&bytes)?;
-    Ok(tracks.into_iter().map(|track| track.name).collect())
+pub async fn plan_new_pilot_voice(
+    request: crate::format::pilot_voice_build::NewVoiceRequest,
+) -> Result<Value, String> {
+    let plan = tauri::async_runtime::spawn_blocking(move || {
+        crate::format::pilot_voice_build::plan_new_pilot_voice(&request)
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    serde_json::to_value(&plan).map_err(|e| format!("Serialize failed: {e}"))
 }
 
 #[tauri::command]
-pub fn clone_pilot_voice_bank_from_donor(
-    donor_path: &str,
-    new_cue_names: Vec<String>,
-) -> Result<Vec<u8>, String> {
-    let donor = std::fs::read(donor_path)
-        .map_err(|err| format!("Failed to read {donor_path}: {err}"))?;
-    crate::format::pilot_voice_bank::clone_pilot_voice_bank_from_donor(&donor, &new_cue_names)
+pub async fn write_new_pilot_voice(
+    request: crate::format::pilot_voice_build::NewVoiceRequest,
+    targets: crate::format::pilot_voice_build::NewVoiceTargets,
+) -> Result<Value, String> {
+    let plan = tauri::async_runtime::spawn_blocking(move || {
+        crate::format::pilot_voice_build::write_new_pilot_voice(&request, &targets)
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    serde_json::to_value(&plan).map_err(|e| format!("Serialize failed: {e}"))
 }
 
+/// Rebuild the bank's TONE list from the `.nus3audio` track list and write the bank.
 #[tauri::command]
-pub fn write_cloned_pilot_voice_bank(
-    donor_bank_path: &str,
-    donor_pack_path: &str,
-    new_cue_names: Vec<String>,
-    save_path: &str,
-    structure_path: &str,
-    hash_name: &str,
-    inner_name: &str,
-) -> Result<(), String> {
-    crate::format::pilot_voice_bank::write_cloned_pilot_voice_bank(
-        std::path::Path::new(donor_bank_path),
-        std::path::Path::new(donor_pack_path),
-        &new_cue_names,
-        std::path::Path::new(save_path),
-        std::path::Path::new(structure_path),
-        hash_name,
-        inner_name,
-    )
+pub async fn rebuild_pilot_voice_bank_from_audio(
+    bank_path: String,
+    audio_path: String,
+) -> Result<Value, String> {
+    let rebuilt = tauri::async_runtime::spawn_blocking(move || {
+        crate::format::pilot_voice_build::rebuild_pilot_voice_bank_file(
+            std::path::Path::new(&bank_path),
+            std::path::Path::new(&audio_path),
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    serde_json::to_value(&rebuilt).map_err(|e| format!("Serialize failed: {e}"))
 }
 
+/// The built-in `.vot` template filled with the bank's cues. Nothing is written.
 #[tauri::command]
-pub fn sync_pilot_voice_bank_from_audio(bank_path: &str, audio_path: &str) -> Result<Value, String> {
-    let outcome = crate::format::pilot_voice_bank::sync_bank_files(
-        std::path::Path::new(bank_path),
-        std::path::Path::new(audio_path),
-    )?;
-    serde_json::to_value(&outcome).map_err(|e| format!("Serialize failed: {e}"))
+pub fn generate_voice_order_from_bank(bank_path: &str, stem: &str) -> Result<Value, String> {
+    let built =
+        crate::format::pilot_voice_build::voice_order_from_bank(std::path::Path::new(bank_path), stem)?;
+    serde_json::to_value(&built.table).map_err(|e| format!("Serialize failed: {e}"))
 }
 
 #[tauri::command]
@@ -2663,6 +2680,111 @@ pub async fn extract_workspace_gui_pack(
 ) -> Result<crate::format::gui_pack_clone::WorkspaceGuiPack, String> {
     tauri::async_runtime::spawn_blocking(move || {
         crate::format::gui_pack_clone::extract_workspace_gui_pack(request)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub fn read_gui_table(
+    table_id: String,
+    structure_json_path: String,
+) -> Result<crate::format::gui_tables::GuiTableDocument, String> {
+    crate::format::gui_tables::read_gui_table(&table_id, &structure_json_path)
+}
+
+#[tauri::command]
+pub async fn write_gui_table(
+    table_id: String,
+    structure_json_path: String,
+    edits: Vec<crate::format::gui_field_table::GuiCellEdit>,
+    context: crate::format::gui_pack_lookup::GuiPackContext,
+) -> Result<crate::format::gui_tables::GuiTableDocument, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::format::gui_tables::write_gui_table(&table_id, &structure_json_path, &edits, &context)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub fn read_hud_id_table(
+    structure_json_path: String,
+) -> Result<crate::format::gui_tables::HudIdTableDocument, String> {
+    crate::format::gui_tables::read_hud_id_table(&structure_json_path)
+}
+
+#[tauri::command]
+pub async fn write_hud_id_table(
+    structure_json_path: String,
+    edits: Vec<crate::format::gui_tables::HudIdTableEdit>,
+    context: crate::format::gui_pack_lookup::GuiPackContext,
+) -> Result<crate::format::gui_tables::HudIdTableDocument, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::format::gui_tables::write_hud_id_table(&structure_json_path, &edits, &context)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn resolve_gui_packs(
+    dplids: Vec<u32>,
+    context: crate::format::gui_pack_lookup::GuiPackContext,
+    preview_file_indexes: Option<Vec<u32>>,
+) -> Result<Vec<crate::format::gui_pack_lookup::GuiPackStatus>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let index = crate::format::gui_pack_lookup::GuiPackIndex::build(&context)?;
+        dplids
+            .into_iter()
+            .map(|dplid| index.status_with_preview(dplid, preview_file_indexes.as_deref()))
+            .collect()
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub fn plan_gui_pack_folder(
+    request: crate::format::gui_pack_clone::GuiPackFolderRequest,
+) -> Result<crate::format::gui_pack_clone::GuiPackFolderPlan, String> {
+    crate::format::gui_pack_clone::plan_gui_pack_folder(&request)
+}
+
+#[tauri::command]
+pub async fn clone_gui_pack_for_consumer(
+    request: crate::format::gui_pack_clone::ConsumerGuiCloneRequest,
+) -> Result<crate::format::gui_pack_clone::ClonedPack, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::format::gui_pack_clone::clone_gui_pack_for_consumer(request)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn list_gui_pack_members(
+    structure_json_path: String,
+) -> Result<crate::format::gui_pack_textures::GuiPackMembers, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::format::gui_pack_textures::list_gui_pack_members(&structure_json_path)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn replace_gui_texture_from_png(
+    nutexb_path: String,
+    png_path: String,
+    convert_dir: String,
+) -> Result<crate::nutexb_lib::NutexbInfo, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::format::gui_pack_textures::replace_gui_texture_from_png(
+            &nutexb_path,
+            &png_path,
+            &convert_dir,
+        )
     })
     .await
     .map_err(|e| e.to_string())?

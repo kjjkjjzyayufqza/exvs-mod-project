@@ -72,4 +72,4 @@ DualValueProperty 把 `0x80B7036E` 提交成带符号 int32（`-2135514258`）�
 
 ## Remaining
 
-这条机体绑定已闭环。未做：`pilotPresentationHash` 改成可反解下拉；新 cue 名需要新 `.vot` / `.nus3bank` 写入器（本次不需要）。
+这条机体绑定已闭环。未做：`pilotPresentationHash` 改成可反解下拉。`.vot` / `.nus3bank` 生成器 2026-10-17 已加，见 `docs/exvs2-audio-voice-bgm-indexing.md`「驾驶员语音 `.nus3bank` 生成」。

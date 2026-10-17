@@ -281,6 +281,47 @@ fn extract_workspace_gui_pack_keeps_hash_and_auto_names_folder() {
 }
 
 #[test]
+fn list_workspace_gui_packs_finds_extract_nested_in_parent_pack() {
+    let temp = tempfile::tempdir().unwrap();
+    let gui = temp.path().join("009gui").join("flash").join("game");
+    let parent = gui.join("courseselect");
+    let child = parent.join("courseselect_start");
+    let nested_copy = child.join("courseselect_start_bdfc69d7");
+    write_structure_marker(&parent, "courseselect", 0x2EA5_B38B);
+    fs::create_dir_all(parent.join("0").join("0").join("0")).unwrap();
+    fs::write(parent.join("0").join("0").join("0").join("0.nutexb"), b"parent").unwrap();
+    write_structure_marker(&child, "courseselect_start", 0xBDFC_69D7);
+    fs::create_dir_all(child.join("0").join("0")).unwrap();
+    fs::write(child.join("0").join("0").join("6.bin"), b"child").unwrap();
+    write_structure_marker(&nested_copy, "courseselect_start_bdfc69d7", 0xBDFC_69D7);
+
+    let listed = list_workspace_gui_packs(temp.path()).unwrap();
+    let hashes: Vec<u32> = listed.iter().map(|pack| pack.hash).collect();
+    assert_eq!(hashes, vec![0x2EA5_B38B, 0xBDFC_69D7]);
+    let child_pack = listed.iter().find(|pack| pack.hash == 0xBDFC_69D7).unwrap();
+    assert_eq!(
+        child_pack.workspace_relative.replace('\\', "/"),
+        "flash/game/courseselect/courseselect_start"
+    );
+}
+
+fn write_structure_marker(dir: &Path, name: &str, hash: u32) {
+    if let Some(parent) = dir.parent() {
+        fs::create_dir_all(parent).unwrap();
+    }
+    fs::create_dir_all(dir).unwrap();
+    fs::write(
+        format!("{}_structure.json", dir.display()),
+        serde_json::to_string(&json!({
+            "Name": name,
+            "HashName": format!("0x{hash:08X}"),
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+}
+
+#[test]
 fn clone_gui_pack_extract_rejects_existing_folder() {
     let temp = tempfile::tempdir().unwrap();
     let source = write_tiny_ob_fhm2d(temp.path(), 0x88BD_4DC3, b"a");
