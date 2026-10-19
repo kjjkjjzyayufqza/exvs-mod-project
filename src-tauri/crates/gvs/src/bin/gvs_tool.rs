@@ -21,6 +21,7 @@ use exvs_gvs::inspect::inspect_path;
 use exvs_gvs::nutexb::Nutexb;
 use exvs_gvs::package;
 use exvs_gvs::schema;
+use exvs_gvs::split_layout;
 use exvs_gvs::ssbh_view::{meshes_to_obj, viewer_meshes, OBJ_HEADER};
 use exvs_gvs::table;
 use exvs_ps4_common::packages::select_init_items;
@@ -89,7 +90,7 @@ enum Command {
         overwrite: bool,
     },
     /// Rebuild a package folder into an archive. Without an output,
-    /// `--mod-root` writes `archives/XX/HASH.bin` under that folder and
+    /// `--mod-root` writes `XX/HASH.bin` under that folder and
     /// otherwise the archive lands beside the package folder.
     Repack {
         package: PathBuf,
@@ -97,10 +98,8 @@ enum Command {
         #[arg(long)]
         mod_root: Option<PathBuf>,
     },
-    /// Packages of a workspace with pending edits since their last extract / repack.
+    /// Packages of a workspace. GVS does not keep a change baseline.
     Status { workspace: PathBuf },
-    /// Accept a package's current files as its new baseline.
-    MarkClean { package: PathBuf },
     /// Rebuild in memory and compare with the extracted source.
     Verify { package: PathBuf },
     /// Export a nutexb as PNG (and DDS with --dds).
@@ -152,6 +151,32 @@ enum Command {
         #[arg(long)]
         source_root: Option<PathBuf>,
     },
+    /// Partition one extracted 002chara package into model, param, and motion.
+    ModelBundle { package: PathBuf },
+    /// Replace one model-group member from a file on disk.
+    #[command(name = "model-bundle-replace-model")]
+    ModelBundleReplaceModel { package: PathBuf, index: usize, source: PathBuf },
+    /// Save one numeric cell of a param field table. The value is a JSON number.
+    #[command(name = "model-bundle-save-param")]
+    ModelBundleSaveParam {
+        package: PathBuf,
+        index: usize,
+        row_id: u32,
+        column: usize,
+        value: String,
+    },
+    /// Write one motion clip's final frame (`f32`).
+    #[command(name = "model-bundle-write-motion")]
+    ModelBundleWriteMotion { package: PathBuf, index: usize, final_frame: f32 },
+    /// Replace one other-group member from a file on disk.
+    #[command(name = "model-bundle-replace-other")]
+    ModelBundleReplaceOther { package: PathBuf, index: usize, source: PathBuf },
+    /// Copy a package into MODEL / ANIME / AMMO folders beside the package.
+    #[command(name = "split-export")]
+    SplitExport { package: PathBuf, output: PathBuf },
+    /// Rebuild an archive from an unmodified split export.
+    #[command(name = "split-pack")]
+    SplitPack { export_dir: PathBuf, archive: PathBuf },
     /// Print the research credits.
     Credits,
 }
@@ -270,6 +295,32 @@ fn probe_edit(bytes: &[u8], layout: &[table::RecordColumn]) -> exvs_gvs::Result<
     Ok(())
 }
 
+/// Integers stay JSON integers so a u32 cell accepts them. A fraction or an exponent is an f64.
+fn param_number(text: &str) -> Result<serde_json::Value, String> {
+    if text.contains(['.', 'e', 'E']) {
+        let number: f64 = text.parse().map_err(|_| format!("param value '{text}' is not a number"))?;
+        if !number.is_finite() {
+            return Err(format!("param value '{text}' is not a finite number"));
+        }
+        Ok(json!(number))
+    } else {
+        let number: i64 = text.parse().map_err(|_| format!("param value '{text}' is not a number"))?;
+        Ok(json!(number))
+    }
+}
+
+fn bundle_write_result(package: &std::path::Path, index: usize, written: &[u8]) -> Result<serde_json::Value, String> {
+    let counts = exvs_gvs::model_bundle::partition(package).map_err(String::from)?.counts;
+    Ok(json!({
+        "index": index,
+        "bytes": written.len(),
+        "model": counts.model,
+        "param": counts.param,
+        "motion": counts.motion,
+        "other": counts.other,
+    }))
+}
+
 fn run(cli: Cli) -> Result<serde_json::Value, String> {
     match cli.command {
         Command::TableCheck { roots } => table_check(&roots),
@@ -280,6 +331,65 @@ fn run(cli: Cli) -> Result<serde_json::Value, String> {
         }
         Command::Units { workspace, source_root } => {
             serde_json::to_value(content::units(&workspace, source_root.as_deref()).map_err(String::from)?)
+                .map_err(|error| error.to_string())
+        }
+        Command::ModelBundle { package } => {
+            let bundle = exvs_gvs::model_bundle::partition(&package).map_err(String::from)?;
+            let counts = bundle.counts;
+            if counts.model == 0 || counts.param == 0 || counts.motion == 0 {
+                return Err("model, param, and motion groups must all be non-empty".to_string());
+            }
+            let param_field = bundle
+                .members
+                .iter()
+                .find(|member| member.group == exvs_gvs::model_bundle::MemberGroup::Param)
+                .and_then(|member| member.param_field.clone())
+                .ok_or_else(|| "param group has no readable field".to_string())?;
+            Ok(json!({
+                "model": counts.model,
+                "param": counts.param,
+                "motion": counts.motion,
+                "other": counts.other,
+                "paramRow": param_field.row_id,
+                "paramColumn": param_field.column,
+                "paramField": param_field.value,
+            }))
+        }
+        Command::ModelBundleReplaceModel { package, index, source } => {
+            let bytes = read(&source)?;
+            let written = exvs_gvs::model_bundle::replace_model_member(&package, index, &bytes).map_err(String::from)?;
+            bundle_write_result(&package, index, &written)
+        }
+        Command::ModelBundleSaveParam {
+            package,
+            index,
+            row_id,
+            column,
+            value,
+        } => {
+            let value = param_number(&value)?;
+            let written = exvs_gvs::model_bundle::save_param_field(&package, index, row_id, column, &value).map_err(String::from)?;
+            bundle_write_result(&package, index, &written)
+        }
+        Command::ModelBundleWriteMotion {
+            package,
+            index,
+            final_frame,
+        } => {
+            let written = exvs_gvs::model_bundle::write_motion_clip(&package, index, final_frame).map_err(String::from)?;
+            bundle_write_result(&package, index, &written)
+        }
+        Command::ModelBundleReplaceOther { package, index, source } => {
+            let bytes = read(&source)?;
+            let written = exvs_gvs::model_bundle::replace_other_member(&package, index, &bytes).map_err(String::from)?;
+            bundle_write_result(&package, index, &written)
+        }
+        Command::SplitExport { package, output } => {
+            serde_json::to_value(split_layout::export_split(&package, &output).map_err(String::from)?)
+                .map_err(|error| error.to_string())
+        }
+        Command::SplitPack { export_dir, archive } => {
+            serde_json::to_value(split_layout::pack_split(&export_dir, &archive).map_err(String::from)?)
                 .map_err(|error| error.to_string())
         }
         Command::Index { source_root, workspace } => {
@@ -354,10 +464,6 @@ fn run(cli: Cli) -> Result<serde_json::Value, String> {
                 "dirty": status.iter().filter(|entry| entry.dirty).count(),
                 "packages": status,
             }))
-        }
-        Command::MarkClean { package: dir } => {
-            package::mark_clean(&dir).map_err(String::from)?;
-            Ok(json!({ "package": dir, "clean": true }))
         }
         Command::Verify { package: dir } => {
             let manifest = package::load_manifest(&dir).map_err(String::from)?;
@@ -438,5 +544,252 @@ fn main() {
             eprintln!("{}", json!({ "tool": "gvs_tool", "error": error }));
             std::process::exit(1);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{run, Cli};
+    use clap::Parser;
+    use exvs_gvs::model_bundle::{self, MemberGroup};
+    use exvs_gvs::package;
+    use exvs_gvs::table::FIELD_TABLE_MAGIC;
+    use exvs_ps4_common::archive::{ArchiveHeader, NodeFields};
+    use exvs_ps4_common::archive_write::{ArchiveDraft, DataSource};
+    use glam::{Quat, Vec3};
+    use serde_json::{json, Value};
+    use ssbh_data::anim_data::{AnimData, GroupData, GroupType, NodeData, TrackData, TrackValues, Transform, TransformFlags};
+    use std::io::Cursor;
+    use std::path::Path;
+
+    fn field_table(value: u32) -> Vec<u8> {
+        let mut bytes = vec![0u8; 56];
+        bytes[0..4].copy_from_slice(&FIELD_TABLE_MAGIC.to_le_bytes());
+        bytes[8..12].copy_from_slice(&56u32.to_le_bytes());
+        bytes[0x10..0x14].copy_from_slice(&1u32.to_le_bytes());
+        bytes[0x14..0x18].copy_from_slice(&1u32.to_le_bytes());
+        bytes[0x18..0x1C].copy_from_slice(&4u32.to_le_bytes());
+        bytes[0x20..0x24].copy_from_slice(&1u32.to_le_bytes());
+        bytes[0x2C..0x30].copy_from_slice(&1u32.to_le_bytes());
+        bytes[0x30..0x34].copy_from_slice(&1u32.to_le_bytes());
+        bytes[0x34..0x38].copy_from_slice(&value.to_le_bytes());
+        bytes
+    }
+
+    /// Anim 2.0, not v1.2. `write_motion_clip` may reencode this clip. It is not a landlong file.
+    fn clip_bytes(frame: f32) -> Vec<u8> {
+        let anim = AnimData {
+            major_version: 2,
+            minor_version: 0,
+            name: None,
+            final_frame_index: frame,
+            groups: vec![GroupData {
+                group_type: GroupType::Transform,
+                nodes: vec![NodeData {
+                    name: "Hip".to_string(),
+                    tracks: vec![TrackData {
+                        name: "Transform".to_string(),
+                        compensate_scale: false,
+                        values: TrackValues::Transform(vec![Transform {
+                            translation: Vec3::new(0.0, 0.0, 0.0),
+                            rotation: Quat::from_xyzw(0.0, 0.0, 0.0, 1.0),
+                            scale: Vec3::new(1.0, 1.0, 1.0),
+                        }]),
+                        transform_flags: TransformFlags::default(),
+                    }],
+                }],
+            }],
+        };
+        let encoded = anim.to_anim().expect("synthetic anim 2.0");
+        let mut cursor = Cursor::new(Vec::new());
+        encoded.write(&mut cursor).expect("write synthetic anim");
+        cursor.into_inner()
+    }
+
+    fn extract_fixture(dir: &Path) -> std::path::PathBuf {
+        let mut draft = ArchiveDraft::empty(ArchiveHeader { kind: 10, ..ArchiveHeader::default() });
+        let folder = draft.add_folder(&[], NodeFields::default()).unwrap();
+        draft
+            .add_file(&[folder], 0x0E, NodeFields::default(), DataSource::bytes(b"mesh-bytes".to_vec()))
+            .unwrap();
+        draft
+            .add_file(&[folder], 0x00, NodeFields::default(), DataSource::bytes(field_table(7)))
+            .unwrap();
+        draft
+            .add_file(&[folder], 0x11, NodeFields::default(), DataSource::bytes(clip_bytes(1.0)))
+            .unwrap();
+        draft
+            .add_file(
+                &[folder],
+                0x00,
+                NodeFields::default(),
+                DataSource::bytes(b"EFXBother-member".to_vec()),
+            )
+            .unwrap();
+        let source = dir.join("bundle.bin");
+        draft.write_path(&source).unwrap();
+        let package = dir.join("package");
+        package::extract_package(&source, &package, false).unwrap();
+        package
+    }
+
+    fn snapshot(package: &Path) -> Vec<(usize, Vec<u8>)> {
+        let bundle = model_bundle::partition(package).unwrap();
+        bundle
+            .members
+            .iter()
+            .map(|member| (member.index, model_bundle::read_member(package, member.index).unwrap()))
+            .collect()
+    }
+
+    fn assert_only_index_changed(before: &[(usize, Vec<u8>)], after: &[(usize, Vec<u8>)], changed: usize) {
+        assert_eq!(before.len(), after.len());
+        for ((left_index, left), (right_index, right)) in before.iter().zip(after) {
+            assert_eq!(left_index, right_index);
+            if *left_index == changed {
+                assert_ne!(left, right);
+            } else {
+                assert_eq!(left, right);
+            }
+        }
+    }
+
+    fn assert_counts(value: &Value) {
+        assert_eq!(value["model"], json!(1), "{value}");
+        assert_eq!(value["param"], json!(1), "{value}");
+        assert_eq!(value["motion"], json!(1), "{value}");
+        assert_eq!(value["other"], json!(1), "{value}");
+    }
+
+    fn invoke(args: &[&str]) -> Result<Value, String> {
+        let cli = Cli::try_parse_from(args).unwrap_or_else(|error| panic!("parse {args:?}: {error}"));
+        run(cli)
+    }
+
+    #[test]
+    fn model_bundle_cli_writes_one_member_and_rejects_other_on_model() {
+        let dir = tempfile::tempdir().unwrap();
+        let package = extract_fixture(dir.path());
+        let package_arg = package.to_str().expect("utf-8 package path");
+        let bundle = model_bundle::partition(&package).unwrap();
+        let model = bundle.group(MemberGroup::Model).next().unwrap().index;
+        let param = bundle.group(MemberGroup::Param).next().unwrap().index;
+        let motion = bundle.group(MemberGroup::Motion).next().unwrap().index;
+        let other = bundle.group(MemberGroup::Other).next().unwrap().index;
+        assert_eq!(bundle.members.iter().find(|member| member.index == motion).unwrap().motion_frame, Some(1.0));
+
+        let first = invoke(&["gvs_tool", "model-bundle", package_arg]).expect("model-bundle");
+        let second = invoke(&["gvs_tool", "model-bundle", package_arg]).expect("model-bundle again");
+        assert_eq!(first, second);
+        assert_counts(&first);
+
+        let other_source = dir.path().join("other.bin");
+        let other_payload = b"other-replaced-bytes";
+        std::fs::write(&other_source, other_payload).unwrap();
+        let other_source = other_source.to_str().expect("utf-8 source path");
+        let before_other = snapshot(&package);
+        let replaced = invoke(&[
+            "gvs_tool",
+            "model-bundle-replace-other",
+            package_arg,
+            &other.to_string(),
+            other_source,
+        ])
+        .expect("replace-other");
+        assert_eq!(replaced["index"], json!(other));
+        assert_eq!(replaced["bytes"], json!(other_payload.len()));
+        assert_counts(&replaced);
+        assert_eq!(model_bundle::read_member(&package, other).unwrap(), other_payload);
+        assert_only_index_changed(&before_other, &snapshot(&package), other);
+
+        let before_reject = snapshot(&package);
+        let rejected = invoke(&[
+            "gvs_tool",
+            "model-bundle-replace-other",
+            package_arg,
+            &model.to_string(),
+            other_source,
+        ])
+        .expect_err("replace-other on a model index");
+        assert!(
+            rejected.contains("other-feature writes do not change model, param, or motion"),
+            "{rejected}"
+        );
+        assert_eq!(snapshot(&package), before_reject);
+
+        let model_source = dir.path().join("model.bin");
+        let model_payload = b"replaced-model-member";
+        std::fs::write(&model_source, model_payload).unwrap();
+        let model_source = model_source.to_str().expect("utf-8 model source");
+        let before_model = snapshot(&package);
+        let model_result = invoke(&[
+            "gvs_tool",
+            "model-bundle-replace-model",
+            package_arg,
+            &model.to_string(),
+            model_source,
+        ])
+        .expect("replace-model");
+        assert_eq!(model_result["index"], json!(model));
+        assert_eq!(model_result["bytes"], json!(model_payload.len()));
+        assert_counts(&model_result);
+        assert_eq!(model_bundle::read_member(&package, model).unwrap(), model_payload);
+        assert_only_index_changed(&before_model, &snapshot(&package), model);
+
+        let before_bad_param = snapshot(&package);
+        let bad_param = invoke(&[
+            "gvs_tool",
+            "model-bundle-save-param",
+            package_arg,
+            &param.to_string(),
+            "1",
+            "0",
+            "nope",
+        ])
+        .expect_err("non-numeric param value");
+        assert!(bad_param.contains("not a number"), "{bad_param}");
+        assert_eq!(snapshot(&package), before_bad_param);
+
+        let before_param = snapshot(&package);
+        let param_result = invoke(&[
+            "gvs_tool",
+            "model-bundle-save-param",
+            package_arg,
+            &param.to_string(),
+            "1",
+            "0",
+            "99",
+        ])
+        .expect("save-param");
+        assert_eq!(param_result["index"], json!(param));
+        assert_counts(&param_result);
+        let saved = model_bundle::read_member(&package, param).unwrap();
+        assert_eq!(param_result["bytes"], json!(saved.len()));
+        let document = exvs_gvs::table::read_table(&saved, &[]).unwrap();
+        assert_eq!(document.rows[0].cells[0], json!(99));
+        assert_only_index_changed(&before_param, &snapshot(&package), param);
+
+        let before_motion = snapshot(&package);
+        let motion_result = invoke(&[
+            "gvs_tool",
+            "model-bundle-write-motion",
+            package_arg,
+            &motion.to_string(),
+            "12.5",
+        ])
+        .expect("write-motion on synthetic anim 2.0");
+        assert_eq!(motion_result["index"], json!(motion));
+        assert_counts(&motion_result);
+        let written = model_bundle::read_member(&package, motion).unwrap();
+        assert_eq!(motion_result["bytes"], json!(written.len()));
+        let frame = model_bundle::partition(&package)
+            .unwrap()
+            .members
+            .iter()
+            .find(|member| member.index == motion)
+            .unwrap()
+            .motion_frame;
+        assert_eq!(frame, Some(12.5));
+        assert_only_index_changed(&before_motion, &snapshot(&package), motion);
     }
 }

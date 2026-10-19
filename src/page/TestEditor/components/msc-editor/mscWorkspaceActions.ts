@@ -6,7 +6,11 @@ import {
   applyMscResolvedOverlayToScript2,
   type MscResolvedOverlayStatus,
 } from "../../utils/mscResolvedOverlay";
-import { getMscRepackOutputPath, type MscWorkspaceMode } from "../../utils/mscWorkspaceUtils";
+import {
+  getMissionScriptBinaryCandidates,
+  getMscRepackOutputPath,
+  type MscWorkspaceMode,
+} from "../../utils/mscWorkspaceUtils";
 import { type MscRoundtripCompareReport } from "./mscPipeline";
 
 export async function decompileMscScript(params: {
@@ -45,10 +49,21 @@ export async function verifyMscRoundtrip(params: {
   cFilePath: string;
   mode?: MscWorkspaceMode;
 }): Promise<MscRoundtripVerifyResult> {
-  const originalPath = getMscRepackOutputPath(params.cFilePath, params.mode);
-  if (!(await exists(originalPath))) {
+  const mode = params.mode ?? "unit";
+  const candidatePaths =
+    mode === "mission"
+      ? getMissionScriptBinaryCandidates(params.cFilePath)
+      : [getMscRepackOutputPath(params.cFilePath, mode)];
+  let originalPath: string | null = null;
+  for (const candidate of candidatePaths) {
+    if (await exists(candidate)) {
+      originalPath = candidate;
+      break;
+    }
+  }
+  if (!originalPath) {
     throw new Error(
-      `MSC round-trip verify: original script not found: ${originalPath}. Keep the source script next to its C file.`,
+      `MSC round-trip verify: original script not found (${candidatePaths.join(" or ")}). Keep the source script next to its C file.`,
     );
   }
 

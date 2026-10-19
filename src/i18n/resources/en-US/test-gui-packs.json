@@ -10,7 +10,10 @@
     "notInitializedTitle": "This table is not in the workspace yet",
     "notInitialized": "Pack {{hash}} is not in the workspace yet. Use Init pack to extract it from the OB dplcache.",
     "loadFailed": "The table could not be read",
-    "legacyReadOnly": "This pack uses the legacy workspace layout and is read-only. Move it to the configured layout first."
+    "legacyReadOnly": "This pack uses the legacy workspace layout and is read-only. Move it to the configured layout first.",
+    "repackTable": "Repack table",
+    "repackTableTitle": "Pack this table into the OB mod folder.",
+    "repackTableUnsaved": "Save the table before repacking it."
   },
   "context": {
     "workspace": "Set the EXVS2 Workspace folder to look up GUI packs.",
@@ -54,7 +57,8 @@
     "noFiles": "Empty pack: it lists no files",
     "repoint": "Repoint to another pack",
     "clone": "Clone and repoint",
-    "textures": "Edit textures"
+    "textures": "Edit textures",
+    "repack": "Repack this pack"
   },
   "picker": {
     "title": "Repoint HUD type",
@@ -108,6 +112,8 @@
     "exportedAll": "Exported {{count}} PNG files to {{path}}",
     "pickPng": "PNG for {{name}}",
     "replaced": "Replaced {{name}} ({{width}}×{{height}})",
+    "repack": "Repack this pack",
+    "repackTitle": "Pack this extracted folder into the OB mod folder.",
     "openFolder": "Open pack folder",
     "countTextures": "{{count}} textures",
     "countLmb": "{{count}} LMB",
@@ -117,7 +123,8 @@
   "hudIndex": {
     "title": "HUD Index",
     "summary": "{{count}} HUD types · {{changed}} changed",
-    "hint": "Each HUD type opens the screen pack listed here. Repoint a type to another LMB screen pack (type 1000), or clone its pack first to edit textures without touching the original.",
+    "hint": "Each HUD type opens the screen pack listed here. Repoint a type to another LMB screen pack (type 1000), or clone its pack first to edit textures without touching the original. Repack table writes the index pack. Repack this pack writes one extracted screen pack.",
+    "searchPlaceholder": "Search HUD type id or pack",
     "hudType": "HUD type",
     "pack": "Screen pack",
     "members": "Files",
@@ -131,8 +138,8 @@
       "collections": "GUI Collections"
     },
     "hint": {
-      "hud-skins": "Each skin number loads the LMB screen pack in dpl_id. Repoint a skin or clone its pack to recolour it. The default skin (number 0) stays enabled.",
-      "collections": "Titles, tags, stamps, skills and reward images. Only pack columns and the enabled flag can change; numbers and names are read-only."
+      "hud-skins": "Each skin number loads the LMB screen pack in dpl_id. Repoint a skin or clone its pack to recolour it. The default skin (number 0) stays enabled. Repack table writes hud_list. Repack this pack writes one extracted skin pack.",
+      "collections": "Titles, tags, stamps, skills and reward images. Only pack columns and the enabled flag can change; numbers and names are read-only. Repack table writes the table selected above. Repack this pack writes one extracted image pack."
     },
     "table": "Table",
     "switchBlocked": "Save or reload before switching tables.",
@@ -170,6 +177,6 @@
   "images": {
     "title": "GUI Images",
     "setupTitle": "Pack lookup is off",
-    "hint": "Every 009gui pack in the workspace or the name map. Open one to replace its textures from PNG or export them; type an 8-digit hex id to open a pack without a name."
+    "hint": "Every 009gui pack in the workspace or the name map. Open one to replace its textures from PNG or export them; type an 8-digit hex id to open a pack without a name. Repack this pack, in the texture window, writes that one pack to the OB mod folder."
   }
 }

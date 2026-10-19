@@ -9,6 +9,10 @@
 //! and up to one animation per role (0x60 / 0x61). 111 skeletons have no bones;
 //! 16 animated props do. Every joint table is 0 bytes with fileType `.bin`, so
 //! the extractor writes it as `<index>.bin`.
+//!
+//! `SetupNewFormat` loads the items in order: the mesh binds the skeleton loaded
+//! before it and the model throws unless a mesh came first. Every model folder
+//! of 1453 vanilla and mod structures lists skeleton, mesh, model in that order.
 
 use std::collections::HashMap;
 use std::fs;
@@ -25,6 +29,8 @@ const JOINT_TABLE_UNK2: &str = "50000000";
 
 /// Item types `SetupNewFormat` loads; 0x20 is the material texture folder.
 const SETUP_NEW_FORMAT_ITEM_TYPES: [u8; 7] = [0x10, 0x21, 0x30, 0x40, 0x50, 0x60, 0x61];
+/// Skeleton, mesh, model: each needs the one before it loaded first.
+const LOAD_ORDER_ITEM_TYPES: [u8; 3] = [0x10, 0x30, 0x40];
 const TEXTURE_CONTAINER_FOLDER_TYPE: i32 = 0x20;
 
 /// One file the game loads from a stage model folder.
@@ -187,6 +193,20 @@ fn model_folder_type_error(items: &[(i32, u8)], folders: &[i32]) -> Option<Strin
             "model folder item fileIndex {file_index} has type 0x{item_type:02X}, which the \
              game's ModelDataSet::SetupNewFormat rejects"
         ));
+    }
+    let mut loaded: Option<(i32, u8)> = None;
+    for &(file_index, item_type) in items.iter().filter(|(_, t)| LOAD_ORDER_ITEM_TYPES.contains(t)) {
+        if let Some((previous_index, previous_type)) = loaded {
+            if item_type < previous_type {
+                return Some(format!(
+                    "model folder item fileIndex {file_index} (type 0x{item_type:02X}) comes after \
+                     fileIndex {previous_index} (type 0x{previous_type:02X}); \
+                     ModelDataSet::SetupNewFormat needs the skeleton (0x10), mesh (0x30) and model \
+                     (0x40) in that load order"
+                ));
+            }
+        }
+        loaded = Some((file_index, item_type));
     }
     folders
         .iter()

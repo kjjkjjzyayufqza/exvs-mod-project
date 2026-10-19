@@ -42,10 +42,12 @@ interface GvsFieldCellProps {
   archive?: ArchiveHint;
   onCommit: (value: GvsCell) => void;
   onOpenArchive?: (hash: number) => void;
+  onReextract?: (hash: number) => void;
+  reextractBusy?: boolean;
 }
 
 /** One field of a row: caption, kind / key badges, typed input and archive link. */
-export function GvsFieldCell({ column, info, value, editable, archive, onCommit, onOpenArchive }: GvsFieldCellProps) {
+export function GvsFieldCell({ column, info, value, editable, archive, onCommit, onOpenArchive, onReextract, reextractBusy }: GvsFieldCellProps) {
   const { t } = useTranslation("gvs-workspace");
   const [draft, setDraft] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -121,15 +123,28 @@ export function GvsFieldCell({ column, info, value, editable, archive, onCommit,
           <span />
         )}
         {archive ? (
-          <button
-            type="button"
-            className="inline-flex min-w-0 items-center gap-1 truncate rounded px-1 text-primary hover:bg-primary/10"
-            title={t("editors.field.openArchive")}
-            onClick={() => onOpenArchive?.(archive.hash)}
-          >
-            <ExternalLink className="h-3 w-3 shrink-0" />
-            <span className="truncate">{archive.relativeDir ?? t("editors.field.archive", { hash: hex(archive.hash) })}</span>
-          </button>
+          <span className="inline-flex min-w-0 items-center gap-1">
+            <button
+              type="button"
+              className="inline-flex min-w-0 items-center gap-1 truncate rounded px-1 text-primary hover:bg-primary/10"
+              title={t("editors.field.openArchive")}
+              onClick={() => onOpenArchive?.(archive.hash)}
+            >
+              <ExternalLink className="h-3 w-3 shrink-0" />
+              <span className="truncate">{archive.relativeDir ?? t("editors.field.archive", { hash: hex(archive.hash) })}</span>
+            </button>
+            {onReextract ? (
+              <button
+                type="button"
+                className="shrink-0 rounded px-1 text-primary hover:bg-primary/10 disabled:opacity-50"
+                title={t("editors.reextract.hint")}
+                disabled={!archive.inGame || reextractBusy}
+                onClick={() => onReextract(archive.hash)}
+              >
+                {t("editors.reextract.label")}
+              </button>
+            ) : null}
+          </span>
         ) : null}
       </div>
     </div>

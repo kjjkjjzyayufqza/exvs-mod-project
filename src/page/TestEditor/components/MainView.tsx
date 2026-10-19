@@ -280,6 +280,7 @@ const tabs: StageTab[] = [
         isActive={false}
         onUnsavedChanges={props.onUnsavedChanges}
         onPackMutated={props.onPackMutated}
+        onRequestFhm2dRepack={props.onRequestFhm2dRepack}
         workspaceDocument={props.workspaceDocument}
       />
     ),
@@ -294,6 +295,7 @@ const tabs: StageTab[] = [
         isActive={false}
         onUnsavedChanges={props.onUnsavedChanges}
         onPackMutated={props.onPackMutated}
+        onRequestFhm2dRepack={props.onRequestFhm2dRepack}
         workspaceDocument={props.workspaceDocument}
       />
     ),
@@ -308,6 +310,7 @@ const tabs: StageTab[] = [
         isActive={false}
         onUnsavedChanges={props.onUnsavedChanges}
         onPackMutated={props.onPackMutated}
+        onRequestFhm2dRepack={props.onRequestFhm2dRepack}
         workspaceDocument={props.workspaceDocument}
       />
     ),
@@ -316,7 +319,12 @@ const tabs: StageTab[] = [
     name: "GUI Images",
     value: "gui-images",
     render: (props: MainViewProps) => (
-      <GuiImagesView folderPath={props.folderPath ?? ""} isActive={false} onPackMutated={props.onPackMutated} />
+      <GuiImagesView
+        folderPath={props.folderPath ?? ""}
+        isActive={false}
+        onPackMutated={props.onPackMutated}
+        onRequestFhm2dRepack={props.onRequestFhm2dRepack}
+      />
     ),
   },
   {
@@ -1044,6 +1052,7 @@ const MainView = ({
               isActive={activeTab === "gui-hud-index"}
               onUnsavedChanges={handleGuiHudIndexUnsaved}
               onPackMutated={props.onPackMutated}
+              onRequestFhm2dRepack={props.onRequestFhm2dRepack}
               workspaceDocument={props.workspaceDocument}
             />
           ),
@@ -1060,6 +1069,7 @@ const MainView = ({
               isActive={activeTab === "gui-hud-skins"}
               onUnsavedChanges={handleGuiHudSkinsUnsaved}
               onPackMutated={props.onPackMutated}
+              onRequestFhm2dRepack={props.onRequestFhm2dRepack}
               workspaceDocument={props.workspaceDocument}
             />
           ),
@@ -1076,6 +1086,7 @@ const MainView = ({
               isActive={activeTab === "gui-collections"}
               onUnsavedChanges={handleGuiCollectionsUnsaved}
               onPackMutated={props.onPackMutated}
+              onRequestFhm2dRepack={props.onRequestFhm2dRepack}
               workspaceDocument={props.workspaceDocument}
             />
           ),
@@ -1090,6 +1101,7 @@ const MainView = ({
               folderPath={props.folderPath ?? ""}
               isActive={activeTab === "gui-images"}
               onPackMutated={props.onPackMutated}
+              onRequestFhm2dRepack={props.onRequestFhm2dRepack}
             />
           ),
         };

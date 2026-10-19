@@ -78,6 +78,8 @@ import {
   saveExvsCommonShl,
   syncExvsCommonTextureContainers,
 } from "./utils/exvsCommonService";
+import { GvsCharacterPicker, GvsUnitModelEditor } from "@/games/gvs/modelEditor/GvsUnitModelEditor";
+import type { GvsUnitModelSession } from "@/games/gvs/modelEditor/session";
 
 function UnitModelEditWorkspace({
   unitRoot,
@@ -85,12 +87,14 @@ function UnitModelEditWorkspace({
   structureJson,
   onStructureMutated,
   setModelImportViewportSuspend,
+  onOpenGvs,
 }: {
   unitRoot: string | null;
   onUnitRootChange: (path: string | null) => void;
   structureJson: unknown | null;
   onStructureMutated: () => void;
   setModelImportViewportSuspend: (suspended: boolean) => void;
+  onOpenGvs: () => void;
 }) {
   const { t } = useTranslation("unit-weapon-page");
   const previewReloadTimer = useRef<number | null>(null);
@@ -615,6 +619,7 @@ function UnitModelEditWorkspace({
         onOpenFolder={() => void workspace.pickUnitFolder()}
         onExtractFhm2d={() => workspace.openExtractDialog()}
         onOpenExvsCommon={() => setCommonDialogOpen(true)}
+        onOpenGvs={onOpenGvs}
         onUseLoadedRoot={workspace.useLoadedRoot}
         onValidate={() => void workspace.runValidation()}
         onRepack={workspace.openRepackDialog}
@@ -806,6 +811,8 @@ export default function UnitModelEdit() {
   const [structureJson, setStructureJson] = useState<unknown | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
   const [modelImportViewportSuspend, setModelImportViewportSuspend] = useState(false);
+  const [gvsSession, setGvsSession] = useState<GvsUnitModelSession | null>(null);
+  const [gvsPickerOpen, setGvsPickerOpen] = useState(false);
   const isPageActive = useIsKeepAliveRouteActive(UNIT_MODEL_EDIT_ROUTE_URL);
 
   useEffect(() => {
@@ -837,6 +844,16 @@ export default function UnitModelEdit() {
   const previewSuspended = !isPageActive || modelImportViewportSuspend;
   const unitModelPreviewRenderStyle = useConfigStore((state) => state.unitModelPreviewRenderStyle);
 
+  if (gvsSession) {
+    return (
+      <TooltipProvider>
+        <div className="flex h-full min-h-0 min-w-0 flex-col bg-background">
+          <GvsUnitModelEditor session={gvsSession} onClose={() => setGvsSession(null)} />
+        </div>
+      </TooltipProvider>
+    );
+  }
+
   return (
     <SsbhModelPreviewProvider
       workspaceRoot={unitRoot}
@@ -852,6 +869,15 @@ export default function UnitModelEdit() {
             structureJson={structureJson}
             onStructureMutated={() => setReloadTick((t) => t + 1)}
             setModelImportViewportSuspend={setModelImportViewportSuspend}
+            onOpenGvs={() => setGvsPickerOpen(true)}
+          />
+          <GvsCharacterPicker
+            open={gvsPickerOpen}
+            onClose={() => setGvsPickerOpen(false)}
+            onOpen={(session) => {
+              setGvsSession(session);
+              setGvsPickerOpen(false);
+            }}
           />
         </div>
       </TooltipProvider>

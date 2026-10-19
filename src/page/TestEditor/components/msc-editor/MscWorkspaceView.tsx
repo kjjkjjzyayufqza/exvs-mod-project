@@ -54,6 +54,7 @@ import {
   getMscConvertLogPath,
   getMscConvertOutputPath,
   getMscRepackOutputPath,
+  resolveMscScriptFolderPath,
   type MscWorkspaceMode,
 } from "../../utils/mscWorkspaceUtils";
 import {
@@ -107,6 +108,12 @@ interface MscWorkspaceViewProps {
    * when it runs automatically after a script repack.
    */
   packageRepack?: { label: string; run: () => Promise<void> };
+  /**
+   * When set, the parent owns the unit / mission / traditional tab.
+   * Folder detection will not switch it back.
+   */
+  workspaceMode?: MscWorkspaceMode;
+  onWorkspaceModeChange?: (mode: MscWorkspaceMode) => void;
 }
 
 type UnitPanel = "scripts" | "actionTable";
@@ -166,6 +173,9 @@ function matchesFileType(fileName: string, type: string): boolean {
   const lower = fileName.toLowerCase();
   if (type === "all") return true;
   if (type === "resolved") return lower.endsWith(".resolved.md");
+  if (type === "mismsexc") {
+    return lower.endsWith(".mismsexc") || lower.endsWith(".mscsb");
+  }
   return lower.endsWith(`.${type}`);
 }
 
@@ -212,9 +222,16 @@ export default function MscWorkspaceView({
   modFolderPath,
   paramRouteRoot,
   packageRepack,
+  workspaceMode: workspaceModeProp,
+  onWorkspaceModeChange,
 }: MscWorkspaceViewProps) {
   const { t } = useTranslation("test-msc-workspace-ui");
-  const [workspaceMode, setWorkspaceMode] = useState<MscWorkspaceMode>("unit");
+  const [uncontrolledMode, setUncontrolledMode] = useState<MscWorkspaceMode>("unit");
+  const workspaceMode = workspaceModeProp ?? uncontrolledMode;
+  const setWorkspaceMode = (mode: MscWorkspaceMode) => {
+    if (workspaceModeProp === undefined) setUncontrolledMode(mode);
+    onWorkspaceModeChange?.(mode);
+  };
   const [unitPanel, setUnitPanel] = useState<UnitPanel>("scripts");
   const [traditionalFolderPath, setTraditionalFolderPath] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
@@ -233,9 +250,24 @@ export default function MscWorkspaceView({
   );
   const [editorCommand, setEditorCommand] = useState<string>(() => getMscExternalEditorCommand());
   const [autoRepackFhm2d, setAutoRepackFhm2dState] = useState(() => getMscAutoRepackFhm2d());
+  const [scriptFolderPath, setScriptFolderPath] = useState<string | null>(mscFolderPath);
+
+  useEffect(() => {
+    if (!mscFolderPath || workspaceMode === "traditional") {
+      setScriptFolderPath(mscFolderPath);
+      return;
+    }
+    let cancelled = false;
+    void resolveMscScriptFolderPath(mscFolderPath, workspaceMode).then((resolved) => {
+      if (!cancelled) setScriptFolderPath(resolved);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [mscFolderPath, workspaceMode]);
 
   const activeFolderPath =
-    workspaceMode === "traditional" ? traditionalFolderPath : mscFolderPath;
+    workspaceMode === "traditional" ? traditionalFolderPath : (scriptFolderPath ?? mscFolderPath);
   const fileTypes =
     workspaceMode === "unit"
       ? UNIT_FILE_TYPES
@@ -308,16 +340,17 @@ export default function MscWorkspaceView({
   }, [workspaceMode]);
 
   useEffect(() => {
-    if (!mscFolderPath) return;
+    if (!activeFolderPath) return;
     let cancelled = false;
     void (async () => {
       try {
-        const entries = await readDir(mscFolderPath);
+        const entries = await readDir(activeFolderPath);
         if (cancelled) return;
+        if (workspaceModeProp !== undefined) return;
         const detected = detectMscWorkspaceModeFromNames(
           entries.filter((entry) => entry.isFile && entry.name).map((entry) => entry.name as string),
         );
-        if (detected) setWorkspaceMode(detected);
+        if (detected) setUncontrolledMode(detected);
       } catch {
         // Keep the current tab if the folder cannot be listed yet.
       }
@@ -325,7 +358,7 @@ export default function MscWorkspaceView({
     return () => {
       cancelled = true;
     };
-  }, [mscFolderPath]);
+  }, [activeFolderPath, workspaceModeProp]);
 
   const filteredFiles = useMemo(
     () =>

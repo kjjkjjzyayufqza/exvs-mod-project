@@ -35,6 +35,7 @@ const TABLE: Record<GvsKind, [string, KindTone]> = {
   shell: ["SHLL", "data"],
   spriteFrames: ["KPKP", "media"],
   havok: ["HKX", "model"],
+  rgdprm: ["RGDPRM", "data"],
   nus3: ["NUS3", "media"],
   nuf: ["NUF", "media"],
   lmb: ["LMB", "media"],

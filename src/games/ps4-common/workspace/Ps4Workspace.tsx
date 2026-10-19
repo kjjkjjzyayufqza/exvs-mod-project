@@ -24,7 +24,7 @@ import {
   type MainViewTabMeta,
 } from "@/page/TestEditor/components/main-view/mainViewTabGroups";
 import { TestEditorWorkspacePanels } from "@/page/TestEditor/components/TestEditorWorkspacePanels";
-import type { Ps4GameAdapter } from "../gameAdapter";
+import type { Ps4GameAdapter, SourcePackageRow } from "../gameAdapter";
 import { usePs4Preferences } from "../preferences";
 import { useAsync } from "../useAsync";
 import { ContentIndexDialog } from "../components/ContentIndexDialog";
@@ -42,8 +42,8 @@ export interface Ps4EditorContext {
   onUnsavedChanges: (dirty: boolean) => void;
   /** Opens the content index so a missing archive can be extracted. */
   openContentIndex: () => void;
-  /** Opens a package in the structure editor. */
-  openPackage: (dir: string) => void;
+  /** Opens a package. `tab` selects that editor; otherwise the workspace picks. */
+  openPackage: (dir: string, tab?: string) => void;
 }
 
 export interface Ps4EditorTab {
@@ -77,6 +77,11 @@ export interface Ps4WorkspaceProps {
   editors: Ps4EditorTab[];
   /** Tab shown when a package is opened from the tree. */
   packageTab: string;
+  /**
+   * Optional tab for a tree click. Return null to keep `packageTab`.
+   * GVS uses this to open a mission script on the MSC tab.
+   */
+  openTab?: (row: SourcePackageRow) => string | null;
 }
 
 /**
@@ -101,6 +106,7 @@ export function Ps4Workspace({
   credits,
   editors,
   packageTab,
+  openTab,
 }: Ps4WorkspaceProps) {
   const navigate = useNavigate();
   const density = usePs4Preferences((state) => state.density);
@@ -146,7 +152,7 @@ export function Ps4Workspace({
     [adapter, setWorkspace, sourceRoot],
   );
   const statusByDir = useMemo(() => new Map((status.data ?? []).map((item) => [item.dir, item])), [status.data]);
-  const pendingCount = (status.data ?? []).filter((item) => item.dirty).length;
+  const pendingCount = adapter.tracksChanges ? (status.data ?? []).filter((item) => item.dirty).length : 0;
   const navTabs = useMemo(
     () =>
       filterMainViewTabsForNav(
@@ -163,9 +169,14 @@ export function Ps4Workspace({
     setVisited((prev) => (prev.has(value) ? prev : new Set(prev).add(value)));
   }, []);
 
-  const open = (dir: string) => {
+  const open = (dir: string, tab?: string) => {
     openPackage(dir);
-    selectTab(packageTab);
+    if (tab) {
+      selectTab(tab);
+      return;
+    }
+    const row = (packages.data ?? []).find((item) => item.dir === dir);
+    selectTab((row && openTab?.(row)) || packageTab);
   };
 
   // Handlers keep their identity while the tab ids stay the same, so editors
@@ -224,6 +235,7 @@ export function Ps4Workspace({
               loading={packages.loading}
               error={packages.error}
               status={statusByDir}
+              tracksChanges={adapter.tracksChanges}
               selectedDir={packageDir}
               onOpen={open}
             />

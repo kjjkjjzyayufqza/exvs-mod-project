@@ -92,8 +92,10 @@ Nothing enumerates the game folder. Everything known comes from lists:
   missing file is reported as missing instead of being searched for.
 * The single page opens one file the user picks.
 
-Package folders hold their manifest (`mbon_package.json` / `gvs_package.json`)
-and change baseline (`*.state.json`). The manifest, not the file names, drives
+An MBON package folder holds its manifest (`mbon_package.json`) and change
+baseline (`mbon_package.state.json`). A GVS package folder holds only archive
+members; its manifest sits beside the folder as `<name>_structure.json`, and
+GVS does not keep a change baseline. The manifest, not the file names, drives
 the rebuild; untouched packages rebuild byte for byte.
 
 ## Names
@@ -161,6 +163,17 @@ naming, conversion rules, the task list and the full inventory are in
 port); deployed and tested in game on 2026-10-17. The development log, the
 run results and the current status are in
 [`pilot-voice-port-process.md`](pilot-voice-port-process.md).
+
+## Mission scripts and the mod folder
+
+GVS mission scripts (`051mission/sceneidtable` -> one MSC package per scene,
+header `0x2FD` like OB `.mismsexc`), their package-name rule, the
+decompile / compile round-trip result (270 / 295 byte-identical), the
+Triad tab Mission scripts view, and how the eboot loads
+`archives/XX/HASH.bin` (one path, one `sceFiosFHOpenSync` call in
+`sub_515A70`, no Fios2 overlay) with an in-place loader patch design for a
+`GundamV\mod` folder that wins over the stock archives:
+[`mission-scripts.md`](mission-scripts.md).
 
 ## Not covered yet
 

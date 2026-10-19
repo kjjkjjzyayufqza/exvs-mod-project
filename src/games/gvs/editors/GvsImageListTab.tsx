@@ -25,7 +25,7 @@ import type { Ps4EditorContext } from "../../ps4-common/workspace/Ps4Workspace";
 import { gvsApi } from "../api";
 import { useGvsStore } from "../store";
 import type { GvsArchiveLocation, GvsColumnKey, GvsTableView } from "../types";
-import { ArchiveGate, archiveCaption } from "./ArchiveGate";
+import { ArchiveGate, archiveCaption, useForceExtract, type ForceExtractTarget } from "./ArchiveGate";
 import { EditorError, EditorFrame, EditorNote, PathLine } from "./EditorFrame";
 import { TextureCard } from "./GvsMemberDetail";
 import { columnIndex, rowLabel } from "./tableModel";
@@ -125,6 +125,7 @@ export function GvsImageListTab({ title, schema, columns, context }: GvsImageLis
   const deferredSearch = useDeferredValue(search);
   const [selected, setSelected] = useState(0);
   const [extracting, setExtracting] = useState(false);
+  const reextract = useForceExtract();
   const listRef = useRef<HTMLDivElement | null>(null);
 
   const allHashes = useMemo(() => {
@@ -171,6 +172,13 @@ export function GvsImageListTab({ title, schema, columns, context }: GvsImageLis
   };
 
   const current = entries.find((entry) => entry.index === selected) ?? entries[0];
+  const rowTargets: ForceExtractTarget[] = (locations.data ?? [])
+    .filter((location) => current?.hashes.includes(location.hash) && location.source)
+    .map((location) => ({
+      source: location.source as string,
+      caption: archiveCaption(location),
+      packageDir: location.packages[0] ?? null,
+    }));
 
   const meta = (
     <>
@@ -189,7 +197,18 @@ export function GvsImageListTab({ title, schema, columns, context }: GvsImageLis
         <RefreshCw className="h-4 w-4" />
         {t("editors.reload")}
       </Button>
-      <Button size="sm" onClick={() => void extractMissing()} disabled={extracting || missing.length === 0 || !workspace} className="inline-flex items-center gap-2">
+      <Button
+        size="sm"
+        variant="outline"
+        title={t("editors.reextract.hint")}
+        onClick={() => reextract.request(rowTargets)}
+        disabled={extracting || reextract.busy || rowTargets.length === 0 || !workspace}
+        className="inline-flex items-center gap-2"
+      >
+        {reextract.busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+        {t("editors.reextract.label")}
+      </Button>
+      <Button size="sm" onClick={() => void extractMissing()} disabled={extracting || reextract.busy || missing.length === 0 || !workspace} className="inline-flex items-center gap-2">
         {extracting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
         {t("editors.images.extractMissing", { count: missing.length })}
       </Button>
@@ -259,6 +278,7 @@ export function GvsImageListTab({ title, schema, columns, context }: GvsImageLis
 
   return (
     <EditorFrame title={title} meta={meta} actions={actions}>
+      {reextract.dialog}
       {body}
     </EditorFrame>
   );

@@ -27,6 +27,8 @@ import { gvsApi } from "./api";
 import { GvsInspector } from "./components/GvsInspector";
 import { GvsPackagePanel } from "./components/GvsPackagePanel";
 import { GVS_STRUCTURE_TAB, gvsEditorTabs } from "./editors/gvsEditorTabs";
+import { isMissionScriptPackage } from "./missionScripts";
+import { GVS_MSC_TAB, useGvsMscNav } from "./mscNav";
 import { useGvsStore, type GvsSelection } from "./store";
 import { nodeAt } from "./tree";
 
@@ -121,6 +123,14 @@ export default function GvsWorkspacePage() {
         />
       }
       packageTab={GVS_STRUCTURE_TAB}
+      openTab={(row) => {
+        if (isMissionScriptPackage(row.relative, row.title)) {
+          useGvsMscNav.getState().openMission(row.dir, row.title);
+          return GVS_MSC_TAB;
+        }
+        useGvsMscNav.getState().clearMission();
+        return null;
+      }}
       editors={editors}
     />
   );

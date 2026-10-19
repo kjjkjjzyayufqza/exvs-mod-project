@@ -29,7 +29,7 @@ use exvs_ps4_common::cache::{file_key, ByteCache};
 use exvs_ps4_common::files;
 use exvs_ps4_common::mesh_pack::{self, MeshInput};
 use exvs_ps4_common::names::parse_hash;
-use exvs_ps4_common::packages::{suggest_name, InitCatalog, NameSuggestion, PackageStatus, RepackTargets};
+use exvs_ps4_common::packages::{InitCatalog, NameSuggestion, PackageStatus, RepackTargets};
 use exvs_ps4_common::provenance::{self, Provenance};
 use exvs_ps4_common::texture::{self, PixelLayout};
 use exvs_ps4_common::workspace::relative_to;
@@ -43,7 +43,7 @@ fn previews() -> &'static ByteCache {
     CACHE.get_or_init(|| ByteCache::new(128 * 1024 * 1024))
 }
 
-async fn blocking<T, F>(work: F) -> Result<T, String>
+pub(crate) async fn blocking<T, F>(work: F) -> Result<T, String>
 where
     T: Send + 'static,
     F: FnOnce() -> Result<T, String> + Send + 'static,
@@ -73,6 +73,7 @@ pub async fn gvs_extract(
     name: Option<String>,
 ) -> Result<ExtractReport, String> {
     blocking(move || {
+        crate::gvs::tables::install_gvs_param_pools();
         package::extract_into_workspace(
             Path::new(&source),
             Path::new(&workspace),
@@ -120,10 +121,10 @@ pub fn gvs_validate_workspace(workspace: String, source_root: Option<String>) ->
 /// Suggested package folder for a source file (single unpack).
 #[tauri::command]
 pub fn gvs_suggest_name(source: String) -> NameSuggestion {
-    suggest_name(exvs_gvs::names::book(), Path::new(&source))
+    exvs_gvs::archive_label::suggest_from_source(Path::new(&source))
 }
 
-/// Pending edits of every package of a workspace.
+/// Packages in a workspace. GVS does not track a change baseline.
 #[tauri::command]
 pub async fn gvs_workspace_status(workspace: String) -> Result<Vec<PackageStatus>, String> {
     blocking(move || {
@@ -136,8 +137,8 @@ pub async fn gvs_workspace_status(workspace: String) -> Result<Vec<PackageStatus
     .await
 }
 
-/// Pending edits of one package; `relative` is computed against `workspace`
-/// (or the package's parent folder).
+/// One package for the workspace list. GVS does not report a dirty baseline.
+/// `relative` is computed against `workspace` (or the package's parent folder).
 #[tauri::command]
 pub async fn gvs_package_status(package: String, workspace: Option<String>) -> Result<PackageStatus, String> {
     blocking(move || {
@@ -149,12 +150,6 @@ pub async fn gvs_package_status(package: String, workspace: Option<String>) -> R
         Ok(package::package_status(&base, &dir))
     })
     .await
-}
-
-/// Accept the package's current files as its baseline (no pending edits).
-#[tauri::command]
-pub async fn gvs_mark_clean(package: String) -> Result<(), String> {
-    blocking(move || package::mark_clean(Path::new(&package)).map_err(String::from)).await
 }
 
 /// Repack outputs: beside the package folder and inside the mod folder.
@@ -385,6 +380,45 @@ pub async fn gvs_replace_file(package: String, file_index: u32, source: String) 
         Ok(path)
     })
     .await
+}
+
+#[tauri::command]
+pub async fn gvs_rename_node(package: String, node_path: Vec<usize>, name: String) -> Result<GvsManifest, String> {
+    blocking(move || package::rename_node(Path::new(&package), &node_path, &name).map_err(String::from)).await
+}
+
+#[tauri::command]
+pub async fn gvs_move_node(
+    package: String,
+    node_path: Vec<usize>,
+    folder_path: Vec<usize>,
+) -> Result<GvsManifest, String> {
+    blocking(move || package::move_node(Path::new(&package), &node_path, &folder_path).map_err(String::from)).await
+}
+
+#[tauri::command]
+pub async fn gvs_reorder_children(
+    package: String,
+    folder_path: Vec<usize>,
+    order: Vec<usize>,
+) -> Result<GvsManifest, String> {
+    blocking(move || package::reorder_children(Path::new(&package), &folder_path, &order).map_err(String::from)).await
+}
+
+#[tauri::command]
+pub async fn gvs_set_folder_fields(
+    package: String,
+    node_path: Vec<usize>,
+    name_hash: u32,
+    link: u32,
+) -> Result<GvsManifest, String> {
+    blocking(move || package::set_folder_fields(Path::new(&package), &node_path, name_hash, link).map_err(String::from))
+        .await
+}
+
+#[tauri::command]
+pub async fn gvs_set_type_id(package: String, file_index: u32, type_id: u32) -> Result<GvsManifest, String> {
+    blocking(move || package::set_type_id(Path::new(&package), file_index, type_id).map_err(String::from)).await
 }
 
 fn load_texture(path: &Path) -> Result<Nutexb, String> {

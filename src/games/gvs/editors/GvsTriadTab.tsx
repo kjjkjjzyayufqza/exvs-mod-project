@@ -16,6 +16,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Ps4EditorContext } from "../../ps4-common/workspace/Ps4Workspace";
 import { GvsBriefingEditor } from "./GvsBriefingEditor";
+import { GvsMissionScripts } from "./GvsMissionScripts";
 import { GvsTableTab } from "./GvsTableTab";
 import { ViewSwitch } from "./ViewSwitch";
 
@@ -38,12 +39,12 @@ const MISSION_SOURCES = [
   "emblem_open",
 ];
 
-type View = "tables" | "briefings";
+type View = "tables" | "briefings" | "scripts";
 
 /** EXVS2 Triad tab for GVS: the mission tables and the mission briefings. */
 export function GvsTriadTab({ title, context }: { title: string; context: Ps4EditorContext }) {
   const { t } = useTranslation("gvs-workspace");
-  const [view, setView] = useState<View>("tables");
+  const [view, setView] = useState<View>("scripts");
   const switcher = (
     <ViewSwitch
       value={view}
@@ -51,9 +52,20 @@ export function GvsTriadTab({ title, context }: { title: string; context: Ps4Edi
       options={[
         { value: "tables", label: t("editors.triad.tables") },
         { value: "briefings", label: t("editors.triad.briefings") },
+        { value: "scripts", label: t("editors.triad.scripts") },
       ]}
     />
   );
+  if (view === "scripts") {
+    return (
+      <div className="flex h-full min-h-0 flex-col">
+        {switcher}
+        <div className="min-h-0 flex-1">
+          <GvsMissionScripts context={context} />
+        </div>
+      </div>
+    );
+  }
   return view === "tables" ? (
     <GvsTableTab title={title} sources={MISSION_SOURCES} context={context} extraMeta={switcher} />
   ) : (

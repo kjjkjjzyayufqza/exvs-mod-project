@@ -25,6 +25,7 @@ import { EmptyState, ErrorNote, HudButton, HudPanel, HudTabs, KeyValues, KindChi
 import { baseName, formatBytes, hex, joinPath, parentDir } from "../../ps4-common/format";
 import { useAsync } from "../../ps4-common/useAsync";
 import { gvsApi } from "../api";
+import { isCharaPackageDir } from "./GvsAddDialogs";
 import { gvsShort, gvsTone, SSBH_SUMMARY_KINDS } from "../kinds";
 import { useGvsStore } from "../store";
 import { listFolders, nodeAt, pathKey } from "../tree";
@@ -144,6 +145,9 @@ function FolderInspector({
         />
       </Section>
       <p className="ps4-note">{t("folder.addHint")}</p>
+      {isCharaPackageDir(packageDir) ? (
+        <FolderFieldsForm packageDir={packageDir} nodePath={nodePath} nameHash={node.fields.nameHash} link={node.fields.link} />
+      ) : null}
       <ConfirmDialog
         game="gvs"
         open={removing}
@@ -229,6 +233,7 @@ function ItemInspector({ member, nodePath, packageDir }: { member: GvsMemberView
       {tab === "info" ? (
         <GvsInfoPanel member={member} nodePath={nodePath} inspection={inspection.data} error={inspection.error} />
       ) : null}
+      {isCharaPackageDir(packageDir) ? <TypeIdForm packageDir={packageDir} fileIndex={member.index} typeId={member.typeId} /> : null}
       <GvsReplaceDialog
         open={replacing}
         onOpenChange={setReplacing}
@@ -249,6 +254,93 @@ function ItemInspector({ member, nodePath, packageDir }: { member: GvsMemberView
         onConfirm={() => void remove()}
       />
     </HudPanel>
+  );
+}
+
+function parseStoredWord(text: string): number {
+  const match = /^(?:0x)?([0-9a-fA-F]{1,8})$/.exec(text.trim());
+  if (!match) {
+    throw new Error(`'${text}' is not a u32`);
+  }
+  return Number.parseInt(match[1], 16);
+}
+
+function FolderFieldsForm({
+  packageDir,
+  nodePath,
+  nameHash,
+  link,
+}: {
+  packageDir: string;
+  nodePath: number[];
+  nameHash: number;
+  link: number;
+}) {
+  const { t } = useTranslation("gvs-workspace");
+  const packageChanged = useGvsStore((state) => state.packageChanged);
+  const [hashText, setHashText] = useState(() => hex(nameHash));
+  const [linkText, setLinkText] = useState(() => hex(link));
+  const [busy, setBusy] = useState(false);
+
+  const submit = async () => {
+    setBusy(true);
+    const manifest = await runOperation("gvs", t("treeEdit.savingFields"), () =>
+      gvsApi.setFolderFields(packageDir, nodePath, parseStoredWord(hashText), parseStoredWord(linkText)),
+    );
+    setBusy(false);
+    if (manifest) packageChanged();
+  };
+
+  return (
+    <Section title={t("treeEdit.applyFields")}>
+      <div className="ps4-field">
+        <label className="ps4-field__label" htmlFor="gvs-folder-name-hash">
+          {t("treeEdit.nameHash")}
+        </label>
+        <input id="gvs-folder-name-hash" className="ps4-input" value={hashText} spellCheck={false} onChange={(event) => setHashText(event.target.value)} />
+      </div>
+      <div className="ps4-field">
+        <label className="ps4-field__label" htmlFor="gvs-folder-link">
+          {t("treeEdit.link")}
+        </label>
+        <input id="gvs-folder-link" className="ps4-input" value={linkText} spellCheck={false} onChange={(event) => setLinkText(event.target.value)} />
+      </div>
+      <p className="ps4-note">{t("treeEdit.fieldsHint")}</p>
+      <HudButton variant="primary" busy={busy} onClick={() => void submit()}>
+        {t("treeEdit.applyFields")}
+      </HudButton>
+    </Section>
+  );
+}
+
+function TypeIdForm({ packageDir, fileIndex, typeId }: { packageDir: string; fileIndex: number; typeId: number }) {
+  const { t } = useTranslation("gvs-workspace");
+  const packageChanged = useGvsStore((state) => state.packageChanged);
+  const [text, setText] = useState(() => `0x${hex(typeId, 2)}`);
+  const [busy, setBusy] = useState(false);
+
+  const submit = async () => {
+    setBusy(true);
+    const manifest = await runOperation("gvs", t("treeEdit.savingType"), () =>
+      gvsApi.setTypeId(packageDir, fileIndex, parseStoredWord(text)),
+    );
+    setBusy(false);
+    if (manifest) packageChanged();
+  };
+
+  return (
+    <Section title={t("treeEdit.typeId")}>
+      <div className="ps4-field">
+        <label className="ps4-field__label" htmlFor="gvs-member-type-id">
+          {t("treeEdit.typeId")}
+        </label>
+        <input id="gvs-member-type-id" className="ps4-input" value={text} spellCheck={false} onChange={(event) => setText(event.target.value)} />
+        <span className="ps4-field__hint">{t("treeEdit.typeHint")}</span>
+      </div>
+      <HudButton variant="primary" busy={busy} onClick={() => void submit()}>
+        {t("treeEdit.applyType")}
+      </HudButton>
+    </Section>
   );
 }
 

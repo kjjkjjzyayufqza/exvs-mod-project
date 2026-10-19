@@ -233,14 +233,20 @@
     "label": "Mod output folder",
     "placeholder": "Default: {{path}}",
     "dialog": "Choose the mod output folder",
-    "hint": "Repacked archives are written as archives/XX/HASH.bin under {{path}}; copy its archives folder over the game root."
+    "hint": "Repacked archives are written as archives/XX/HASH.bin under {{path}}; copy its archives folder over the game root.",
+    "hintGvs": "Repacked archives are written as XX/HASH.bin under {{path}}. A patched eboot loads that folder before the game archives."
   },
   "changes": {
     "title": "Repack changed packages",
+    "titleGvs": "Repack packages",
     "description": "Packages edited since their last extract or repack. Each one is written into the mod folder as archives/XX/HASH.bin.",
+    "descriptionGvs": "Choose which packages to repack. Each one is written into the mod folder as XX/HASH.bin.",
     "listLabel": "Changed packages",
+    "listLabelGvs": "Packages",
     "empty": "No pending changes",
     "emptyBody": "Every package matches its last extract or repack.",
+    "emptyGvs": "No packages",
+    "emptyBodyGvs": "Extract a package into this workspace first.",
     "changed_one": "Changed ({{count}})",
     "changed_other": "Changed ({{count}})",
     "untracked_one": "Not tracked yet ({{count}})",
@@ -432,6 +438,8 @@
       "noMatches": "Nothing matches the filter."
     },
     "extract": "Extract",
+    "reextract": "Re-extract",
+    "reextracting": "Re-extract {{name}}",
     "open": "Open",
     "extracted": "Extracted",
     "missing": "Missing",

@@ -745,3 +745,119 @@ impl TableSchema {
         self.names.iter().find(|name| name.key == key)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn assert_unlabeled(id: &str, keys: &[ColumnKey]) {
+        let schema = schema(id).unwrap();
+        for key in keys {
+            assert!(
+                schema.column_name(*key).is_none(),
+                "{id} column {key:?} must keep its hash or offset label"
+            );
+        }
+    }
+
+    #[test]
+    fn still_unknown_columns_keep_hash_or_offset_labels() {
+        let stage = schema("stage_list").unwrap();
+        assert_eq!(stage.column_name(ColumnKey::Offset(0x10)).unwrap().name, "in_select");
+        assert_eq!(stage.column_name(ColumnKey::Offset(0x14)).unwrap().name, "in_select_alt");
+
+        assert_unlabeled(
+            "title_plate_table",
+            &[
+                ColumnKey::Offset(0x04),
+                ColumnKey::Offset(0x0C),
+                ColumnKey::Offset(0x1C),
+                ColumnKey::Offset(0x28),
+                ColumnKey::Offset(0x2C),
+            ],
+        );
+        assert_unlabeled(
+            "trial_set_0",
+            &[
+                ColumnKey::Offset(0x04),
+                ColumnKey::Offset(0x08),
+                ColumnKey::Offset(0x0C),
+                ColumnKey::Offset(0x10),
+                ColumnKey::Offset(0x14),
+                ColumnKey::Offset(0x18),
+                ColumnKey::Offset(0x1C),
+                ColumnKey::Offset(0x20),
+                ColumnKey::Offset(0x24),
+                ColumnKey::Offset(0x28),
+                ColumnKey::Offset(0x2C),
+                ColumnKey::Offset(0x30),
+                ColumnKey::Offset(0x34),
+            ],
+        );
+        assert_unlabeled(
+            "trial_set_1",
+            &[
+                ColumnKey::Offset(0x04),
+                ColumnKey::Offset(0x08),
+                ColumnKey::Offset(0x0C),
+                ColumnKey::Offset(0x10),
+                ColumnKey::Offset(0x14),
+                ColumnKey::Offset(0x18),
+                ColumnKey::Offset(0x1C),
+                ColumnKey::Offset(0x20),
+                ColumnKey::Offset(0x24),
+                ColumnKey::Offset(0x28),
+                ColumnKey::Offset(0x2C),
+            ],
+        );
+        for id in ["trial_set_2", "trial_set_3"] {
+            assert_unlabeled(id, &[ColumnKey::Offset(0x04), ColumnKey::Offset(0x08)]);
+        }
+        assert_unlabeled(
+            "raw_path_id",
+            &[
+                ColumnKey::Offset(0x08),
+                ColumnKey::Offset(0x0C),
+                ColumnKey::Offset(0x10),
+                ColumnKey::Offset(0x14),
+            ],
+        );
+        assert_unlabeled(
+            "sound_mix_states",
+            &[
+                ColumnKey::Offset(0x04),
+                ColumnKey::Offset(0x08),
+                ColumnKey::Offset(0x0C),
+                ColumnKey::Offset(0x10),
+                ColumnKey::Offset(0x14),
+            ],
+        );
+        assert_unlabeled(
+            "sound_cue_mix",
+            &[
+                ColumnKey::Offset(0x04),
+                ColumnKey::Offset(0x08),
+                ColumnKey::Offset(0x0C),
+                ColumnKey::Offset(0x10),
+                ColumnKey::Offset(0x14),
+                ColumnKey::Offset(0x18),
+                ColumnKey::Offset(0x1C),
+                ColumnKey::Offset(0x20),
+            ],
+        );
+        let sound_8 = schema("sound_table_8").unwrap();
+        assert!(sound_8.names.is_empty());
+        assert_unlabeled(
+            "sound_table_8",
+            &[
+                ColumnKey::Field(0x1F07_1164),
+                ColumnKey::Field(0x295F_6990),
+                ColumnKey::Field(0x6800_21F2),
+                ColumnKey::Field(0x8163_84C7),
+                ColumnKey::Field(0x860E_40DE),
+                ColumnKey::Field(0xAD66_87F8),
+                ColumnKey::Field(0xF664_B451),
+            ],
+        );
+    }
+}

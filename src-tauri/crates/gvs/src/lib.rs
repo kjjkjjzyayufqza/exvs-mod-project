@@ -11,8 +11,10 @@
     Ausserhalb des EXVS-Mod-Project-Baums: nicht portieren, nicht weiterbauen.
 */
 
+pub mod archive_label;
 pub mod content;
 pub mod edit;
+pub mod model_bundle;
 pub mod inspect;
 pub mod kinds;
 pub mod names;
@@ -20,7 +22,9 @@ pub mod naming;
 pub mod nutexb;
 pub mod obf;
 pub mod package;
+pub mod param_kind;
 pub mod schema;
+pub mod split_layout;
 pub mod ssbh_view;
 pub mod table;
 pub mod text;

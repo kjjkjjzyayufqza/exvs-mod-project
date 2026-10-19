@@ -10,7 +10,10 @@
     "notInitializedTitle": "此表还不在工作区中",
     "notInitialized": "包 {{hash}} 还不在工作区中。请用“初始化包”从 OB dplcache 解包。",
     "loadFailed": "无法读取此表",
-    "legacyReadOnly": "此包使用旧版工作区布局，为只读。请先迁移到当前布局。"
+    "legacyReadOnly": "此包使用旧版工作区布局，为只读。请先迁移到当前布局。",
+    "repackTable": "重打包此表",
+    "repackTableTitle": "把这张表所在的包写入 OB mod 文件夹。",
+    "repackTableUnsaved": "请先保存此表，再重打包。"
   },
   "context": {
     "workspace": "设置 EXVS2 Workspace 文件夹后才能查找 GUI 包。",
@@ -54,7 +57,8 @@
     "noFiles": "空包：没有任何文件",
     "repoint": "改指向其他包",
     "clone": "克隆并改指向",
-    "textures": "编辑贴图"
+    "textures": "编辑贴图",
+    "repack": "重打包此包"
   },
   "picker": {
     "title": "改指向 HUD 类型",
@@ -108,6 +112,8 @@
     "exportedAll": "已导出 {{count}} 个 PNG 到 {{path}}",
     "pickPng": "{{name}} 的 PNG",
     "replaced": "已替换 {{name}}（{{width}}×{{height}}）",
+    "repack": "重打包此包",
+    "repackTitle": "把这个已解包的文件夹写入 OB mod 文件夹。",
     "openFolder": "打开包文件夹",
     "countTextures": "{{count}} 张贴图",
     "countLmb": "{{count}} 个 LMB",
@@ -117,7 +123,8 @@
   "hudIndex": {
     "title": "HUD 索引",
     "summary": "{{count}} 个 HUD 类型 · {{changed}} 处修改",
-    "hint": "每个 HUD 类型打开这里列出的画面包。可改指向其他 LMB 画面包（类型 1000），或先克隆其包再改贴图，原包不受影响。",
+    "hint": "每个 HUD 类型打开这里列出的画面包。可改指向其他 LMB 画面包（类型 1000），或先克隆其包再改贴图，原包不受影响。“重打包此表”写入索引包；“重打包此包”写入已解出的单个画面包。",
+    "searchPlaceholder": "搜索 HUD 类型 ID 或画面包",
     "hudType": "HUD 类型",
     "pack": "画面包",
     "members": "文件",
@@ -131,8 +138,8 @@
       "collections": "GUI 收集表"
     },
     "hint": {
-      "hud-skins": "每个皮肤编号加载 dpl_id 中的 LMB 画面包。可改指向或克隆其包后重新上色。默认皮肤（编号 0）必须保持启用。",
-      "collections": "称号、tag、stamp、技能和奖励图片。只能修改包列和启用标志；编号和名称只读。"
+      "hud-skins": "每个皮肤编号加载 dpl_id 中的 LMB 画面包。可改指向或克隆其包后重新上色。默认皮肤（编号 0）必须保持启用。“重打包此表”写入 hud_list；“重打包此包”写入已解出的单个皮肤包。",
+      "collections": "称号、tag、stamp、技能和奖励图片。只能修改包列和启用标志；编号和名称只读。“重打包此表”只写入当前选中的那张表；“重打包此包”写入该行已解出的单个图片包。"
     },
     "table": "表",
     "switchBlocked": "请先保存或重新加载，再切换表。",
@@ -170,6 +177,6 @@
   "images": {
     "title": "GUI 图片",
     "setupTitle": "包查找未开启",
-    "hint": "列出工作区和名称表中的所有 009gui 包。打开一个包即可用 PNG 替换或导出贴图；输入 8 位十六进制 ID 可打开没有名称的包。"
+    "hint": "列出工作区和名称表中的所有 009gui 包。打开一个包即可用 PNG 替换或导出贴图；输入 8 位十六进制 ID 可打开没有名称的包。贴图窗口里的“重打包此包”只把当前这一个包写入 OB mod 文件夹。"
   }
 }

@@ -7,6 +7,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use app_lib::format::fhm2d::SubFileStructureEntry;
+use app_lib::format::fhm2d_pack_order::check_structure_for_packer;
 use app_lib::format::fhm2d_stage::{
     rebuild_structure_json_for_stage, rebuild_structure_json_for_stage_forced,
 };
@@ -318,4 +319,80 @@ fn loadable_structure_is_preserved_verbatim() {
 
     assert_eq!(Path::new(&preserved), path.as_path());
     assert_eq!(fs::read_to_string(&path).unwrap(), before);
+}
+
+/// Converted stage effects in `0/1`, named by their stems.
+fn write_converted_effects(pack_root: &Path) -> PathBuf {
+    let folder = pack_root.join("0").join("1");
+    write_files(&folder, &[("eff_x_smoke_001.nutexb", b"tex"), ("eff_x_exp_001.efxbn", b"EFXB"), ("eff_x_smoke_001.efxbn", b"EFXB")]);
+    write_files(
+        &folder.join("eff_x_hahen_001"),
+        &[
+            ("eff_x_hahen_001.numdlb", b"modl"),
+            ("eff_x_hahen_001__maya__.numshb", b"mesh"),
+            ("eff_x_hahen_001__maya__.nusktb", b"skel"),
+            ("eff_x_hahen_001.jnttbl", b""),
+        ],
+    );
+    folder
+}
+
+fn stem_hash(stem: &str) -> i32 {
+    crc32fast::hash(stem.as_bytes()) as i32
+}
+
+#[test]
+fn converted_stage_effects_pack_like_vanilla_201() {
+    let temp = tempfile::tempdir().unwrap();
+    let pack_root = temp.path().join(PACK_NAME);
+    write_extracted_prop(&pack_root);
+    write_converted_effects(&pack_root);
+
+    let structure = rebuild_structure_json_for_stage_forced(&pack_root.to_string_lossy()).unwrap();
+
+    let value: serde_json::Value = serde_json::from_str(&fs::read_to_string(&structure).unwrap()).unwrap();
+    check_structure_for_packer(&value).expect("the effect folder's colour map listed after the content files is regrouped");
+    let types: Vec<(String, String)> = value["SubFileData"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|entry| (entry["fileUrl"].as_str().unwrap().replace('\\', "/"), entry["fileType"].as_str().unwrap().to_string()))
+        .collect();
+    let (urls, entries) = read_structure(&structure);
+    assert!(matches!(entries[0], SubFileStructureEntry::Folder { folder_count: 2, unk3: 0, .. }));
+    let start = entries
+        .iter()
+        .rposition(|entry| matches!(entry, SubFileStructureEntry::Folder { folder_count: 4, unk3: 0, .. }))
+        .expect("effect folder");
+    let item = |at: usize| match &entries[at] {
+        SubFileStructureEntry::Item { file_index, unk2, unk3, .. } => {
+            (urls[*file_index as usize].rsplit('/').next().unwrap().to_string(), unk2[..2].to_string(), *unk3)
+        }
+        other => panic!("entry {at} is {other:?}"),
+    };
+    assert_eq!(item(start + 1), ("eff_x_smoke_001.nutexb".into(), "01".into(), stem_hash("eff_x_smoke_001")));
+    assert!(matches!(
+        entries[start + 2],
+        SubFileStructureEntry::Folder { folder_count: 4, unk3: 2, unk5, .. } if unk5 == stem_hash("eff_x_hahen_001")
+    ));
+    let model: Vec<String> = (start + 3..start + 7).map(|at| item(at).1).collect();
+    assert_eq!(model, ["10", "30", "40", "50"]);
+    assert!(matches!(entries[start + 7], SubFileStructureEntry::EndMark { end_mark_count: 1 }));
+    assert_eq!(item(start + 8), ("eff_x_exp_001.efxbn".into(), "00".into(), stem_hash("eff_x_exp_001")));
+    assert_eq!(item(start + 9), ("eff_x_smoke_001.efxbn".into(), "00".into(), stem_hash("eff_x_smoke_001")));
+    assert_eq!(entries.len(), start + 12, "the effect folder and the pack root close the tree");
+    let efxbn_type = types.iter().find(|(url, _)| url.ends_with("eff_x_exp_001.efxbn")).unwrap();
+    assert_eq!(efxbn_type.1, ".bin", "EFXBN pack as fhm2d type 0 like vanilla");
+}
+
+#[test]
+fn converted_effect_folder_rejects_index_named_files() {
+    let temp = tempfile::tempdir().unwrap();
+    let pack_root = temp.path().join(PACK_NAME);
+    write_extracted_prop(&pack_root);
+    let folder = write_converted_effects(&pack_root);
+    fs::write(folder.join("864.bin"), b"EFXB").unwrap();
+
+    let err = rebuild_structure_json_for_stage_forced(&pack_root.to_string_lossy()).unwrap_err();
+    assert!(err.contains("holds only .nutexb, .efxbn"), "{err}");
 }

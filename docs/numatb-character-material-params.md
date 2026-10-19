@@ -155,6 +155,11 @@ These are file paths (type 11), not colors. On `pbr1Mtl` of the worked body:
 | `Texture1` | `…_pbr1_roughnessandmask` |
 | `DiffuseCubeMap` | `share/textures/barispecular00_cubemap` |
 
+A 6-layer `barispecular` cube that has been rewritten as a 1-layer
+512×3072 strip still leaves this path intact and makes metallic entries
+read black. That failure is recorded in
+`docs/character-barispecular-cubemap-strip.md`.
+
 `UseMetallicMap`, `UseRoughnessMap`, `UseAmbientOcclusionMap`,
 `UseNormalMap`, `UseEmissiveMap`, and `ReceiveShadow` are booleans and are
 `1` on that entry. `NormalMapBc5` is `0`. The matching Maya entry points

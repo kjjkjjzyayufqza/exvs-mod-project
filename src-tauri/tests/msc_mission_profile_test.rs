@@ -253,6 +253,50 @@ fn every_shipped_mission_script_but_one_round_trips_byte_for_byte() {
     assert_eq!(identical, files.len() - 1);
 }
 
+/// Where `gvs_tool extract` puts the shipped GVS (PS4) mission scripts, one
+/// `<package hash>_<scene name>.mismsexc` per `051mission/sceneidtable` row.
+const GVS_CORPUS: &str = "../tmp/gvs-mission/missionscript";
+
+/// GVS mission scripts carry the same `0x2FD` header as OB ones; the guard
+/// decides per file whether the GVS workspace may write an edit back.
+///
+/// 270 of the 295 shipped scripts round-trip byte for byte. The other 25
+/// rebuild with a different code length (header `0x10`, one at `0x14`, one
+/// inside the bytecode) and the guard refuses them. Research note:
+/// `docs/mbon-gvs/mission-scripts.md`.
+#[test]
+fn gvs_mission_scripts_round_trip_byte_for_byte() {
+    let files = corpus_files(GVS_CORPUS);
+    if files.is_empty() {
+        eprintln!("GVS mission corpus not present at {GVS_CORPUS}; skipping");
+        return;
+    }
+    let mut identical = 0usize;
+    let mut refused = Vec::new();
+    for path in &files {
+        let original = fs::read(path).expect("corpus file is readable");
+        let name = path
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned();
+        match mission_round_trip_status(&original) {
+            Ok(MissionRoundTripStatus::Identical) => identical += 1,
+            Ok(status) => refused.push(format!("{name}: {status:?}")),
+            Err(error) => refused.push(format!("{name}: {error}")),
+        }
+    }
+    eprintln!("GVS byte-identical {identical}/{}", files.len());
+    for line in &refused {
+        eprintln!("refused {line}");
+    }
+    assert_eq!(
+        (identical, refused.len()),
+        (270, 25),
+        "the GVS round-trip result changed; update docs/mbon-gvs/mission-scripts.md"
+    );
+}
+
 /// The guard is what callers must consult before writing a script back.
 #[test]
 fn the_guard_reports_the_first_divergence_for_a_script_it_refuses() {

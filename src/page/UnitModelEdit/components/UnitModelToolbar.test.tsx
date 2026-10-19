@@ -24,6 +24,7 @@ describe("UnitModelToolbar EXVS Common entry", () => {
           onOpenFolder={vi.fn()}
           onExtractFhm2d={vi.fn()}
           onOpenExvsCommon={onOpenExvsCommon}
+          onOpenGvs={vi.fn()}
           onUseLoadedRoot={vi.fn()}
           onValidate={vi.fn()}
           onRepack={vi.fn()}

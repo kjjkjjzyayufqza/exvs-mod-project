@@ -73,13 +73,19 @@ export function RepackChangesDialog({
   const [running, setRunning] = useState<{ done: number; total: number } | null>(null);
   const target = effectiveModRoot(workspace, modRoot);
 
+  const tracksChanges = adapter.tracksChanges;
   const dirty = useMemo(() => (status.data ?? []).filter((entry) => entry.dirty), [status.data]);
   const untracked = useMemo(() => (status.data ?? []).filter((entry) => !entry.hasBaseline && !entry.error), [status.data]);
+  const packages = useMemo(() => (status.data ?? []).filter((entry) => !entry.error), [status.data]);
   const failed = useMemo(() => (status.data ?? []).filter((entry) => entry.error), [status.data]);
 
   useEffect(() => {
+    if (!tracksChanges) {
+      setSelected(new Set());
+      return;
+    }
     setSelected(new Set(dirty.map((entry) => entry.dir)));
-  }, [dirty]);
+  }, [dirty, tracksChanges]);
 
   const toggle = (dir: string) =>
     setSelected((current) => {
@@ -89,7 +95,7 @@ export function RepackChangesDialog({
       return next;
     });
 
-  const chosen = [...dirty, ...untracked].filter((entry) => selected.has(entry.dir));
+  const chosen = (tracksChanges ? [...dirty, ...untracked] : packages).filter((entry) => selected.has(entry.dir));
   const changeLabel = (entry: PackageStatus) => {
     const parts: string[] = [];
     if (entry.changeCount) parts.push(t("changes.files", { count: entry.changeCount }));
@@ -154,9 +160,11 @@ export function RepackChangesDialog({
           <span className="ps4-truncate ps4-mono">{entry.relative}</span>
           <KindChip tone="archive">{entry.sourceName}</KindChip>
         </div>
-        <div className="ps4-catalog__sub ps4-mono">
-          {tracked ? changeLabel(entry) : t("changes.untrackedHint")}
-        </div>
+        {tracksChanges ? (
+          <div className="ps4-catalog__sub ps4-mono">
+            {tracked ? changeLabel(entry) : t("changes.untrackedHint")}
+          </div>
+        ) : null}
       </div>
     </label>
   );
@@ -173,8 +181,8 @@ export function RepackChangesDialog({
         }}
       >
         <DialogHeader>
-          <DialogTitle>{t("changes.title")}</DialogTitle>
-          <DialogDescription>{t("changes.description")}</DialogDescription>
+          <DialogTitle>{t(tracksChanges ? "changes.title" : "changes.titleGvs")}</DialogTitle>
+          <DialogDescription>{t(tracksChanges ? "changes.description" : "changes.descriptionGvs")}</DialogDescription>
         </DialogHeader>
         <div className="ps4-dialog__body">
           <div className="space-y-1.5">
@@ -192,7 +200,9 @@ export function RepackChangesDialog({
               placeholder={t("modRoot.placeholder", { path: target || "_out" })}
               className="h-8 text-xs"
             />
-            <p className="text-xs text-muted-foreground">{t("modRoot.hint", { path: target || "-" })}</p>
+            <p className="text-xs text-muted-foreground">
+              {t(game === "gvs" ? "modRoot.hintGvs" : "modRoot.hint", { path: target || "-" })}
+            </p>
           </div>
           {status.error ? <ErrorNote>{status.error}</ErrorNote> : null}
           {failed.length ? (
@@ -200,12 +210,14 @@ export function RepackChangesDialog({
               {t("changes.unreadable", { count: failed.length })}
             </div>
           ) : null}
-          <div className="ps4-catalog" role="group" aria-label={t("changes.listLabel")}>
+          <div className="ps4-catalog" role="group" aria-label={t(tracksChanges ? "changes.listLabel" : "changes.listLabelGvs")}>
             {status.loading && !status.data ? (
               <EmptyState icon={<PackageCheck />} title={t("loading")} />
-            ) : !dirty.length && !untracked.length ? (
+            ) : tracksChanges && !dirty.length && !untracked.length ? (
               <EmptyState icon={<PackageCheck />} title={t("changes.empty")} body={t("changes.emptyBody")} />
-            ) : (
+            ) : !tracksChanges && !packages.length ? (
+              <EmptyState icon={<PackageCheck />} title={t("changes.emptyGvs")} body={t("changes.emptyBodyGvs")} />
+            ) : tracksChanges ? (
               <>
                 {dirty.length ? (
                   <section aria-label={t("changes.changed", { count: dirty.length })}>
@@ -220,6 +232,11 @@ export function RepackChangesDialog({
                   </section>
                 ) : null}
               </>
+            ) : (
+              <section aria-label={t("changes.listLabelGvs")}>
+                <h3 className="ps4-catalog__group">{t("changes.listLabelGvs")}</h3>
+                {packages.map((entry) => row(entry, false))}
+              </section>
             )}
           </div>
         </div>
@@ -233,16 +250,18 @@ export function RepackChangesDialog({
           <Button type="button" variant="ghost" disabled={busy} onClick={() => onOpenChange(false)}>
             {t("close")}
           </Button>
-          <Button
-            type="button"
-            variant="outline"
-            disabled={!chosen.length || busy}
-            onClick={() => void markClean()}
-            title={t("changes.markCleanHint")}
-          >
-            <CheckCheck className="size-4" />
-            {t("changes.markClean")}
-          </Button>
+          {tracksChanges ? (
+            <Button
+              type="button"
+              variant="outline"
+              disabled={!chosen.length || busy}
+              onClick={() => void markClean()}
+              title={t("changes.markCleanHint")}
+            >
+              <CheckCheck className="size-4" />
+              {t("changes.markClean")}
+            </Button>
+          ) : null}
           <Button type="button" disabled={!chosen.length || !target || busy} onClick={() => void repackChosen()}>
             <PackageCheck className={busy ? "size-4 animate-pulse" : "size-4"} />
             {t("changes.repack", { count: chosen.length })}

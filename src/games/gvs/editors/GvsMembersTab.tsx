@@ -25,7 +25,7 @@ import { gvsApi } from "../api";
 import { gvsShort } from "../kinds";
 import { useGvsStore } from "../store";
 import type { GvsArchiveLocation, GvsKind, GvsMemberView } from "../types";
-import { ArchiveGate } from "./ArchiveGate";
+import { ArchiveGate, ArchiveReextractButton } from "./ArchiveGate";
 import { EditorError, EditorFrame, EditorNote, PathLine } from "./EditorFrame";
 import { GvsMemberDetail } from "./GvsMemberDetail";
 import { UnitBar, unitGate, useUnitArchive } from "./unitArchive";
@@ -122,6 +122,7 @@ export function GvsMembersTab({ title, kind, kinds, extraArchives = [], context 
 
   const actions = (
     <>
+      {archive?.packages[0] && archive.source ? <ArchiveReextractButton archive={archive} onOpen={(dir) => context.openPackage(dir)} /> : null}
       <Button size="sm" variant="outline" disabled={!packageDir} onClick={() => view.reload()} className="inline-flex items-center gap-2">
         <RefreshCw className="h-4 w-4" />
         {t("editors.reload")}

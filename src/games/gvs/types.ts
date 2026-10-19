@@ -31,6 +31,7 @@ export type GvsKind =
   | "shell"
   | "spriteFrames"
   | "havok"
+  | "rgdprm"
   | "nus3"
   | "nuf"
   | "lmb"
@@ -242,6 +243,58 @@ export interface GvsUnitEntry {
   chara: GvsArchiveLocation;
   effect: GvsArchiveLocation;
   sound: GvsArchiveLocation;
+}
+
+export type GvsMemberGroup = "model" | "param" | "motion" | "other";
+
+export interface GvsParamField {
+  rowId: number;
+  column: number;
+  value: string | number | boolean | null;
+}
+
+export interface GvsBundleMember {
+  index: number;
+  path: string;
+  group: GvsMemberGroup;
+  paramField: GvsParamField | null;
+  /** Effective last frame of a nuanmb clip. */
+  motionFrame: number | null;
+}
+
+export interface GvsGroupCounts {
+  model: number;
+  param: number;
+  motion: number;
+  other: number;
+}
+
+export interface GvsModelBundle {
+  members: GvsBundleMember[];
+  counts: GvsGroupCounts;
+}
+
+export interface GvsBoundMeshPreview {
+  mesh: string;
+  name: string;
+  vertices: number;
+  texture: string | null;
+  textureMember: string | null;
+}
+
+export type GvsFeatureRole = "msc" | "shell" | "joint" | "helper" | "dynamics" | "havok" | "binary";
+
+export interface GvsOtherFeature {
+  index: number;
+  path: string;
+  role: GvsFeatureRole;
+  summary: string;
+}
+
+export interface GvsModelBundleView {
+  bundle: GvsModelBundle;
+  preview: GvsBoundMeshPreview[];
+  features: GvsOtherFeature[];
 }
 
 export interface GvsParamTable {

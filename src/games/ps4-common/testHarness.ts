@@ -64,6 +64,7 @@ export function createFakeAdapter(overrides: Partial<Ps4GameAdapter> = {}): Ps4G
     code: "MBON",
     workspaceRoute: "/MbonWorkspace",
     sourceExtensions: ["bin"],
+    tracksChanges: true,
     listPackages: vi.fn(async () => []),
     extract: vi.fn(async (_source: string, workspace: string, _overwrite: boolean, name?: string) => ({
       packageDir: `${workspace}/${name ?? "PKG"}`,

@@ -164,6 +164,27 @@ describe("GuiFieldTableView (battle HUD skins)", () => {
     await waitFor(() => expect(onUnsavedChanges).toHaveBeenLastCalledWith(false));
   });
 
+  it("repacks hud_list on its own and waits for unsaved skin edits", async () => {
+    const user = userEvent.setup();
+    const onRequestFhm2dRepack = vi.fn();
+    render(
+      <GuiFieldTableView
+        variant="hud-skins"
+        folderPath="D:/ws"
+        isActive
+        onRequestFhm2dRepack={onRequestFhm2dRepack}
+        workspaceDocument={DEFAULT_TEST_EDITOR_WORKSPACE}
+      />,
+    );
+    const skin7 = await screen.findByRole("checkbox", { name: "Enabled for number 7" });
+    await user.click(screen.getByRole("button", { name: "Repack table" }));
+    expect(onRequestFhm2dRepack).toHaveBeenCalledWith({ packKey: "hud_list" });
+
+    await waitFor(() => expect(skin7).toBeEnabled());
+    await user.click(skin7);
+    expect(screen.getByRole("button", { name: "Repack table" })).toBeDisabled();
+  });
+
   it("shows an empty state for a filter with no match and clears it", async () => {
     const user = userEvent.setup();
     renderView();

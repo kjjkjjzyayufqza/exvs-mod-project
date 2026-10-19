@@ -80,6 +80,11 @@ path = "src/bin/mbon_stage_port.rs"
 test = false
 
 [[bin]]
+name = "ale_port"
+path = "src/bin/ale_port.rs"
+test = false
+
+[[bin]]
 name = "gvs_voice_port"
 path = "src/bin/gvs_voice_port.rs"
 test = false
@@ -139,6 +144,12 @@ test = false
 required-features = ["legacy-cli-tools"]
 
 [[bin]]
+name = "force_stage_sample"
+path = "legacy-bin/force_stage_sample.rs"
+test = false
+required-features = ["legacy-cli-tools"]
+
+[[bin]]
 name = "unit_model_repack_roundtrip"
 path = "legacy-bin/unit_model_repack_roundtrip.rs"
 test = false
@@ -192,6 +203,10 @@ path = "tests/fhm2d_extract_cli_test.rs"
 [[test]]
 name = "mbon_stage_port_test"
 path = "tests/mbon_stage_port_test.rs"
+
+[[test]]
+name = "ale_port_test"
+path = "tests/ale_port_test.rs"
 
 [[test]]
 name = "stage_deep_audit_test"
@@ -328,6 +343,14 @@ path = "tests/image_to_nutexb_test.rs"
 [[test]]
 name = "effect_folder_real_data_test"
 path = "tests/effect_folder_real_data_test.rs"
+
+[[test]]
+name = "effect_folder_packer_order_test"
+path = "tests/effect_folder_packer_order_test.rs"
+
+[[test]]
+name = "fhm2d_pack_order_test"
+path = "tests/fhm2d_pack_order_test.rs"
 
 [[test]]
 name = "effect_model_preview_real_data_test"

@@ -14,12 +14,14 @@
  * ................................................
  */
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Download, ListTree, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { runOperation } from "../../ps4-common/activity";
+import { ConfirmDialog } from "../../ps4-common/components/ConfirmDialog";
+import { relativeTo } from "../../ps4-common/format";
 import { gvsApi } from "../api";
 import { useGvsStore } from "../store";
 import type { GvsArchiveLocation } from "../types";
@@ -73,6 +75,156 @@ export function useOpenArchive(openPackage: (dir: string) => void) {
     const dir = await extract(archive);
     if (dir) openPackage(dir);
   };
+}
+
+/** One archive the force-extract control should unpack again. */
+export interface ForceExtractTarget {
+  source: string;
+  caption: string;
+  /** Existing package folder. Present means the extract replaces it. */
+  packageDir: string | null;
+  /** Folder under the workspace when the package is not extracted yet. */
+  folderName?: string;
+}
+
+/**
+ * Forces `gvs_extract` with overwrite, including when the package folder
+ * already exists. Matches Data init's "Extract again": confirm before
+ * replacing a folder, then leave opening to the existing Open control.
+ * The success toast offers that same open action.
+ */
+export function useForceExtract(onOpen?: (packageDir: string) => void, onDone?: () => void) {
+  const { t } = useTranslation("gvs-workspace");
+  const workspace = useGvsStore((state) => state.workspace);
+  const sourceRoot = useGvsStore((state) => state.sourceRoot);
+  const workspaceChanged = useGvsStore((state) => state.workspaceChanged);
+  const packageChanged = useGvsStore((state) => state.packageChanged);
+  const [pending, setPending] = useState<ForceExtractTarget[] | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const run = async (targets: ForceExtractTarget[]) => {
+    if (!workspace || targets.length === 0) return;
+    const label =
+      targets.length === 1
+        ? t("editors.reextract.extracting", { name: targets[0].caption })
+        : t("editors.reextract.extractingCount", { count: targets.length });
+    setBusy(true);
+    const report = await runOperation(
+      "gvs",
+      label,
+      async () => {
+        let packageDir = "";
+        for (const target of targets) {
+          const name = target.packageDir ? (relativeTo(workspace, target.packageDir) ?? target.folderName) : target.folderName;
+          const result = await gvsApi.extract(target.source, workspace, true, name);
+          packageDir = result.packageDir;
+        }
+        return { packageDir, count: targets.length };
+      },
+      {
+        describe: (value) => value.packageDir,
+        action: onOpen
+          ? (value) => (value.packageDir ? { label: t("editors.reextract.open"), onClick: () => onOpen(value.packageDir) } : undefined)
+          : undefined,
+      },
+    );
+    setBusy(false);
+    if (!report) return;
+    workspaceChanged();
+    packageChanged();
+    onDone?.();
+  };
+
+  const request = (targets: ForceExtractTarget[]) => {
+    const ready = targets.filter((target) => target.source);
+    if (!workspace || ready.length === 0) return;
+    if (ready.some((target) => target.packageDir)) setPending(ready);
+    else void run(ready);
+  };
+
+  const requestHash = async (hash: number) => {
+    if (!workspace) return;
+    const [archive] = await gvsApi.locate(workspace, sourceRoot, [hash]);
+    if (!archive?.source) {
+      toast.error(t("editors.gate.notFound", { name: archive ? archiveCaption(archive) : hash.toString(16) }));
+      return;
+    }
+    request([
+      {
+        source: archive.source,
+        caption: archiveCaption(archive),
+        packageDir: archive.packages[0] ?? null,
+      },
+    ]);
+  };
+
+  const replacing = pending?.filter((target) => target.packageDir) ?? [];
+  const count = replacing.length;
+  const dialog: ReactNode = (
+    <ConfirmDialog
+      game="gvs"
+      open={pending !== null}
+      title={count > 1 ? t("editors.reextract.titleCount", { count }) : t("editors.reextract.title", { name: replacing[0]?.caption ?? "" })}
+      description={
+        count > 1
+          ? t("editors.reextract.bodyCount", { count })
+          : t("editors.reextract.body", { folder: replacing[0]?.packageDir ?? "" })
+      }
+      confirmLabel={t("editors.reextract.label")}
+      onOpenChange={(open) => {
+        if (!open) setPending(null);
+      }}
+      onConfirm={() => {
+        const targets = pending;
+        setPending(null);
+        if (targets) void run(targets);
+      }}
+    />
+  );
+
+  return { busy, request, requestHash, dialog };
+}
+
+/** Header control that re-extracts one archive already present in the workspace. */
+export function ArchiveReextractButton({
+  archive,
+  onOpen,
+  onDone,
+  disabled,
+}: {
+  archive: GvsArchiveLocation;
+  onOpen?: (packageDir: string) => void;
+  onDone?: () => void;
+  disabled?: boolean;
+}) {
+  const { t } = useTranslation("gvs-workspace");
+  const { busy, request, dialog } = useForceExtract(onOpen, onDone);
+  const source = archive.source;
+  return (
+    <>
+      <Button
+        size="sm"
+        variant="outline"
+        disabled={disabled || busy || !source}
+        title={t("editors.reextract.hint")}
+        onClick={() => {
+          if (!source) return;
+          request([
+            {
+              source,
+              caption: archiveCaption(archive),
+              packageDir: archive.packages[0] ?? null,
+            },
+          ]);
+        }}
+        className="inline-flex items-center gap-2"
+      >
+        {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+        {t("editors.reextract.label")}
+      </Button>
+      {dialog}
+    </>
+  );
 }
 
 interface ArchiveGateProps {

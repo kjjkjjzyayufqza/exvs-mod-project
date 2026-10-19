@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { draftKey } from "@/services/guiPacks/guiPackModel";
 import type { GuiPackStatus, GuiTableDocument, HudIdTableDocument } from "@/services/guiPacks/guiPackTypes";
@@ -11,6 +11,7 @@ import {
   filterGuiPackCandidates,
   GUI_TABLE_CONTENT_IDS,
   guiPackConvertDir,
+  guiContentPackIdentity,
   guiPackIdentity,
   guiTableRowViews,
   HUD_LIST_DEFAULT_ROW,
@@ -18,6 +19,7 @@ import {
   hudIdRowViews,
   mergeGuiPackCandidates,
   pngFileNameFor,
+  requestExtractedPackRepack,
   withTypedPackId,
 } from "./guiPackViewModel";
 
@@ -189,6 +191,23 @@ describe("paths", () => {
     expect(
       guiPackIdentity({ structureJsonPath: "D:\\ws\\009gui\\x\\hud_mod_structure.json", folderPath: "D:\\ws\\009gui\\x\\hud_mod" }),
     ).toMatchObject({ prefix: "009gui", hashFolderName: "hud_mod", packKey: "D:\\ws\\009gui\\x\\hud_mod_structure.json" });
+  });
+
+  it("offers a single-pack identity only after the pack is extracted", () => {
+    const extracted = {
+      source: "workspace" as const,
+      folderPath: "D:\\ws\\009gui\\x\\hud_mod",
+      structureJsonPath: "D:\\ws\\009gui\\x\\hud_mod_structure.json",
+    };
+    expect(guiContentPackIdentity(extracted)).toMatchObject({ hashFolderName: "hud_mod", prefix: "009gui" });
+    expect(guiContentPackIdentity({ ...extracted, source: "dplcache" })).toBeNull();
+    expect(guiContentPackIdentity({ ...extracted, folderPath: null })).toBeNull();
+    expect(guiContentPackIdentity({ ...extracted, structureJsonPath: "  " })).toBeNull();
+
+    const onRequest = vi.fn();
+    expect(requestExtractedPackRepack({ ...extracted, source: "obMod" }, onRequest)).toBeUndefined();
+    requestExtractedPackRepack(extracted, onRequest)?.();
+    expect(onRequest).toHaveBeenCalledWith(expect.objectContaining({ hashFolderName: "hud_mod" }));
   });
 
   it("joins the convert folder and PNG names", () => {

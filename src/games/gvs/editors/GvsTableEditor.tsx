@@ -49,6 +49,8 @@ interface GvsTableEditorProps {
   editable: boolean;
   onChange: (document: GvsTableDocument) => void;
   onOpenArchive: (hash: number) => void;
+  onReextract?: (hash: number) => void;
+  reextractBusy?: boolean;
 }
 
 function blankCell(kind: GvsTableDocument["columns"][number]["kind"]): GvsCell {
@@ -60,7 +62,7 @@ function idText(id: number): string {
 }
 
 /** EXVS2 list + detail editor for one GVS table document. */
-export function GvsTableEditor({ view, document, label, rowIdKind, editable, onChange, onOpenArchive }: GvsTableEditorProps) {
+export function GvsTableEditor({ view, document, label, rowIdKind, editable, onChange, onOpenArchive, onReextract, reextractBusy }: GvsTableEditorProps) {
   const { t } = useTranslation("gvs-workspace");
   const [selectedId, setSelectedId] = useState<number | null>(document.rows[0]?.id ?? null);
   const [search, setSearch] = useState("");
@@ -253,6 +255,8 @@ export function GvsTableEditor({ view, document, label, rowIdKind, editable, onC
               if (next.id !== selected.row.id) setSelectedId(next.id);
             }}
             onOpenArchive={onOpenArchive}
+            onReextract={onReextract}
+            reextractBusy={reextractBusy}
           />
         ) : (
           <div className="flex flex-1 items-center justify-center text-sm text-muted-foreground">{t("editors.table.selectRow")}</div>
@@ -291,9 +295,11 @@ interface RowFormProps {
   archives: ReturnType<typeof archiveMap>;
   onChange: (row: GvsTableRow) => void;
   onOpenArchive: (hash: number) => void;
+  onReextract?: (hash: number) => void;
+  reextractBusy?: boolean;
 }
 
-function RowForm({ view, document, row, title, rowIdKind, editable, fieldSearch, onFieldSearch, archives, onChange, onOpenArchive }: RowFormProps) {
+function RowForm({ view, document, row, title, rowIdKind, editable, fieldSearch, onFieldSearch, archives, onChange, onOpenArchive, onReextract, reextractBusy }: RowFormProps) {
   const { t } = useTranslation("gvs-workspace");
   const [idDraft, setIdDraft] = useState(String(row.id));
   const [idError, setIdError] = useState<string | null>(null);
@@ -358,6 +364,8 @@ function RowForm({ view, document, row, title, rowIdKind, editable, fieldSearch,
                 editable={editable}
                 archive={archive ? { hash: value as number, ...archive } : undefined}
                 onOpenArchive={onOpenArchive}
+                onReextract={onReextract}
+                reextractBusy={reextractBusy}
                 onCommit={(next) => {
                   const cells = [...row.cells];
                   cells[index] = next;

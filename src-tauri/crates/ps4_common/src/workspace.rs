@@ -53,6 +53,13 @@ pub fn mod_output_path(mod_root: &Path, hash: u32) -> PathBuf {
     join_relative(mod_root, &archive_relative_path(hash))
 }
 
+/// `<mod>/XX/HASH.bin`, with no `archives` directory. GVS writes here so a
+/// patched eboot can open `/app0/mod/XX/HASH.bin` before the stock archive.
+pub fn mod_bucket_path(mod_root: &Path, hash: u32) -> PathBuf {
+    let name = hash_name(hash);
+    join_relative(mod_root, &format!("{}/{name}.bin", &name[..2]))
+}
+
 /// Join a `/`-separated relative path one segment at a time, so the result
 /// uses the platform separator throughout (no `a\b/c` paths on Windows).
 pub fn join_relative(base: &Path, relative: &str) -> PathBuf {
@@ -178,10 +185,17 @@ pub fn validate_workspace(workspace: &Path, source_root: Option<&Path>) -> Resul
 /// path order. Hidden folders and the `_out` mod folder are skipped, and a
 /// package folder is never searched for nested packages.
 pub fn discover_packages(workspace: &Path, manifest_name: &str, max_depth: usize) -> Vec<PathBuf> {
+    discover_package_dirs(workspace, max_depth, &|dir| dir.join(manifest_name).is_file())
+}
+
+/// Package folders below `workspace`, in path order. `is_package` decides
+/// which directories are packages. Hidden folders and the `_out` mod folder
+/// are skipped, and a package folder is never searched for nested packages.
+pub fn discover_package_dirs(workspace: &Path, max_depth: usize, is_package: &dyn Fn(&Path) -> bool) -> Vec<PathBuf> {
     let mut found = Vec::new();
     let mut stack = vec![(workspace.to_path_buf(), 0usize)];
     while let Some((dir, depth)) = stack.pop() {
-        if depth > 0 && dir.join(manifest_name).is_file() {
+        if depth > 0 && is_package(&dir) {
             found.push(dir);
             continue;
         }
@@ -297,6 +311,16 @@ fn now_ms() -> u64 {
 
 /// Record the current state of `files` (package-relative) and the manifest.
 pub fn capture_baseline(package_dir: &Path, manifest_name: &str, files: &[String], reason: &str) -> Result<Baseline> {
+    capture_baseline_file(package_dir, &package_dir.join(manifest_name), files, reason)
+}
+
+/// Record the current state of `files` and the manifest at `manifest_file`.
+pub(crate) fn capture_baseline_file(
+    package_dir: &Path,
+    manifest_file: &Path,
+    files: &[String],
+    reason: &str,
+) -> Result<Baseline> {
     let mut seen = HashSet::new();
     let mut stamps = Vec::with_capacity(files.len());
     for file in files {
@@ -311,7 +335,7 @@ pub fn capture_baseline(package_dir: &Path, manifest_name: &str, files: &[String
         version: BASELINE_VERSION,
         reason: reason.to_string(),
         taken_at_ms: now_ms(),
-        manifest_sha256: sha256_file(&package_dir.join(manifest_name))?,
+        manifest_sha256: sha256_file(manifest_file)?,
         files: stamps,
     })
 }
@@ -323,10 +347,19 @@ pub fn diff_baseline(
     files: &[String],
     baseline: Option<&Baseline>,
 ) -> Result<PackageChanges> {
+    diff_baseline_file(package_dir, &package_dir.join(manifest_name), files, baseline)
+}
+
+pub(crate) fn diff_baseline_file(
+    package_dir: &Path,
+    manifest_file: &Path,
+    files: &[String],
+    baseline: Option<&Baseline>,
+) -> Result<PackageChanges> {
     let Some(baseline) = baseline else {
         return Ok(PackageChanges::default());
     };
-    let manifest_changed = sha256_file(&package_dir.join(manifest_name))? != baseline.manifest_sha256;
+    let manifest_changed = sha256_file(manifest_file)? != baseline.manifest_sha256;
     let recorded: HashMap<&str, &FileStamp> = baseline.files.iter().map(|stamp| (stamp.path.as_str(), stamp)).collect();
     let mut changes = PackageChanges {
         has_baseline: true,
@@ -360,18 +393,24 @@ pub fn diff_baseline(
 }
 
 pub fn load_baseline(package_dir: &Path, state_name: &str) -> Result<Option<Baseline>> {
-    let path = package_dir.join(state_name);
+    load_baseline_file(&package_dir.join(state_name))
+}
+
+pub(crate) fn load_baseline_file(path: &Path) -> Result<Option<Baseline>> {
     if !path.is_file() {
         return Ok(None);
     }
-    let text = std::fs::read_to_string(&path).map_err(|error| Error::io(path.display(), error))?;
+    let text = std::fs::read_to_string(path).map_err(|error| Error::io(path.display(), error))?;
     let baseline: Baseline =
         serde_json::from_str(&text).map_err(|error| Error::format(format!("{}: {error}", path.display())))?;
     Ok((baseline.version == BASELINE_VERSION).then_some(baseline))
 }
 
 pub fn save_baseline(package_dir: &Path, state_name: &str, baseline: &Baseline) -> Result<()> {
-    let path = package_dir.join(state_name);
+    save_baseline_file(&package_dir.join(state_name), baseline)
+}
+
+pub(crate) fn save_baseline_file(path: &Path, baseline: &Baseline) -> Result<()> {
     let text = serde_json::to_string_pretty(baseline).map_err(|error| Error::format(error.to_string()))?;
     let temp = path.with_extension("json.tmp");
     std::fs::write(&temp, text).map_err(|error| Error::io(temp.display(), error))?;
@@ -393,6 +432,9 @@ mod tests {
         assert_eq!(archive_relative_path(0x0012ABCD), "archives/00/0012ABCD.bin");
         let path = mod_output_path(Path::new("/mods/x"), 0xEB3A9691);
         assert!(path.ends_with("archives/EB/EB3A9691.bin"));
+        let bucket = mod_bucket_path(Path::new("/mods/x"), 0xEB3A9691);
+        assert!(bucket.ends_with("EB/EB3A9691.bin"));
+        assert!(!bucket.components().any(|part| part.as_os_str() == "archives"));
         let parts: Vec<_> = path.components().map(|part| part.as_os_str().to_string_lossy().into_owned()).collect();
         assert_eq!(parts[parts.len() - 3..], ["archives", "EB", "EB3A9691.bin"]);
         assert_eq!(join_relative(Path::new("/w"), "a//b\\c"), Path::new("/w").join("a").join("b").join("c"));

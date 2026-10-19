@@ -211,6 +211,13 @@ mod tests {
             ("list", Fhm2dFormat::List),
             ("bgm_list", Fhm2dFormat::List),
             ("fhm2d_list", Fhm2dFormat::List),
+            ("gvs_chara", Fhm2dFormat::Character),
+            ("gvs_chara7C45E54C", Fhm2dFormat::Character),
+            ("gvs_chate_7C45E54C", Fhm2dFormat::Character),
+            ("gvs_character_param", Fhm2dFormat::CharacterParam),
+            ("gvs_effect871E708B", Fhm2dFormat::Effect),
+            ("gvs_sound_BC0158D5", Fhm2dFormat::Sound),
+            ("gvs_motion", Fhm2dFormat::Motion),
         ];
         for (spelling, expected) in cases {
             assert_eq!(

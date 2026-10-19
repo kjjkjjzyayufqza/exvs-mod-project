@@ -265,6 +265,10 @@ Use `docs/` as the first source of project truth:
 - `docs/numatb-character-material-params.md` — Maya / Nust / `_m00N` material
   sets, and the OB map from `CustomColor*` / `CustomFloat*` / `CustomVector*`
   onto `GBuffer*` and character uniforms.
+- `docs/character-barispecular-cubemap-strip.md` — a transplanted body goes
+  dark when `barispecular00_cubemap` / `barispecular00_gld_cubemap` is a
+  1-layer 512×3072 strip instead of a 6-layer 512×512 cube. `CustomColor0`
+  `(0,0,0,0)` is not the tint. XB extract of `002hyaksk` onto `009vigna2`.
 - `docs/numatb-preview-profile-plan.md` — unit-model Three.js preview
   material profiles: default base Nust, per-instance Maya / Nust / `_mNNN`
   select in the inspector (session state only).
@@ -335,6 +339,17 @@ Use `docs/` as the first source of project truth:
   built (`src-tauri/src/gvs/voice_port/`, `gvs_voice_port` CLI, GVS Voice
   port tab, Audio Editor `--convert-bnsf-dir`), the 2026-10-17 run results and
   the `E:\XB\mod\gvs_voice` layout for later edits.
+- `docs/mbon-gvs/mission-scripts.md` — GVS mission scripts: `sceneidtable`
+  (`A073DA71`) scene -> script package, package-name CRC rule, OB mission
+  header `0x2FD`, round trip 270 / 295 (`gvs_mission_scripts_round_trip_byte_for_byte`),
+  workspace gaps (`.mscsb` vs `.mismsexc`, `compile_msc` profile), and the
+  eboot archive loader `sub_515A70` with the in-place `GundamV\mod`
+  fallback patch design (not built or tested).
+- `docs/olea-effect-research/README.md` — FB / MB / MBON **ALE effect system**
+  (`ALEO`, byte-swapped `OELA` on PS4) research hub: `EIDX` / `ALEO` container
+  layouts, element kind → particle class map, emitter and particle field semantics,
+  native anchors in MB `GAME_final.elf` and MBON, open questions toward EFXBN
+  conversion. Read it before any ALEO/OELA effect work.
 - `docs/mbon-gvs/stage-port.md` — MBON stage → Over Boost stage port
   (`mbon_stage_port` CLI): stage list / package / manifest / VCL / STPP / STGP /
   object layouts, NUD vertex-clump fix, material recipes, `plan_param.spbin`
@@ -533,6 +548,7 @@ Project skills (domain):
 - GPT one-command semantic gate: `.agents/skills/gpt-fast-verify/SKILL.md`
 - MSC research cluster index: `.cursor/skills/msc-research-index/SKILL.md`
 - MSC evidence grading + in-game audit: `.cursor/skills/msc-ingame-audit/SKILL.md`
+- Mission script slots, map, BGM, and win flags: `.cursor/skills/mission-script-msc/SKILL.md`
 - FHM2D stage pack/extract: `.cursor/skills/fhm2d-format/SKILL.md`
 - Stage numatb color-only materials: `.cursor/skills/exvs-stage-numatb/SKILL.md`
 - Tauri large binary IPC: `.cursor/skills/tauri-ipc-large-binary/SKILL.md`

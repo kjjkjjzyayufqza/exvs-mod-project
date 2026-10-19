@@ -160,6 +160,7 @@ describe("HudIdTableView", () => {
 
     await waitFor(() => expect(onUnsavedChanges).toHaveBeenLastCalledWith(true));
     expect(screen.getByText("2 HUD types · 1 changed")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Repack table" })).toBeDisabled();
     await user.click(screen.getByRole("button", { name: "Save" }));
 
     await waitFor(() =>
@@ -171,5 +172,67 @@ describe("HudIdTableView", () => {
     );
     await waitFor(() => expect(onUnsavedChanges).toHaveBeenLastCalledWith(false));
     expect(screen.getByText("2 HUD types · 0 changed")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Repack table" })).toBeEnabled();
+  });
+
+  it("filters rows by HUD type id search", async () => {
+    const user = userEvent.setup();
+    renderView();
+    await screen.findByText("1850781301");
+    expect(screen.getByText(String(ABSENT_TYPE | 0))).toBeInTheDocument();
+
+    await user.type(screen.getByPlaceholderText("Search HUD type id or pack"), String(ABSENT_TYPE | 0));
+    expect(screen.queryByText("1850781301")).not.toBeInTheDocument();
+    expect(screen.getByText(String(ABSENT_TYPE | 0))).toBeInTheDocument();
+    expect(screen.getByText("1 shown")).toBeInTheDocument();
+  });
+
+  it("repacks the index pack and one extracted screen pack", async () => {
+    const user = userEvent.setup();
+    const onRequestFhm2dRepack = vi.fn();
+    invokeMock.mockImplementation(async (command: string, args: Record<string, unknown>) => {
+      switch (command) {
+        case "read_hud_id_table":
+          return hudTable(MACHINE_SELECT_PACK);
+        case "resolve_gui_packs":
+          return (args.dplids as number[]).map((dplid) =>
+            dplid === MACHINE_SELECT_PACK
+              ? {
+                  ...status(dplid),
+                  source: "workspace" as const,
+                  folderPath: "D:/ws/009gui/ms_screen",
+                  structureJsonPath: "D:/ws/009gui/ms_screen_structure.json",
+                }
+              : status(dplid),
+          );
+        case "list_workspace_gui_packs":
+          return [];
+        default:
+          throw new Error(`unexpected command ${command}`);
+      }
+    });
+    render(
+      <HudIdTableView
+        folderPath="D:/ws"
+        isActive
+        onRequestFhm2dRepack={onRequestFhm2dRepack}
+        workspaceDocument={DEFAULT_TEST_EDITOR_WORKSPACE}
+      />,
+    );
+
+    await screen.findByText("1850781301");
+    await user.click(screen.getByRole("button", { name: "Repack table" }));
+    expect(onRequestFhm2dRepack).toHaveBeenCalledWith({ packKey: "hudidtable" });
+
+    await user.click(await screen.findByRole("button", { name: "Repack this pack" }));
+    expect(onRequestFhm2dRepack).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        prefix: "009gui",
+        hashFolderName: "ms_screen",
+        folderPath: "D:/ws/009gui/ms_screen",
+        structureJsonPath: "D:/ws/009gui/ms_screen_structure.json",
+      }),
+    );
+    expect(within(rowOf(String(ABSENT_TYPE | 0))).queryByRole("button", { name: "Repack this pack" })).toBeNull();
   });
 });

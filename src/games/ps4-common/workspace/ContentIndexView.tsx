@@ -22,8 +22,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { runOperation } from "../activity";
+import { ConfirmDialog } from "../components/ConfirmDialog";
 import { PathField } from "../components/PathField";
-import { formatBytes, matchesQuery } from "../format";
+import { formatBytes, matchesQuery, relativeTo } from "../format";
 import type { Ps4GameAdapter } from "../gameAdapter";
 import type { InitItem } from "../types";
 import { useAsync } from "../useAsync";
@@ -93,6 +94,7 @@ export function ContentIndexView({
   const [show, setShow] = useState<ContentShow>("all");
   const [nonce, setNonce] = useState(0);
   const [busyHash, setBusyHash] = useState<string | null>(null);
+  const [again, setAgain] = useState<InitItem | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const index = useAsync(
     sourceRoot || workspace ? () => adapter.contentIndex(sourceRoot, workspace) : null,
@@ -123,6 +125,25 @@ export function ContentIndexView({
       setNonce((value) => value + 1);
       onExtracted();
       onOpenPackage(report.packageDir);
+    }
+  };
+
+  const reextract = async (item: InitItem) => {
+    if (adapter.game !== "gvs" || !workspace || !item.sourcePath) return;
+    setBusyHash(item.hash);
+    const report = await runOperation(
+      adapter.game,
+      t("content.reextracting", { name: item.title }),
+      () => adapter.extract(item.sourcePath ?? "", workspace, true, relativeTo(workspace, item.packages[0]) ?? item.relativeDir),
+      {
+        describe: (value) => t("content.extractSummary", { files: value.files, bytes: formatBytes(value.bytes) }),
+        action: (value) => ({ label: t("content.open"), onClick: () => onOpenPackage(value.packageDir) }),
+      },
+    );
+    setBusyHash(null);
+    if (report) {
+      setNonce((value) => value + 1);
+      onExtracted();
     }
   };
 
@@ -314,6 +335,21 @@ export function ContentIndexView({
                     >
                       {busyHash === item.hash ? t("loading") : extractedItem ? t("content.open") : t("content.extract")}
                     </Button>
+                    {adapter.game === "gvs" && extractedItem && !missing ? (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="h-7 shrink-0 px-2 text-xs"
+                        title={t("init.againBody", { folder: item.packages[0] ?? item.relativeDir })}
+                        disabled={!workspace || busyHash !== null}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          setAgain(item);
+                        }}
+                      >
+                        {t("content.reextract")}
+                      </Button>
+                    ) : null}
                     {selected ? (
                       <span className="absolute left-0 top-1/2 h-5 w-0.5 -translate-y-1/2 rounded-full bg-primary" />
                     ) : null}
@@ -324,6 +360,21 @@ export function ContentIndexView({
           </div>
         )}
       </div>
+      <ConfirmDialog
+        game={adapter.game}
+        open={again !== null}
+        title={t("init.againTitle", { name: again?.title ?? "" })}
+        description={t("init.againBody", { folder: again?.packages[0] ?? again?.relativeDir ?? "" })}
+        confirmLabel={t("content.reextract")}
+        onOpenChange={(open) => {
+          if (!open) setAgain(null);
+        }}
+        onConfirm={() => {
+          const item = again;
+          setAgain(null);
+          if (item) void reextract(item);
+        }}
+      />
     </div>
   );
 }

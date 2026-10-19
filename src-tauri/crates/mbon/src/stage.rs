@@ -22,7 +22,7 @@
 //! | --- | --- |
 //! | 0 | Model pack alias (same bytes as 1) |
 //! | 1 | Model pack: text manifest, NUD models, VCL collision |
-//! | 2 | Object definitions (one nested pack per object kind) |
+//! | 2 | Object definitions: entry 0 aliases entry 1, then one nested pack per object kind |
 //! | 3 | Object placement text (`obj,...` lines) |
 //! | 4 | NTP3 model textures |
 //! | 5 | NTP3 environment cube maps |
@@ -34,6 +34,12 @@
 //! The model manifest (`sub_70E210`) is one `key,start,count` line per role;
 //! `start` and `count` select entries of the model pack. The engine also
 //! accepts `nud` for `gnd_nud` and `vcl` for `hit_vcl`.
+//!
+//! The object pack opens with the same alias header as the root: entry 0 has a
+//! size word of 0 and the offset of entry 1. `obj,<n>` therefore names entry
+//! `n + 1`; [`StagePackage::objects`] holds entries 1.. so that it is indexed by
+//! `n`. Every MB and MBON stage carries the header (104 packs with objects; the
+//! object-less MB practice pack keeps only the header, as one empty blob).
 
 use exvs_ps4_common::binio::{f32_be, u32_be};
 use exvs_ps4_common::error::{Error, Result};
@@ -156,7 +162,7 @@ impl StageManifest {
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ObjectPlacement {
-    /// Index into the object definitions (root entry 2).
+    /// Index into [`StagePackage::objects`] (object pack entry `object + 1`).
     pub object: usize,
     pub position: [f32; 3],
     /// Euler angles in degrees.
@@ -358,7 +364,7 @@ impl ObjectPart {
     }
 }
 
-/// One object kind (root entry 2, child `n`).
+/// One object kind (root entry 2, child `n + 1` for `obj,<n>`).
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ObjectDefinition {
@@ -529,6 +535,35 @@ fn blobs_in_range(document: &FhmDocument, node: &FhmNode, range: EntryRange, wha
         .collect()
 }
 
+/// Object definitions of the object pack in `obj` index order: every entry after
+/// the alias header (entry 0, size word 0, same offset as entry 1). A pack without
+/// objects is the header alone, stored as one empty blob.
+fn object_definition_nodes<'a>(document: &FhmDocument, pack: &'a FhmNode) -> Result<Vec<&'a FhmNode>> {
+    match pack.entries.as_slice() {
+        [] => Err(Error::format("object definitions: the pack has no entries")),
+        [header] => match &header.content {
+            FhmContent::Blob { blob } if document.blobs.get(*blob).is_some_and(Vec::is_empty) => Ok(Vec::new()),
+            _ => Err(Error::format(
+                "object definitions: a pack with one entry must hold only the empty alias header",
+            )),
+        },
+        [header, first, ..] => {
+            let aliases_first = matches!(
+                (&header.content, &first.content),
+                (FhmContent::Nested { size_word: 0, node: alias }, FhmContent::Nested { node, .. }) if alias == node
+            );
+            if !aliases_first {
+                return Err(Error::format(
+                    "object definitions: entry 0 is not the alias header of entry 1",
+                ));
+            }
+            (1..pack.entries.len())
+                .map(|index| nested(pack, index, "object definition"))
+                .collect()
+        }
+    }
+}
+
 fn parse_object(document: &FhmDocument, node: &FhmNode, index: usize) -> Result<ObjectDefinition> {
     let what = format!("object {index}");
     let text = KeyedText::parse(&text_of(blob(document, node, 0, &what)?, &what)?);
@@ -615,20 +650,11 @@ impl StagePackage {
         let hit_collisions = blobs_in_range(document, model_pack, manifest.hit_collision, "hit collision")?;
         let wall_collisions = blobs_in_range(document, model_pack, manifest.wall_collision, "wall collision")?;
 
-        let object_pack = nested(root, ROOT_OBJECTS, "object definitions")?;
-        // MB's practice stage represents an empty object table with one
-        // zero-length blob. Accept only this exact sentinel; filtering empty
-        // slots in a mixed table would change placement object indices.
-        let empty_objects = object_pack.entries.len() == 1
-            && matches!(&object_pack.entries[0].content,
-                FhmContent::Blob { blob } if document.blobs.get(*blob).is_some_and(Vec::is_empty));
-        let objects = if empty_objects {
-            Vec::new()
-        } else {
-            (0..object_pack.entries.len())
-                .map(|index| parse_object(document, nested(object_pack, index, "object definition")?, index))
-                .collect::<Result<Vec<_>>>()?
-        };
+        let objects = object_definition_nodes(document, nested(root, ROOT_OBJECTS, "object definitions")?)?
+            .into_iter()
+            .enumerate()
+            .map(|(index, node)| parse_object(document, node, index))
+            .collect::<Result<Vec<_>>>()?;
         let placements = parse_placements(&text_of(
             blob(document, root, ROOT_PLACEMENT, "placement")?,
             "placement",
@@ -663,6 +689,7 @@ impl StagePackage {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::fhm::FhmEntry;
 
     #[test]
     fn manifest_reads_every_role_and_engine_aliases() {
@@ -729,6 +756,70 @@ mod tests {
         assert_eq!(f32::from_bits(plan.limits[0]), 1000.0);
         bytes.push(0);
         assert!(SpawnPlan::parse(&bytes).is_err());
+    }
+
+    fn pack(entries: Vec<FhmContent>) -> FhmNode {
+        FhmNode {
+            entries: entries
+                .into_iter()
+                .map(|content| FhmEntry {
+                    load_type: 3,
+                    unk_type: 0,
+                    content,
+                })
+                .collect(),
+            ..FhmNode::default()
+        }
+    }
+
+    fn definition(text_blob: usize) -> FhmNode {
+        pack(vec![FhmContent::Blob { blob: text_blob }])
+    }
+
+    fn sub_pack(size_word: u32, node: FhmNode) -> FhmContent {
+        FhmContent::Nested { size_word, node }
+    }
+
+    #[test]
+    fn object_pack_skips_the_alias_header() {
+        let document = FhmDocument {
+            root: FhmNode::default(),
+            blobs: vec![b"dur,UNBREAKABLE".to_vec(), b"dur,ORDINARY".to_vec()],
+        };
+        let objects = pack(vec![
+            sub_pack(0, definition(0)),
+            sub_pack(0x40, definition(0)),
+            sub_pack(0x40, definition(1)),
+        ]);
+        let nodes = object_definition_nodes(&document, &objects).unwrap();
+        assert_eq!(nodes, vec![&definition(0), &definition(1)]);
+    }
+
+    #[test]
+    fn object_pack_with_only_the_header_has_no_objects() {
+        let document = FhmDocument {
+            root: FhmNode::default(),
+            blobs: vec![Vec::new(), b"x".to_vec()],
+        };
+        let empty = pack(vec![FhmContent::Blob { blob: 0 }]);
+        assert!(object_definition_nodes(&document, &empty).unwrap().is_empty());
+        let not_empty = pack(vec![FhmContent::Blob { blob: 1 }]);
+        assert!(object_definition_nodes(&document, &not_empty).is_err());
+        assert!(object_definition_nodes(&document, &pack(Vec::new())).is_err());
+    }
+
+    #[test]
+    fn object_pack_rejects_a_missing_alias_header() {
+        let document = FhmDocument {
+            root: FhmNode::default(),
+            blobs: vec![b"a".to_vec(), b"b".to_vec()],
+        };
+        // Entry 0 is a real definition: indexing from entry 1 would shift every object.
+        let distinct = pack(vec![sub_pack(0, definition(0)), sub_pack(0x40, definition(1))]);
+        assert!(object_definition_nodes(&document, &distinct).is_err());
+        // Same target as entry 1 but with a real size word: not the header.
+        let sized = pack(vec![sub_pack(0x40, definition(0)), sub_pack(0x40, definition(0))]);
+        assert!(object_definition_nodes(&document, &sized).is_err());
     }
 
     #[test]

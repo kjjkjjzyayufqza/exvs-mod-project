@@ -16,7 +16,7 @@
 import { useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { pickPath } from "@/lib/dialogPathMemory";
-import { FilePlus, FolderPlus, FolderSearch } from "lucide-react";
+import { FilePlus, FolderInput, FolderPlus, FolderSearch } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { runOperation } from "../../ps4-common/activity";
 import { HudButton } from "../../ps4-common/components/Hud";
@@ -241,6 +241,146 @@ export function GvsAddFolderDialog({
           <HudButton onClick={() => onOpenChange(false)}>{tc("cancel")}</HudButton>
           <HudButton variant="primary" icon={<FolderPlus />} busy={busy} disabled={!valid} onClick={() => void submit()}>
             {t("folder.submit")}
+          </HudButton>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Chara workspace packages live under the `002chara` route. Effect and sound do not. */
+export function isCharaPackageDir(packageDir: string): boolean {
+  return packageDir.split(/[/\\]/).some((part) => part.toLowerCase() === "002chara");
+}
+
+/** Rename one structure node. The server rejects a path that leaves the package. */
+export function GvsRenameDialog({
+  open,
+  onOpenChange,
+  packageDir,
+  nodePath,
+  initialName,
+  onRenamed,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  packageDir: string;
+  nodePath: number[];
+  initialName: string;
+  onRenamed: () => void;
+}) {
+  const { t } = useTranslation("gvs-workspace");
+  const { t: tc } = useTranslation("ps4-workspace");
+  const [name, setName] = useState("");
+  const [busy, setBusy] = useState(false);
+  const fieldId = useId();
+
+  useEffect(() => {
+    if (open) setName(initialName);
+  }, [open, initialName]);
+
+  const submit = async () => {
+    setBusy(true);
+    const manifest = await runOperation("gvs", t("treeEdit.renaming", { name }), () =>
+      gvsApi.renameNode(packageDir, nodePath, name),
+    );
+    setBusy(false);
+    if (manifest) {
+      onRenamed();
+      onOpenChange(false);
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="ps4-ws ps4-dialog" data-game="gvs">
+        <DialogHeader>
+          <DialogTitle>{t("treeEdit.renameTitle")}</DialogTitle>
+          <DialogDescription>{t("treeEdit.renameDescription")}</DialogDescription>
+        </DialogHeader>
+        <div className="ps4-dialog__body">
+          <div className="ps4-field">
+            <label className="ps4-field__label" htmlFor={`${fieldId}-name`}>
+              {t("treeEdit.name")}
+            </label>
+            <input
+              id={`${fieldId}-name`}
+              className="ps4-input"
+              value={name}
+              spellCheck={false}
+              onChange={(event) => setName(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" && name.trim()) void submit();
+              }}
+            />
+          </div>
+        </div>
+        <DialogFooter>
+          <HudButton onClick={() => onOpenChange(false)}>{tc("cancel")}</HudButton>
+          <HudButton variant="primary" icon={<FilePlus />} busy={busy} disabled={!name.trim()} onClick={() => void submit()}>
+            {t("treeEdit.rename")}
+          </HudButton>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Move one node into another folder. The server performs a single manifest edit. */
+export function GvsMoveDialog({
+  open,
+  onOpenChange,
+  packageDir,
+  nodePath,
+  folders,
+  label,
+  onMoved,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  packageDir: string;
+  nodePath: number[];
+  folders: FolderOption[];
+  label: string;
+  onMoved: (folderPath: number[]) => void;
+}) {
+  const { t } = useTranslation("gvs-workspace");
+  const { t: tc } = useTranslation("ps4-workspace");
+  const [folder, setFolder] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    setFolder(folders[0] ? pathKey(folders[0].nodePath) : "");
+  }, [open, folders]);
+
+  const submit = async () => {
+    const folderPath = parsePath(folder);
+    setBusy(true);
+    const manifest = await runOperation("gvs", t("treeEdit.moving", { name: label }), () =>
+      gvsApi.moveNode(packageDir, nodePath, folderPath),
+    );
+    setBusy(false);
+    if (manifest) {
+      onMoved(folderPath);
+      onOpenChange(false);
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="ps4-ws ps4-dialog" data-game="gvs">
+        <DialogHeader>
+          <DialogTitle>{t("treeEdit.moveTitle")}</DialogTitle>
+          <DialogDescription>{t("treeEdit.moveDescription")}</DialogDescription>
+        </DialogHeader>
+        <div className="ps4-dialog__body">
+          <FolderSelect folders={folders} value={folder} onChange={setFolder} label={t("treeEdit.destination")} />
+        </div>
+        <DialogFooter>
+          <HudButton onClick={() => onOpenChange(false)}>{tc("cancel")}</HudButton>
+          <HudButton variant="primary" icon={<FolderInput />} busy={busy} disabled={!folder} onClick={() => void submit()}>
+            {t("treeEdit.move")}
           </HudButton>
         </DialogFooter>
       </DialogContent>

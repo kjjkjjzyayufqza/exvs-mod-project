@@ -24,12 +24,14 @@ import { exvs2TabMeta } from "../../ps4-common/workspace/editorTabs";
 import type { MainViewTabMeta } from "@/page/TestEditor/components/main-view/mainViewTabGroups";
 import { hex } from "../../ps4-common/format";
 import type { GvsKind } from "../types";
+import { GvsAmmoForm } from "./GvsAmmoForm";
 import { GvsCostTab } from "./GvsCostTab";
 import { GvsImageListTab, type ImageColumn } from "./GvsImageListTab";
 import { GvsMembersTab } from "./GvsMembersTab";
 import { GvsMscTab } from "./GvsMscTab";
 import { GvsParamTab } from "./GvsParamTab";
 import { GvsTableTab } from "./GvsTableTab";
+import { GVS_MSC_TAB } from "../mscNav";
 import { GvsTriadTab } from "./GvsTriadTab";
 import { GvsVoicePortTab } from "./GvsVoicePortTab";
 
@@ -87,6 +89,15 @@ export function gvsEditorTabs(t: TFunction, structure: (context: Ps4EditorContex
     table("camera-table", ["camera_table"]),
     table("character-id-table", ["character_id_table"]),
     tab("character-cost", (context) => <GvsCostTab title={title("character-cost")} context={context} />),
+    {
+      meta: {
+        value: "gvs-ammo-form",
+        name: t("ammoForm.title"),
+        shortName: t("ammoForm.short"),
+        group: "character",
+      },
+      render: (context) => <GvsAmmoForm title={t("ammoForm.title")} context={context} />,
+    },
     table("striker-table", ["striker_table"]),
     table("character-list", [
       "character_list",
@@ -118,7 +129,7 @@ export function gvsEditorTabs(t: TFunction, structure: (context: Ps4EditorContex
     tab("stage-icon-list", (context) => <GvsImageListTab title={title("stage-icon-list")} schema="stage_list" columns={STAGE_IMAGE_COLUMNS} context={context} />),
     table("stage-list", ["stage_list"]),
     tab("triad-route", (context) => <GvsTriadTab title={title("triad-route")} context={context} />),
-    tab("msc-workspace", (context) => <GvsMscTab context={context} />),
+    tab(GVS_MSC_TAB, (context) => <GvsMscTab context={context} />),
     tab("param-editor", (context) => <GvsParamTab title={title("param-editor")} context={context} />, { keepMounted: true }),
   ];
 }

@@ -1,3 +1,4 @@
+import { join } from "@tauri-apps/api/path";
 import { readDir } from "@tauri-apps/plugin-fs";
 import { MAIN_VIEW_INITIAL_TAB } from "../components/main-view/mainViewTabGroups";
 import type { TestTreeNode } from "../types";
@@ -11,7 +12,17 @@ const MSC_SCRIPT_EXTENSION_BY_C_FILE_BASENAME = {
 
 export const MISSION_SCRIPT_EXTENSION = ".mismsexc";
 
+/** Pre-2026-10 GVS extracts kept mission bytecode on `.mscsb` (same header as `.mismsexc`). */
+export const LEGACY_MISSION_SCRIPT_EXTENSION = ".mscsb";
+
+/** GVS mission/unit MSC members are grouped under this folder inside a package. */
+export const GVS_MSC_SCRIPT_SUBDIR = "msc";
+
 export type MscWorkspaceMode = "unit" | "mission" | "traditional";
+
+function isMissionScriptSourceExtension(extension: string): boolean {
+  return extension === MISSION_SCRIPT_EXTENSION || extension === LEGACY_MISSION_SCRIPT_EXTENSION;
+}
 
 function getLowerCaseFileExtension(name: string): string {
   const extension = tryLowerCaseExtension(name);
@@ -44,7 +55,7 @@ export function isMscFolderMarkerFile(
     return extension === ".bin";
   }
   if (mode === "mission") {
-    return extension === MISSION_SCRIPT_EXTENSION;
+    return isMissionScriptSourceExtension(extension);
   }
   return MSC_FOLDER_MARKERS.includes(extension as (typeof MSC_FOLDER_MARKERS)[number]);
 }
@@ -73,7 +84,7 @@ export function getMscConvertOutputPath(
     return replaceTrailingExtension(scriptPath, extension, ".c");
   }
   if (mode === "mission") {
-    if (extension !== MISSION_SCRIPT_EXTENSION) {
+    if (!isMissionScriptSourceExtension(extension)) {
       throw new Error(`MSC workspace: unsupported mission convert source: ${scriptPath}`);
     }
     return replaceTrailingExtension(scriptPath, extension, ".c");
@@ -96,7 +107,7 @@ export function getMscConvertLogPath(
     return replaceTrailingExtension(scriptPath, extension, ".txt");
   }
   if (mode === "mission") {
-    if (extension !== MISSION_SCRIPT_EXTENSION) {
+    if (!isMissionScriptSourceExtension(extension)) {
       throw new Error(`MSC workspace: unsupported mission convert source: ${scriptPath}`);
     }
     return replaceTrailingExtension(scriptPath, extension, ".txt");
@@ -140,6 +151,18 @@ export function getMscRepackOutputPath(
   return replaceTrailingExtension(cFilePath, extension, targetExtension);
 }
 
+/** Mission round-trip verify: accept legacy `.mscsb` sources beside repacked `.mismsexc`. */
+export function getMissionScriptBinaryCandidates(cFilePath: string): string[] {
+  const canonical = getMscRepackOutputPath(cFilePath, "mission");
+  if (canonical.toLowerCase().endsWith(MISSION_SCRIPT_EXTENSION)) {
+    return [
+      canonical,
+      replaceTrailingExtension(canonical, MISSION_SCRIPT_EXTENSION, LEGACY_MISSION_SCRIPT_EXTENSION),
+    ];
+  }
+  return [canonical];
+}
+
 export function getMscResolvedOverlayPath(cFilePath: string): string {
   const extension = getLowerCaseFileExtension(cFilePath);
   if (extension !== ".c") {
@@ -153,6 +176,36 @@ export function getMscResolvedOverlayPath(cFilePath: string): string {
  * recognises. With no mode, unit or mission markers both count so tree
  * selection can open either pack. Traditional `.bin` stays opt-in.
  */
+/**
+ * Folder that holds MSC scripts for editing. The package root is checked
+ * first (mission packs). Chara packs keep the scripts in `msc/`.
+ */
+export async function resolveMscScriptFolderPath(
+  dirPath: string,
+  mode?: MscWorkspaceMode,
+): Promise<string> {
+  const trimmed = dirPath.trim();
+  if (!trimmed) {
+    return trimmed;
+  }
+  try {
+    if (await folderContainsMscScriptFiles(trimmed, mode)) {
+      return trimmed;
+    }
+  } catch {
+    // Fall through to the GVS `msc/` subfolder.
+  }
+  const nested = await join(trimmed, GVS_MSC_SCRIPT_SUBDIR);
+  try {
+    if (await folderContainsMscScriptFiles(nested, mode)) {
+      return nested;
+    }
+  } catch {
+    // Keep the caller's path.
+  }
+  return trimmed;
+}
+
 export async function folderContainsMscScriptFiles(
   dirPath: string,
   mode?: MscWorkspaceMode,

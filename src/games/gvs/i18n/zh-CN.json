@@ -44,6 +44,17 @@
       "noSource": "设置游戏目录（数据初始化或已知内容）后即可解包。",
       "notFound": "{{name}} 既不在工作区也不在游戏目录中。"
     },
+    "reextract": {
+      "label": "解压",
+      "hint": "即使文件夹已经存在也重新解压。该文件夹里档案列出的文件会被替换。",
+      "extracting": "重新解压 {{name}}",
+      "extractingCount": "重新解压 {{count}} 个档案",
+      "title": "重新解压 {{name}}？",
+      "titleCount": "重新解压 {{count}} 个档案？",
+      "body": "{{folder}} 里的工作包会被游戏文件的新副本替换，该文件夹里的修改会丢失。",
+      "bodyCount": "已解压的 {{count}} 个文件夹会被游戏文件的新副本替换，这些文件夹里的修改会丢失。",
+      "open": "打开"
+    },
     "field": {
       "openArchive": "在结构编辑器中打开这个档案（需要时先解包）",
       "archive": "档案 {{hash}}",
@@ -147,7 +158,30 @@
     },
     "triad": {
       "tables": "任务表",
-      "briefings": "任务简报"
+      "briefings": "任务简报",
+      "scripts": "任务脚本"
+    },
+    "mission": {
+      "filter": "搜索 R001_001、街机模式或哈希",
+      "open": "打开",
+      "pack": "打包",
+      "packing": "打包 {{name}}",
+      "repack": "打包到 Mod",
+      "repacking": "正在把任务脚本打包到 Mod 文件夹",
+      "absent": "游戏里没有",
+      "missing": "{{name}} 在游戏目录里没有对应档案",
+      "extracting": "解压 {{name}}",
+      "back": "全部任务脚本",
+      "hint": "打开会进入 MSC 的任务模式。左侧列表点同一关也会直接进去。",
+      "enterPack": "按 Enter 打开 {{name}}",
+      "current": "任务脚本 {{name}}",
+      "choose": "从左侧列表或上面的任务页选择一关脚本。",
+      "noMatch": "没有匹配“{{term}}”的脚本。",
+      "modes": {
+        "mission": "任务模式",
+        "arcade": "街机模式",
+        "other": "其他"
+      }
     },
     "voicePort": {
       "intro": "把全部 GVS 驾驶员语音以 GVS_SS_Pnn_0 语音槽移植到 Over Boost mod 文件夹。每一步都只读写 mod 文件夹；gvs_voice 里的计划文件用来选择语音槽和修改名字。",
@@ -399,5 +433,80 @@
   "single": {
     "title": "单独 FHM2D",
     "intro": "将单个 GVS 档案解包到命名的包文件夹，或将包文件夹重打包到 Mod 文件夹。"
+  },
+  "treeEdit": {
+    "rename": "重命名",
+    "move": "移动",
+    "up": "上移",
+    "down": "下移",
+    "renameTitle": "重命名节点",
+    "renameDescription": "更改工作区路径和显示名。不会重算封包里的 name hash。",
+    "name": "名称",
+    "renaming": "重命名 {{name}}",
+    "moveTitle": "移动节点",
+    "moveDescription": "一次编辑把该节点移入另一个文件夹。文件字节保持不变。",
+    "destination": "目标文件夹",
+    "moving": "移动 {{name}}",
+    "reordering": "调整子节点顺序",
+    "nameHash": "Name hash",
+    "link": "Link",
+    "applyFields": "保存文件夹字段",
+    "savingFields": "保存文件夹字段",
+    "typeId": "Type id",
+    "applyType": "保存 type id",
+    "savingType": "保存 type id",
+    "typeHint": "type id 必须与文件扩展名一致。numshb 必须保持网格类型 0x0E。",
+    "fieldsHint": "只写入已存储的字段。不会根据文件夹名推算哈希。"
+  },
+  "modelEditor": {
+    "session": "GVS",
+    "open": "打开 GVS 角色",
+    "workspaceLabel": "GVS 工作区",
+    "gameFolderLabel": "GVS 游戏文件夹",
+    "loadUnits": "读取角色 ID 表",
+    "unit": "机体 {{id}}",
+    "extractUnit": "解包机体 {{id}}",
+    "reextract": "重新解包档案",
+    "missingSource": "档案 {{name}} 没有游戏文件。请设置游戏文件夹后重新读取。",
+    "missingWorkspace": "重新解包需要 GVS 工作区文件夹。",
+    "unitMissingAfterExtract": "解包后角色 ID 表里没有机体 {{id}}。",
+    "chara": "002chara",
+    "effect": "006effect",
+    "sound": "090sound",
+    "notSaved": "不写入",
+    "workspace": "工作区",
+    "preview": "模型预览",
+    "boundTexture": "绑定贴图",
+    "noTexture": "没有绑定贴图",
+    "vertices": "{{count}} 个顶点",
+    "replaceModel": "替换模型成员",
+    "saveParam": "保存参数字段",
+    "writeMotion": "写入动作片段",
+    "other": "其他功能",
+    "replaceOther": "替换其他成员",
+    "roles": {
+      "msc": "MSC",
+      "shell": "壳层",
+      "joint": "关节表",
+      "helper": "辅助骨",
+      "dynamics": "动力学",
+      "havok": "Havok",
+      "binary": "其他"
+    },
+    "back": "返回 EXVS2 机体模型",
+    "hidden": "这个包没有结构分组、武器图标，也没有单独的动作包或参数包。",
+    "effectSound": "特效和音效只作标识。模型、参数和动作的保存只写第一个档案。"
+  },
+  "ammoForm": {
+    "title": "弹药",
+    "short": "弹药",
+    "note": "该机体 chara 包中的 9 个弹药文件，按档案索引列出。文件名可以是英文。",
+    "index": "索引 {{index}}",
+    "rows": "{{count}} 行",
+    "fields": "{{count}} 列",
+    "row": "行",
+    "column": "列",
+    "value": "值",
+    "saving": "写入 {{name}}"
   }
 }

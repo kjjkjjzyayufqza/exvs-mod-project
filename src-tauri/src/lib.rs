@@ -8,6 +8,7 @@
 #[cfg(debug_assertions)]
 use tauri::Manager;
 
+pub mod ale_port;
 mod character_id_preview;
 mod chrsysparam_commands;
 pub mod collision_mesh;
@@ -403,7 +404,6 @@ pub fn run() {
             gvs::commands::gvs_validate_workspace,
             gvs::commands::gvs_workspace_status,
             gvs::commands::gvs_package_status,
-            gvs::commands::gvs_mark_clean,
             gvs::commands::gvs_repack_targets,
             gvs::commands::gvs_list_packages,
             gvs::commands::gvs_package_view,
@@ -413,6 +413,11 @@ pub fn run() {
             gvs::commands::gvs_add_folder,
             gvs::commands::gvs_remove_node,
             gvs::commands::gvs_replace_file,
+            gvs::commands::gvs_rename_node,
+            gvs::commands::gvs_move_node,
+            gvs::commands::gvs_reorder_children,
+            gvs::commands::gvs_set_folder_fields,
+            gvs::commands::gvs_set_type_id,
             gvs::commands::gvs_texture_info,
             gvs::commands::gvs_texture_preview,
             gvs::commands::gvs_texture_export,
@@ -435,6 +440,11 @@ pub fn run() {
             gvs::tables::gvs_locate,
             gvs::tables::gvs_units,
             gvs::tables::gvs_param_tables,
+            gvs::model_bundle::gvs_model_bundle,
+            gvs::model_bundle::gvs_model_bundle_replace_model,
+            gvs::model_bundle::gvs_model_bundle_save_param,
+            gvs::model_bundle::gvs_model_bundle_write_motion,
+            gvs::model_bundle::gvs_model_bundle_replace_other,
             gvs::tables::gvs_bsfo_read,
             gvs::tables::gvs_bsfo_write,
             gvs::voice_port::commands::gvs_voice_port_plan,
@@ -469,6 +479,7 @@ pub fn run() {
 
     builder
         .setup(|app| {
+            crate::gvs::tables::install_gvs_param_pools();
             #[cfg(debug_assertions)]
             {
                 match app.path().resource_dir() {
@@ -482,10 +493,6 @@ pub fn run() {
                     Err(error) => {
                         eprintln!("failed to resolve debug resource dir for tools sync: {error}");
                     }
-                }
-
-                if let Some(window) = app.get_webview_window("main") {
-                    let _ = window.open_devtools();
                 }
             }
             #[cfg(not(debug_assertions))]

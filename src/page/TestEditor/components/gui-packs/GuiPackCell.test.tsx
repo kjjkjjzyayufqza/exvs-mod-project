@@ -82,5 +82,21 @@ describe("GuiPackCell", () => {
     expect(screen.getByText("No pack")).toBeInTheDocument();
     expect(screen.queryByText(/not allowed/)).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Edit textures" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Repack this pack" })).not.toBeInTheDocument();
+  });
+
+  it("repacks an extracted workspace pack from the row", async () => {
+    const user = userEvent.setup();
+    const onRepack = vi.fn();
+    renderCell({
+      onRepack,
+      status: status({
+        source: "workspace",
+        folderPath: "D:/ws/009gui/hud_000",
+        structureJsonPath: "D:/ws/009gui/hud_000_structure.json",
+      }),
+    });
+    await user.click(screen.getByRole("button", { name: "Repack this pack" }));
+    expect(onRepack).toHaveBeenCalledOnce();
   });
 });

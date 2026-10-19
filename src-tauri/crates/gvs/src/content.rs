@@ -23,7 +23,7 @@ use std::path::{Path, PathBuf};
 
 use exvs_ps4_common::names::hash_name;
 use exvs_ps4_common::packages::packages_by_hash;
-use exvs_ps4_common::workspace::locate_archive;
+use exvs_ps4_common::workspace::{locate_archive, relative_to};
 use serde::Serialize;
 
 use crate::package::{load_manifest, GvsFormat};
@@ -53,6 +53,7 @@ pub struct ArchiveLocation {
 /// Packages of a workspace grouped by source hash, read once per request.
 pub struct WorkspaceIndex<'a> {
     by_hash: HashMap<u32, Vec<PathBuf>>,
+    workspace: Option<PathBuf>,
     source_root: Option<&'a Path>,
 }
 
@@ -62,15 +63,22 @@ impl<'a> WorkspaceIndex<'a> {
             .filter(|path| path.is_dir())
             .map(|path| packages_by_hash(&GvsFormat, path))
             .unwrap_or_default();
-        Self { by_hash, source_root }
+        Self {
+            by_hash,
+            workspace: workspace.map(Path::to_path_buf),
+            source_root,
+        }
     }
 
     pub fn locate(&self, hash: u32) -> ArchiveLocation {
         let name = names::book().get(hash);
+        let from_disk = self.workspace.as_deref().and_then(|root| {
+            self.by_hash.get(&hash).and_then(|dirs| dirs.first()).map(|dir| relative_to(root, dir))
+        });
         ArchiveLocation {
             hash,
             hash_name: hash_name(hash),
-            relative_dir: name.map(|name| name.relative_dir()),
+            relative_dir: name.map(|name| name.relative_dir()).or(from_disk),
             title: name.and_then(|name| name.title.clone()),
             packages: self
                 .by_hash
@@ -95,7 +103,7 @@ impl<'a> WorkspaceIndex<'a> {
 #[serde(rename_all = "camelCase")]
 pub struct TableFile {
     pub index: usize,
-    /// Path inside the package (`00/0027.bin`).
+    /// Path inside the package (`0/27.bin`).
     pub member: String,
     pub path: String,
 }

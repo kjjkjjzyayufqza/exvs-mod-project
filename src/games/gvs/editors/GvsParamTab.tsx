@@ -26,6 +26,7 @@ import { useAsync } from "../../ps4-common/useAsync";
 import type { Ps4EditorContext } from "../../ps4-common/workspace/Ps4Workspace";
 import { gvsApi } from "../api";
 import { useGvsStore } from "../store";
+import { ArchiveReextractButton } from "./ArchiveGate";
 import { EditorError, EditorFrame, EditorNote, PathLine } from "./EditorFrame";
 import { UnitBar, unitGate, useUnitArchive } from "./unitArchive";
 
@@ -128,6 +129,9 @@ export function GvsParamTab({ title, context }: { title: string; context: Ps4Edi
 
   const actions = (
     <>
+      {unitState.archive?.packages[0] && unitState.archive.source ? (
+        <ArchiveReextractButton archive={unitState.archive} disabled={saving} onDone={() => setNonce((value) => value + 1)} />
+      ) : null}
       <Button size="sm" variant="outline" disabled={!table || saving} onClick={() => setNonce((value) => value + 1)} className="inline-flex items-center gap-2">
         <RefreshCw className="h-4 w-4" />
         {t("editors.reload")}

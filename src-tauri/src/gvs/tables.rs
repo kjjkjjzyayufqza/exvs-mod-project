@@ -77,19 +77,25 @@ const VS2_POOLS: &[(&str, ParamCommandPool)] = &[
     ("effect_project", effect_project::EFFECT_PROJECT_COMMAND_POOL),
 ];
 
-/// Typed param editors of the EXVS2 workspace that read GVS unit tables.
-const PARAM_KINDS: &[&str] = &[
-    "armsparam",
-    "bulletparam",
-    "characterparam",
-    "speedparam",
-    "grapparam",
-    "hitgroupiddef",
-    "interactionid",
-    "projectile_depiction_table",
-    "vernier_table",
-    "effect_project",
+/// Param pools used to name a GVS field table and to pick its editor.
+/// These are references to the existing command pools, not a second copy.
+const NAMING_POOLS: &[(&str, ParamCommandPool)] = &[
+    ("armsparam", armsparam::ARMSPARAM_COMMAND_POOL),
+    ("bulletparam", bulletparam::BULLETPARAM_COMMAND_POOL),
+    ("characterparam", characterparam::CHARACTERPARAM_COMMAND_POOL),
+    ("speedparam", speedparam::SPEEDPARAM_COMMAND_POOL),
+    ("grapparam", grapparam::GRAPPARAM_COMMAND_POOL),
+    ("hitgroupiddef", hitgroupiddef::HITGROUPIDDEF_COMMAND_POOL),
+    ("interactionid", interactionid::INTERACTIONID_COMMAND_POOL),
+    ("projectile_depiction_table", projectile_depiction_table::PROJECTILE_DEPICTION_TABLE_COMMAND_POOL),
+    ("vernier_table", vernier_table::VERNIER_TABLE_COMMAND_POOL),
+    ("effect_project", effect_project::EFFECT_PROJECT_COMMAND_POOL),
 ];
+
+/// Install the param pools so GVS extract can name field tables.
+pub fn install_gvs_param_pools() {
+    exvs_gvs::param_kind::install_param_pools(NAMING_POOLS);
+}
 
 fn vs2_names() -> &'static HashMap<u32, (&'static str, &'static str)> {
     static NAMES: OnceLock<HashMap<u32, (&'static str, &'static str)>> = OnceLock::new();
@@ -104,9 +110,6 @@ fn vs2_names() -> &'static HashMap<u32, (&'static str, &'static str)> {
     })
 }
 
-fn pool_of(kind: &str) -> Option<ParamCommandPool> {
-    VS2_POOLS.iter().find(|(name, _)| *name == kind).map(|(_, pool)| *pool)
-}
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -345,19 +348,6 @@ pub struct GvsParamTable {
     pub known_fields: usize,
 }
 
-/// The typed param kind whose pool names most of `hashes`, when one names
-/// more than half of them.
-fn detect_param_kind(hashes: &[u32]) -> Option<(&'static str, usize)> {
-    PARAM_KINDS
-        .iter()
-        .filter_map(|kind| {
-            let pool = pool_of(kind)?;
-            let known = hashes.iter().filter(|hash| pool.iter().any(|(pooled, _, _)| pooled == *hash)).count();
-            (known * 2 > hashes.len()).then_some((*kind, known))
-        })
-        .max_by_key(|(_, known)| *known)
-}
-
 /// Param tables of a unit package: every field table whose fields are mostly
 /// named by one typed param editor of the EXVS2 workspace.
 #[tauri::command]
@@ -377,7 +367,7 @@ pub async fn gvs_param_tables(package: String) -> Result<Vec<GvsParamTable>, Str
                 continue;
             }
             let hashes: Vec<u32> = document.columns.iter().filter_map(|column| column.hash).collect();
-            if let Some((kind, known_fields)) = detect_param_kind(&hashes) {
+            if let Some((kind, known_fields)) = exvs_gvs::param_kind::majority_param_kind(&hashes, NAMING_POOLS) {
                 tables.push(GvsParamTable {
                     index,
                     member: file.path.clone(),

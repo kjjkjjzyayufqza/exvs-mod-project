@@ -1,4 +1,4 @@
-import { ArrowLeftRight, CopyPlus, Images } from "lucide-react";
+import { ArrowLeftRight, CopyPlus, Images, Package } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { Badge } from "@/components/ui/badge";
@@ -43,6 +43,8 @@ type GuiPackCellProps = {
   onRepoint: () => void;
   onClone: () => void;
   onOpenTextures: () => void;
+  /** Present only when this cell's pack is extracted and can be packed alone. */
+  onRepack?: () => void;
 };
 
 export function GuiPackCell({
@@ -56,6 +58,7 @@ export function GuiPackCell({
   onRepoint,
   onClone,
   onOpenTextures,
+  onRepack,
 }: GuiPackCellProps) {
   const { t } = useTranslation("test-gui-packs");
   const isEmpty = dplid === 0;
@@ -131,6 +134,18 @@ export function GuiPackCell({
         >
           <Images className="h-3.5 w-3.5" />
         </Button>
+        {onRepack ? (
+          <Button
+            size="icon"
+            variant="ghost"
+            className="h-7 w-7"
+            title={t("cell.repack")}
+            aria-label={t("cell.repack")}
+            onClick={onRepack}
+          >
+            <Package className="h-3.5 w-3.5" />
+          </Button>
+        ) : null}
       </div>
     </div>
   );

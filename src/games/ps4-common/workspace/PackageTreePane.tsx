@@ -18,7 +18,7 @@ import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import type { SourcePackageRow } from "../gameAdapter";
 import type { PackageStatus } from "../types";
-import { buildPackageTree, type PackageTreeRow } from "./packageTree";
+import { buildPackageTree, packageTreeLabel, type PackageTreeRow } from "./packageTree";
 
 const ROW_HEIGHT = 36;
 const INDENT = 12;
@@ -34,6 +34,7 @@ export function PackageTreePane({
   loading,
   error,
   status,
+  tracksChanges,
   selectedDir,
   onOpen,
 }: {
@@ -42,6 +43,7 @@ export function PackageTreePane({
   loading: boolean;
   error: string | null;
   status: ReadonlyMap<string, PackageStatus>;
+  tracksChanges: boolean;
   selectedDir: string | null;
   onOpen: (dir: string) => void;
 }) {
@@ -167,6 +169,7 @@ export function PackageTreePane({
                 const row = rows[item.index];
                 const selected = row.kind === "package" && row.row.dir === selectedDir;
                 const state = row.kind === "package" ? status.get(row.row.dir) : undefined;
+                const shown = row.kind === "package" ? packageTreeLabel(row.name, row.row.title) : row.name;
                 return (
                   <div
                     key={row.key}
@@ -199,7 +202,7 @@ export function PackageTreePane({
                       treeFocused && item.index === focus && "ring-1 ring-inset ring-primary/40",
                     )}
                   >
-                    {state?.dirty ? (
+                    {tracksChanges && state?.dirty ? (
                       <span
                         className="h-2 w-2 shrink-0 rounded-full bg-yellow-400"
                         title={t("tree.changed", { count: state.changeCount })}
@@ -242,9 +245,9 @@ export function PackageTreePane({
                         <Package className="h-3.5 w-3.5" />
                       )}
                     </span>
-                    <span className={cn("block min-w-0 flex-1 truncate text-sm", selected && "font-medium")}>{row.name}</span>
+                    <span className={cn("block min-w-0 flex-1 truncate text-sm", selected && "font-medium")}>{shown}</span>
                     <span className="shrink-0 text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
-                      {row.kind === "folder" ? row.count : row.row.sourceName === row.name ? "" : row.row.sourceName}
+                      {row.kind === "folder" ? row.count : row.row.sourceName === shown ? "" : row.row.sourceName}
                     </span>
                     {selected ? (
                       <span className="absolute left-0 top-1/2 h-5 w-0.5 -translate-y-1/2 rounded-full bg-primary" />

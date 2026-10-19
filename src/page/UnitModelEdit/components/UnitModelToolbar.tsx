@@ -42,6 +42,7 @@ type UnitModelToolbarProps = {
   onOpenFolder: () => void;
   onExtractFhm2d: () => void;
   onOpenExvsCommon: () => void;
+  onOpenGvs: () => void;
   onUseLoadedRoot: () => void;
   onValidate: () => void;
   onRepack: () => void;
@@ -71,6 +72,7 @@ export function UnitModelToolbar({
   onOpenFolder,
   onExtractFhm2d,
   onOpenExvsCommon,
+  onOpenGvs,
   onUseLoadedRoot,
   onValidate,
   onRepack,
@@ -127,6 +129,10 @@ export function UnitModelToolbar({
           <DropdownMenuItem onClick={onOpenExvsCommon}>
             <ArchiveRestore className="mr-2 h-3.5 w-3.5" />
             {t("file.openExvsCommon")}
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={onOpenGvs} data-testid="open-gvs-character">
+            <Boxes className="mr-2 h-3.5 w-3.5" />
+            {t("file.openGvs")}
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem onClick={onUseLoadedRoot} disabled={!canUseLoadedRoot}>

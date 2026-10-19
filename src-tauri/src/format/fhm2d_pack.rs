@@ -280,7 +280,7 @@ struct TypeGroup {
 
 // ── File Type Mapping ───────────────────────────────────────────────────────
 
-fn get_file_type_id(ext: &str) -> u32 {
+pub(crate) fn get_file_type_id(ext: &str) -> u32 {
     match ext {
         ".nushdb" => 0x0A,
         ".nutexb" => 0x0B,

@@ -44,6 +44,7 @@ import {
   GuiPackEmptyState,
   GuiPackThumbSizeControl,
   GuiTableNotReady,
+  GuiTableRepackButton,
   useCatalogPackLabels,
 } from "./GuiPackViewParts";
 import { guiPackColumnMinRem, guiPackRowHeight } from "./guiPackThumbSettings";
@@ -55,6 +56,7 @@ import {
   guiPackIdentity,
   guiTableRowViews,
   HUD_SKIN_TABLE_IDS,
+  requestExtractedPackRepack,
   type GuiTableId,
   type GuiTableRowView,
 } from "./guiPackViewModel";
@@ -74,6 +76,7 @@ type GuiFieldTableViewProps = {
   isActive: boolean;
   onUnsavedChanges?: (hasChanges: boolean) => void;
   onPackMutated?: (pack: WorkspacePackIdentity) => void;
+  onRequestFhm2dRepack?: (pack: WorkspacePackIdentity) => void;
   workspaceDocument: TestEditorWorkspaceDocument;
 };
 
@@ -135,6 +138,7 @@ type GuiFieldTableRowProps = {
   editBlocked: boolean;
   onSetCell: (rowId: number, fieldHash: number, value: number) => void;
   onOpenDialog: (dialog: ActiveDialog) => void;
+  onRequestFhm2dRepack?: (pack: WorkspacePackIdentity) => void;
 };
 
 function GuiFieldTableRow({
@@ -149,6 +153,7 @@ function GuiFieldTableRow({
   editBlocked,
   onSetCell,
   onOpenDialog,
+  onRequestFhm2dRepack,
 }: GuiFieldTableRowProps) {
   const { t } = useTranslation("test-gui-packs");
   return (
@@ -182,6 +187,7 @@ function GuiFieldTableRow({
             onRepoint={() => onOpenDialog({ kind: "repoint", ...target })}
             onClone={() => onOpenDialog({ kind: "clone", ...target })}
             onOpenTextures={() => onOpenDialog({ kind: "textures", dplid: pack.dplid })}
+            onRepack={requestExtractedPackRepack(statuses.get(pack.dplid), onRequestFhm2dRepack)}
           />
         );
       })}
@@ -206,6 +212,7 @@ export default function GuiFieldTableView({
   isActive,
   onUnsavedChanges,
   onPackMutated,
+  onRequestFhm2dRepack,
   workspaceDocument,
 }: GuiFieldTableViewProps) {
   const { t } = useTranslation("test-gui-packs");
@@ -430,6 +437,19 @@ export default function GuiFieldTableView({
               {t("common.reload")}
             </Button>
             {initButtons}
+            <GuiTableRepackButton
+              blockedReason={
+                !loadState.writable
+                  ? t("common.legacyReadOnly")
+                  : hasChanges
+                    ? t("common.repackTableUnsaved")
+                    : null
+              }
+              busy={isSaving}
+              onRepack={() =>
+                onRequestFhm2dRepack?.(workspacePackIdentityFromResolved(loadState.pack, "configured"))
+              }
+            />
             <Button size="sm" disabled={editBlocked || !hasChanges} onClick={() => void handleSave()}>
               <Save className="mr-1.5 h-4 w-4" />
               {isSaving ? t("common.saving") : t("common.save")}
@@ -517,6 +537,7 @@ export default function GuiFieldTableView({
                       editBlocked={editBlocked}
                       onSetCell={setCell}
                       onOpenDialog={setDialog}
+                      onRequestFhm2dRepack={onRequestFhm2dRepack}
                     />
                   );
                 })}
@@ -556,6 +577,7 @@ export default function GuiFieldTableView({
           context={context}
           onClose={() => setDialog(null)}
           onPackMutated={onPackMutated}
+          onRequestFhm2dRepack={onRequestFhm2dRepack}
           onPackExtracted={(dplid) => invalidate([dplid])}
         />
       ) : null}

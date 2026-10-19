@@ -1,0 +1,271 @@
+{
+ "source": "docs/olea-effect-research/common-resources.md section 3 and 6",
+ "textures": [
+  {
+   "mb": "eff_common_color_001",
+   "mbWidth": 128,
+   "mbHeight": 128,
+   "ob": "eff_000common_000common_001_color_001",
+   "obWidth": 256,
+   "obHeight": 256,
+   "orientation": 0,
+   "verdict": "same"
+  },
+  {
+   "mb": "eff_common_smoke_001",
+   "mbWidth": 128,
+   "mbHeight": 128,
+   "ob": "eff_000common_000common_001_smoke_001",
+   "obWidth": 256,
+   "obHeight": 256,
+   "orientation": 0,
+   "verdict": "same"
+  },
+  {
+   "mb": "eff_common_vernier_002",
+   "mbWidth": 256,
+   "mbHeight": 256,
+   "ob": "eff_000common_000common_001_vernier_001",
+   "obWidth": 256,
+   "obHeight": 256,
+   "orientation": 0,
+   "verdict": "same"
+  },
+  {
+   "mb": "eff_common_ground_004",
+   "mbWidth": 256,
+   "mbHeight": 256,
+   "ob": "eff_000common_000common_001_vernier_002",
+   "obWidth": 256,
+   "obHeight": 256,
+   "orientation": 0,
+   "verdict": "same"
+  },
+  {
+   "mb": "eff_common_dust_002",
+   "mbWidth": 128,
+   "mbHeight": 128,
+   "ob": "eff_000common_000common_001_dust_001",
+   "obWidth": 128,
+   "obHeight": 128,
+   "orientation": 0,
+   "verdict": "same"
+  },
+  {
+   "mb": "eff_common_color_003",
+   "mbWidth": 128,
+   "mbHeight": 128,
+   "ob": "eff_000common_000common_001_glow_002",
+   "obWidth": 256,
+   "obHeight": 256,
+   "orientation": 0,
+   "verdict": "same"
+  },
+  {
+   "mb": "eff_common_color_002",
+   "mbWidth": 128,
+   "mbHeight": 128,
+   "ob": "eff_000common_000common_001_glow_002",
+   "obWidth": 256,
+   "obHeight": 256,
+   "orientation": 6,
+   "verdict": "same"
+  },
+  {
+   "mb": "eff_common_brur_005",
+   "mbWidth": 256,
+   "mbHeight": 256,
+   "ob": "eff_000common_000common_001_blur_004",
+   "obWidth": 256,
+   "obHeight": 256,
+   "orientation": 6,
+   "verdict": "same"
+  },
+  {
+   "mb": "eff_common_beam_001",
+   "mbWidth": 256,
+   "mbHeight": 256,
+   "ob": "eff_000common_000common_001_beam_001",
+   "obWidth": 256,
+   "obHeight": 256,
+   "orientation": 0,
+   "verdict": "same"
+  },
+  {
+   "mb": "eff_common_water_001",
+   "mbWidth": 256,
+   "mbHeight": 256,
+   "ob": "eff_000common_000common_001_water_004",
+   "obWidth": 512,
+   "obHeight": 512,
+   "orientation": 0,
+   "verdict": "same"
+  },
+  {
+   "mb": "eff_common_beam_002",
+   "mbWidth": 256,
+   "mbHeight": 256,
+   "ob": "eff_000common_000common_001_beam_002",
+   "obWidth": 256,
+   "obHeight": 256,
+   "orientation": 0,
+   "verdict": "recoloured"
+  },
+  {
+   "mb": "eff_common_beam_003",
+   "mbWidth": 256,
+   "mbHeight": 256,
+   "ob": "eff_000common_000common_001_beam_003",
+   "obWidth": 256,
+   "obHeight": 256,
+   "orientation": 0,
+   "verdict": "recoloured"
+  },
+  {
+   "mb": "eff_common_beam_004",
+   "mbWidth": 256,
+   "mbHeight": 256,
+   "ob": "eff_000common_000common_001_beam_004",
+   "obWidth": 256,
+   "obHeight": 256,
+   "orientation": 0,
+   "verdict": "recoloured"
+  },
+  {
+   "mb": "eff_common_grow_001",
+   "mbWidth": 128,
+   "mbHeight": 128,
+   "ob": "eff_000common_000common_001_glow_001",
+   "obWidth": 256,
+   "obHeight": 256,
+   "orientation": 0,
+   "verdict": "similar"
+  },
+  {
+   "mb": "eff_common_grow_003",
+   "mbWidth": 128,
+   "mbHeight": 128,
+   "ob": "eff_000common_000common_001_glow_001",
+   "obWidth": 256,
+   "obHeight": 256,
+   "orientation": 0,
+   "verdict": "similar"
+  },
+  {
+   "mb": "eff_common_flash_001",
+   "mbWidth": 128,
+   "mbHeight": 128,
+   "ob": "eff_000common_000common_001_flare_002",
+   "obWidth": 512,
+   "obHeight": 512,
+   "orientation": 0,
+   "verdict": "similar"
+  },
+  {
+   "mb": "eff_common_flash_005",
+   "mbWidth": 128,
+   "mbHeight": 128,
+   "ob": "eff_000common_000common_001_flare_001",
+   "obWidth": 512,
+   "obHeight": 512,
+   "orientation": 0,
+   "verdict": "similar"
+  },
+  {
+   "mb": "eff_common_flash_002",
+   "mbWidth": 128,
+   "mbHeight": 128,
+   "ob": "eff_000common_000common_001_rainbow_001",
+   "obWidth": 512,
+   "obHeight": 512,
+   "orientation": 0,
+   "verdict": "similar"
+  },
+  {
+   "mb": "eff_common_grow_002",
+   "mbWidth": 128,
+   "mbHeight": 128,
+   "ob": "eff_000common_000common_001_flare_001",
+   "obWidth": 512,
+   "obHeight": 512,
+   "orientation": 0,
+   "verdict": "similar"
+  },
+  {
+   "mb": "eff_common_boost_001",
+   "mbWidth": 128,
+   "mbHeight": 256,
+   "ob": "eff_000common_000common_001_boost_001",
+   "obWidth": 128,
+   "obHeight": 256,
+   "orientation": 0,
+   "verdict": "similar"
+  },
+  {
+   "mb": "eff_common_aura_001",
+   "mbWidth": 640,
+   "mbHeight": 640,
+   "ob": "eff_000common_000common_001_aura_001",
+   "obWidth": 512,
+   "obHeight": 512,
+   "orientation": 0,
+   "verdict": "similar",
+   "cellGrid": {
+    "mbColumns": 5,
+    "mbRows": 5,
+    "obColumns": 4,
+    "obRows": 4
+   }
+  },
+  {
+   "mb": "eff_common_hibana_001",
+   "mbWidth": 128,
+   "mbHeight": 128,
+   "ob": "eff_000common_000common_001_hit_002",
+   "obWidth": 256,
+   "obHeight": 256,
+   "orientation": 0,
+   "verdict": "similar"
+  },
+  {
+   "mb": "eff_common_trace_002",
+   "mbWidth": 128,
+   "mbHeight": 128,
+   "ob": "eff_000common_000common_001_glow_003",
+   "obWidth": 256,
+   "obHeight": 256,
+   "orientation": 0,
+   "verdict": "similar"
+  },
+  {
+   "mb": "eff_common_hit_001",
+   "mbWidth": 256,
+   "mbHeight": 256,
+   "ob": "eff_000common_000common_001_boost_011",
+   "obWidth": 128,
+   "obHeight": 256,
+   "orientation": 0,
+   "verdict": "similar"
+  },
+  {
+   "mb": "eff_common_ring_005",
+   "mbWidth": 256,
+   "mbHeight": 256,
+   "ob": "eff_000common_000common_001_ring_002",
+   "obWidth": 256,
+   "obHeight": 256,
+   "orientation": 0,
+   "verdict": "similar"
+  },
+  {
+   "mb": "eff_common_water_002",
+   "mbWidth": 256,
+   "mbHeight": 256,
+   "ob": "eff_000common_000common_001_water_004",
+   "obWidth": 512,
+   "obHeight": 512,
+   "orientation": 0,
+   "verdict": "similar"
+  }
+ ]
+}

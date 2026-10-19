@@ -1,5 +1,5 @@
 import { useMemo, type ReactNode } from "react";
-import { RefreshCw } from "lucide-react";
+import { Package, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
 
@@ -32,6 +32,30 @@ export function useCatalogPackLabels(): CatalogPackToolbarLabels {
       formatRenamed: (names: string) => t("init.renamed", { names }),
     }),
     [t],
+  );
+}
+
+type GuiTableRepackButtonProps = {
+  /** Unsaved edits or a read-only pack. `null` when this table can be packed. */
+  blockedReason: string | null;
+  busy?: boolean;
+  onRepack: () => void;
+};
+
+/** Opens the single-pack repack dialog for the table this page is editing. */
+export function GuiTableRepackButton({ blockedReason, busy = false, onRepack }: GuiTableRepackButtonProps) {
+  const { t } = useTranslation("test-gui-packs");
+  return (
+    <Button
+      size="sm"
+      variant="outline"
+      disabled={blockedReason !== null || busy}
+      title={blockedReason ?? t("common.repackTableTitle")}
+      onClick={onRepack}
+    >
+      <Package className="mr-1.5 h-4 w-4" />
+      {t("common.repackTable")}
+    </Button>
   );
 }
 

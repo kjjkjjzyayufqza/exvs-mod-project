@@ -1,13 +1,27 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { RefreshCw, Save } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { listGuiPackMembers, readHudIdTable, writeHudIdTable } from "@/services/guiPacks/guiPackApi";
-import { consumerKey, hudEditsFromDraft } from "@/services/guiPacks/guiPackModel";
-import { GUI_TYPE_LMB, type ClonedGuiPackResult, type HudIdTableDocument } from "@/services/guiPacks/guiPackTypes";
+import {
+  consumerKey,
+  formatDplid,
+  guiPackDisplayName,
+  hudEditsFromDraft,
+  matchesRowQuery,
+} from "@/services/guiPacks/guiPackModel";
+import {
+  GUI_TYPE_LMB,
+  type ClonedGuiPackResult,
+  type GuiPackStatus,
+  type HudIdTableDocument,
+} from "@/services/guiPacks/guiPackTypes";
 import {
   resolveWorkspaceContent,
   workspacePackIdentityFromResolved,
@@ -22,11 +36,19 @@ import { GuiPackCell } from "./GuiPackCell";
 import { GuiPackCloneDialog } from "./GuiPackCloneDialog";
 import { GuiPackPickerDialog } from "./GuiPackPickerDialog";
 import { GuiPackTexturesDialog } from "./GuiPackTexturesDialog";
-import { buildGuiPackContext, guiPackIdentity, hudIdRowViews } from "./guiPackViewModel";
+import {
+  buildGuiPackContext,
+  guiPackIdentity,
+  hudIdRowViews,
+  requestExtractedPackRepack,
+  type HudIdRowView,
+} from "./guiPackViewModel";
 import {
   GuiPackContextNotice,
+  GuiPackEmptyState,
   GuiPackThumbSizeControl,
   GuiTableNotReady,
+  GuiTableRepackButton,
   useCatalogPackLabels,
 } from "./GuiPackViewParts";
 import { guiPackColumnMinRem } from "./guiPackThumbSettings";
@@ -34,11 +56,24 @@ import { useGuiPackStatuses } from "./useGuiPackStatuses";
 
 const HUD_ID_TABLE_CONSUMER = "hudidtable";
 
+function hudIdRowSearchValues(row: HudIdRowView, status: GuiPackStatus | undefined): Array<string | number | null> {
+  return [
+    row.signed,
+    row.hex,
+    formatDplid(row.key),
+    formatDplid(row.dplid),
+    guiPackDisplayName(row.dplid, status),
+    status?.folderPath,
+    status?.structureJsonPath,
+  ];
+}
+
 type HudIdTableViewProps = {
   folderPath: string;
   isActive: boolean;
   onUnsavedChanges?: (hasChanges: boolean) => void;
   onPackMutated?: (pack: WorkspacePackIdentity) => void;
+  onRequestFhm2dRepack?: (pack: WorkspacePackIdentity) => void;
   workspaceDocument: TestEditorWorkspaceDocument;
 };
 
@@ -60,6 +95,7 @@ export default function HudIdTableView({
   isActive,
   onUnsavedChanges,
   onPackMutated,
+  onRequestFhm2dRepack,
   workspaceDocument,
 }: HudIdTableViewProps) {
   const { t } = useTranslation("test-gui-packs");
@@ -75,6 +111,9 @@ export default function HudIdTableView({
   const catalogPackLabels = useCatalogPackLabels();
   const [loadState, setLoadState] = useState<LoadState>({ status: "idle" });
   const [draft, setDraft] = useState<Record<number, number>>({});
+  const [query, setQuery] = useState("");
+  const [changedOnly, setChangedOnly] = useState(false);
+  const deferredQuery = useDeferredValue(query);
   const [dialog, setDialog] = useState<ActiveDialog>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [memberCounts, setMemberCounts] = useState<Record<string, MemberCounts | "error">>({});
@@ -94,6 +133,16 @@ export default function HudIdTableView({
     () => (document ? hudIdRowViews(document, draft, statuses) : []),
     [document, draft, statuses],
   );
+  const filteredRows = useMemo(
+    () =>
+      rows.filter(
+        (row) =>
+          (!changedOnly || row.changed) &&
+          matchesRowQuery(deferredQuery, hudIdRowSearchValues(row, statuses.get(row.dplid))),
+      ),
+    [changedOnly, deferredQuery, rows, statuses],
+  );
+  const isFiltered = query.trim().length > 0 || changedOnly;
 
   const updateDraft = useCallback(
     (key: number, dplid: number) => {
@@ -238,8 +287,9 @@ export default function HudIdTableView({
             <div className="workspace-path-line" data-i18n-ignore="">
               {loadState.document.filePath}
             </div>
-            <div className="mt-1 text-xs text-muted-foreground">
-              {t("hudIndex.summary", { count: rows.length, changed: edits.length })}
+            <div className="mt-1 flex flex-wrap gap-3 text-xs text-muted-foreground">
+              <span>{t("hudIndex.summary", { count: rows.length, changed: edits.length })}</span>
+              {isFiltered ? <span>{t("fieldTable.summaryShown", { count: filteredRows.length })}</span> : null}
             </div>
             <GuiPackContextNotice result={contextResult} />
             {statusError ? <div className="mt-1 text-xs text-destructive" data-i18n-ignore="">{statusError}</div> : null}
@@ -250,6 +300,19 @@ export default function HudIdTableView({
               {t("common.reload")}
             </Button>
             {initButtons}
+            <GuiTableRepackButton
+              blockedReason={
+                !loadState.writable
+                  ? t("common.legacyReadOnly")
+                  : hasChanges
+                    ? t("common.repackTableUnsaved")
+                    : null
+              }
+              busy={isSaving}
+              onRepack={() =>
+                onRequestFhm2dRepack?.(workspacePackIdentityFromResolved(loadState.pack, "configured"))
+              }
+            />
             <Button size="sm" disabled={editBlocked || !hasChanges} onClick={() => void handleSave()}>
               <Save className="mr-1.5 h-4 w-4" />
               {isSaving ? t("common.saving") : t("common.save")}
@@ -258,10 +321,48 @@ export default function HudIdTableView({
         </div>
       </CardHeader>
       <CardContent className="min-h-0 flex-1 overflow-y-auto p-0">
-        <div className="mb-2 flex flex-wrap items-start justify-between gap-3">
-          <p className="max-w-[65ch] text-xs text-muted-foreground">{t("hudIndex.hint")}</p>
-          <GuiPackThumbSizeControl />
+        <p className="max-w-[65ch] text-xs text-muted-foreground">{t("hudIndex.hint")}</p>
+        <div className="mb-2 flex flex-wrap items-center gap-3">
+          <Input
+            value={query}
+            placeholder={t("hudIndex.searchPlaceholder")}
+            onChange={(event) => setQuery(event.target.value)}
+            className="h-8 max-w-sm"
+          />
+          <div className="flex items-center gap-2">
+            <Checkbox
+              id="gui-hud-index-changed-only"
+              checked={changedOnly}
+              onCheckedChange={(checked) => setChangedOnly(checked === true)}
+            />
+            <Label htmlFor="gui-hud-index-changed-only" className="text-xs">
+              {t("fieldTable.changedOnly")}
+            </Label>
+          </div>
+          <div className="ml-auto">
+            <GuiPackThumbSizeControl />
+          </div>
         </div>
+        {filteredRows.length === 0 ? (
+          <GuiPackEmptyState
+            title={isFiltered ? t("fieldTable.noMatch") : t("fieldTable.empty")}
+            action={
+              isFiltered ? (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    setQuery("");
+                    setChangedOnly(false);
+                  }}
+                >
+                  {t("fieldTable.clearFilter")}
+                </Button>
+              ) : undefined
+            }
+          />
+        ) : (
+          <>
         <div
           className="grid border-b px-2 pb-1 text-[11px] font-medium text-muted-foreground"
           style={{ gridTemplateColumns }}
@@ -270,7 +371,7 @@ export default function HudIdTableView({
           <span>{t("hudIndex.pack")}</span>
           <span>{t("hudIndex.members")}</span>
         </div>
-        {rows.map((row) => {
+        {filteredRows.map((row) => {
           const status = statuses.get(row.dplid);
           const counts = status?.structureJsonPath ? memberCounts[status.structureJsonPath] : undefined;
           return (
@@ -297,6 +398,7 @@ export default function HudIdTableView({
                 onRepoint={() => setDialog({ kind: "repoint", key: row.key, dplid: row.dplid })}
                 onClone={() => setDialog({ kind: "clone", key: row.key, dplid: row.dplid })}
                 onOpenTextures={() => setDialog({ kind: "textures", dplid: row.dplid })}
+                onRepack={requestExtractedPackRepack(status, onRequestFhm2dRepack)}
               />
               <div className="text-xs text-muted-foreground">
                 {counts && counts !== "error"
@@ -306,6 +408,8 @@ export default function HudIdTableView({
             </div>
           );
         })}
+          </>
+        )}
       </CardContent>
 
       {context && dialog?.kind === "repoint" ? (
@@ -337,6 +441,7 @@ export default function HudIdTableView({
           context={context}
           onClose={() => setDialog(null)}
           onPackMutated={onPackMutated}
+          onRequestFhm2dRepack={onRequestFhm2dRepack}
           onPackExtracted={(dplid) => invalidate([dplid])}
         />
       ) : null}

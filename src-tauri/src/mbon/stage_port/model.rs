@@ -125,7 +125,7 @@ fn dot(a: [f32; 3], b: [f32; 3]) -> f32 {
 }
 
 /// Area-weighted vertex normals for NUD polygons without normals.
-fn face_normals(positions: &[[f32; 3]], indices: &[u32]) -> Vec<[f32; 3]> {
+pub(crate) fn face_normals(positions: &[[f32; 3]], indices: &[u32]) -> Vec<[f32; 3]> {
     let mut sums = vec![[0.0f32; 3]; positions.len()];
     for face in indices.chunks_exact(3) {
         let [a, b, c] = [face[0] as usize, face[1] as usize, face[2] as usize];
@@ -141,7 +141,7 @@ fn face_normals(positions: &[[f32; 3]], indices: &[u32]) -> Vec<[f32; 3]> {
 
 /// Per-vertex tangents from UV derivatives, orthogonalized against the normal;
 /// binormal = normal x tangent.
-fn tangent_frames(mesh: &BuiltMesh) -> (Vec<[f32; 3]>, Vec<[f32; 3]>) {
+pub(crate) fn tangent_frames(mesh: &BuiltMesh) -> (Vec<[f32; 3]>, Vec<[f32; 3]>) {
     let mut sums = vec![[0.0f32; 3]; mesh.positions.len()];
     for face in mesh.indices.chunks_exact(3) {
         let [a, b, c] = [face[0] as usize, face[1] as usize, face[2] as usize];

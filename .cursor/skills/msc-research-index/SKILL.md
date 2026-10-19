@@ -34,6 +34,9 @@ python tools/msc_research_catalog.py --match "<task keywords>"
 ```
 
 3. Read `read_first` only. Open extra `docs` / `related` if the answer is still missing.
+   When the cluster is `mission-script`, or the file is a mission `.c` /
+   `.mismsexc`, also load `.cursor/skills/mission-script-msc/SKILL.md`
+   before editing slots, the map syscall, or win/lose globals.
 4. Treat `settled` and `do_not` as starting state. Do not re-derive them for confidence.
 5. If two clusters print, keep both (example: Rebellion transform vs TV source).
 

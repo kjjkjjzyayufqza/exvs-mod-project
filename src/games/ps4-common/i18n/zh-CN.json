@@ -233,14 +233,20 @@
     "label": "Mod 输出文件夹",
     "placeholder": "默认：{{path}}",
     "dialog": "选择 Mod 输出文件夹",
-    "hint": "重新打包的档案以 archives/XX/HASH.bin 写入 {{path}}；将其中的 archives 文件夹覆盖到游戏根目录即可。"
+    "hint": "重新打包的档案以 archives/XX/HASH.bin 写入 {{path}}；将其中的 archives 文件夹覆盖到游戏根目录即可。",
+    "hintGvs": "重新打包的档案以 XX/HASH.bin 写入 {{path}}。打过补丁的 eboot 会优先读取这个目录。"
   },
   "changes": {
     "title": "重新打包有改动的工作包",
+    "titleGvs": "重新打包工作包",
     "description": "自上次解包或重新打包后被修改过的工作包。每个都会以 archives/XX/HASH.bin 写入 Mod 输出文件夹。",
+    "descriptionGvs": "选择要重新打包的工作包。每个都会以 XX/HASH.bin 写入 Mod 输出文件夹。",
     "listLabel": "有改动的工作包",
+    "listLabelGvs": "工作包",
     "empty": "没有待打包的改动",
     "emptyBody": "所有工作包都与上次解包或重新打包时一致。",
+    "emptyGvs": "没有工作包",
+    "emptyBodyGvs": "先把档案解包到这个工作区。",
     "changed_one": "有改动（{{count}}）",
     "changed_other": "有改动（{{count}}）",
     "untracked_one": "尚未跟踪（{{count}}）",
@@ -432,6 +438,8 @@
       "noMatches": "没有匹配的结果。"
     },
     "extract": "解包",
+    "reextract": "解压",
+    "reextracting": "重新解压 {{name}}",
     "open": "打开",
     "extracted": "已解包",
     "missing": "缺失",

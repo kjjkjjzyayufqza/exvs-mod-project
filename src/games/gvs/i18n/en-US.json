@@ -44,6 +44,17 @@
       "noSource": "Set the game folder (Data init or Known content) to extract it.",
       "notFound": "{{name}} is neither in the workspace nor in the game folder."
     },
+    "reextract": {
+      "label": "Re-extract",
+      "hint": "Unpack again even when the folder already exists. Listed files in that folder are replaced.",
+      "extracting": "Re-extract {{name}}",
+      "extractingCount": "Re-extract {{count}} archives",
+      "title": "Re-extract {{name}}?",
+      "titleCount": "Re-extract {{count}} archives?",
+      "body": "The package in {{folder}} is replaced by a fresh copy of the game file. Edits in that folder are lost.",
+      "bodyCount": "{{count}} extracted folders are replaced by fresh copies of the game files. Edits in those folders are lost.",
+      "open": "Open"
+    },
     "field": {
       "openArchive": "Open this archive in the structure editor (extracts it first when needed)",
       "archive": "archive {{hash}}",
@@ -147,7 +158,30 @@
     },
     "triad": {
       "tables": "Mission tables",
-      "briefings": "Briefings"
+      "briefings": "Briefings",
+      "scripts": "Mission scripts"
+    },
+    "mission": {
+      "filter": "Search R001_001, an arcade mode, or a hash",
+      "open": "Open",
+      "pack": "Pack",
+      "packing": "Pack {{name}}",
+      "repack": "Pack into mod",
+      "repacking": "Pack the mission script into the mod folder",
+      "absent": "Not in game",
+      "missing": "{{name}} has no archive in the game folder",
+      "extracting": "Extract {{name}}",
+      "back": "All mission scripts",
+      "hint": "Open switches to the MSC tab in mission mode. The same stage in the left list opens it too.",
+      "enterPack": "Press Enter to open {{name}}",
+      "current": "Mission script {{name}}",
+      "choose": "Pick a script from the left list or the Missions page.",
+      "noMatch": "No script matches \"{{term}}\".",
+      "modes": {
+        "mission": "Mission",
+        "arcade": "Arcade",
+        "other": "Other"
+      }
     },
     "voicePort": {
       "intro": "Port every GVS pilot voice into the Over Boost mod folder as GVS_SS_Pnn_0 voice slots. Every step reads and writes the mod folder; the plan file in gvs_voice is where you choose slots and edit names.",
@@ -399,5 +433,80 @@
   "single": {
     "title": "Single FHM2D",
     "intro": "Unpack one GVS archive into a named package folder, or repack a package folder into the mod folder."
+  },
+  "treeEdit": {
+    "rename": "Rename",
+    "move": "Move",
+    "up": "Move up",
+    "down": "Move down",
+    "renameTitle": "Rename node",
+    "renameDescription": "Changes the workspace path and the display name. The archive name hash is not recalculated.",
+    "name": "Name",
+    "renaming": "Rename {{name}}",
+    "moveTitle": "Move node",
+    "moveDescription": "Moves this node into another folder in one edit. File bytes stay as they are.",
+    "destination": "Destination folder",
+    "moving": "Move {{name}}",
+    "reordering": "Reorder children",
+    "nameHash": "Name hash",
+    "link": "Link",
+    "applyFields": "Save folder fields",
+    "savingFields": "Save folder fields",
+    "typeId": "Type id",
+    "applyType": "Save type id",
+    "savingType": "Save type id",
+    "typeHint": "The type id must match the file extension. A numshb stays mesh type 0x0E.",
+    "fieldsHint": "Stored words only. This does not derive a hash from the folder name."
+  },
+  "modelEditor": {
+    "session": "GVS",
+    "open": "Open GVS character",
+    "workspaceLabel": "GVS workspace",
+    "gameFolderLabel": "GVS game folder",
+    "loadUnits": "Load character id table",
+    "unit": "Unit {{id}}",
+    "extractUnit": "Extract unit {{id}}",
+    "reextract": "Re-extract archives",
+    "missingSource": "No game file for {{name}}. Set the game folder and load the unit again.",
+    "missingWorkspace": "Re-extract needs the GVS workspace folder.",
+    "unitMissingAfterExtract": "Unit {{id}} was not in the character id table after extract.",
+    "chara": "002chara",
+    "effect": "006effect",
+    "sound": "090sound",
+    "notSaved": "Not saved",
+    "workspace": "Workspace",
+    "preview": "Model preview",
+    "boundTexture": "Bound texture",
+    "noTexture": "No bound texture",
+    "vertices": "{{count}} vertices",
+    "replaceModel": "Replace model member",
+    "saveParam": "Save param field",
+    "writeMotion": "Write motion clip",
+    "other": "Other features",
+    "replaceOther": "Replace other member",
+    "roles": {
+      "msc": "MSC",
+      "shell": "Shell",
+      "joint": "Joint table",
+      "helper": "Helper",
+      "dynamics": "Dynamics",
+      "havok": "Havok",
+      "binary": "Other"
+    },
+    "back": "Back to EXVS2 unit model",
+    "hidden": "Structure groups, weapon icons, and separate motion or param packs are not part of this package.",
+    "effectSound": "Effect and sound stay identified. Model, param, and motion saves write only the first archive."
+  },
+  "ammoForm": {
+    "title": "Ammo",
+    "short": "Ammo",
+    "note": "Nine ammo files in this unit's chara package, listed by archive index. File names may be English.",
+    "index": "Index {{index}}",
+    "rows": "{{count}} rows",
+    "fields": "{{count}} fields",
+    "row": "Row",
+    "column": "Column",
+    "value": "Value",
+    "saving": "Write {{name}}"
   }
 }

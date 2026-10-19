@@ -20,10 +20,11 @@ type GuiImagesViewProps = {
   folderPath: string;
   isActive: boolean;
   onPackMutated?: (pack: WorkspacePackIdentity) => void;
+  onRequestFhm2dRepack?: (pack: WorkspacePackIdentity) => void;
 };
 
 /** Every `009gui` pack by name or id; opens the texture editor of one pack. */
-export default function GuiImagesView({ folderPath, isActive, onPackMutated }: GuiImagesViewProps) {
+export default function GuiImagesView({ folderPath, isActive, onPackMutated, onRequestFhm2dRepack }: GuiImagesViewProps) {
   const { t } = useTranslation("test-gui-packs");
   const obDplCachePath = useConfigStore((state) => state.obDplCachePath);
   const obModPath = useConfigStore((state) => state.obModPath);
@@ -113,6 +114,7 @@ export default function GuiImagesView({ folderPath, isActive, onPackMutated }: G
           context={context}
           onClose={() => setOpenDplid(null)}
           onPackMutated={onPackMutated}
+          onRequestFhm2dRepack={onRequestFhm2dRepack}
           onPackExtracted={() => {
             reload();
             setListRevision((value) => value + 1);

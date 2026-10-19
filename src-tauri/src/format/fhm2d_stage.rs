@@ -15,6 +15,11 @@ use std::path::{Path, PathBuf};
 
 use crate::fhm2d_memory_preview;
 use crate::format::fhm2d::{InMemoryFhm2dFile, SubFileStructureEntry};
+use crate::format::fhm2d_pack_order::{check_structure_for_packer, PackerRowOrder};
+use crate::format::fhm2d_stage_effect_folder::{
+    converted_effect_folder, effect_hash, StageEffectFolder, EFFECT_FILE_UNK2,
+    EFFECT_MODEL_FOLDER_UNK3, EFFECT_TEXTURE_UNK2,
+};
 use crate::format::fhm2d_stage_object_order::{object_folder_ranks, stage_object_folders};
 use crate::format::fhm2d_stage_model_folder::{
     classify_stage_model_file, ensure_stage_model_folders_packable, is_stage_model_folder,
@@ -3192,6 +3197,8 @@ fn patch_structure_json_urls(
 const STAGE_PACK_EXTENSIONS: &[&str] = &[
     ".bin",
     ".csv",
+    // Converted stage effects (`fhm2d_stage_effect_folder`), fhm2d type 0.
+    ".efxbn",
     ".hkt",
     ".jnttbl",
     ".numatb",
@@ -3633,6 +3640,10 @@ impl RebuildCollector {
 
     fn push_folder(&mut self, child_count: i32, unk3: i32) {
         let unk5 = if unk3 == 32 { 1 } else { 0 };
+        self.push_folder_ex(child_count, unk3, unk5);
+    }
+
+    fn push_folder_ex(&mut self, child_count: i32, unk3: i32, unk5: i32) {
         self.structure.push(SubFileStructureEntry::Folder {
             unk1: "00000000".to_string(),
             folder_count: child_count,
@@ -3650,6 +3661,46 @@ impl RebuildCollector {
             end_mark_count: count,
         });
     }
+}
+
+/// The collected files as `SubFileData` rows in the reference packer's order, with the tree items
+/// renumbered to their rows (`fhm2d_pack_order`). The tree keeps its own order.
+fn packer_ordered_sub_file_data(
+    collector: &mut RebuildCollector,
+) -> Result<Vec<RebuildSubFileData>, String> {
+    let file_types: Vec<String> = collector
+        .files
+        .iter()
+        .map(|(_, ext)| file_type_for_ext(ext))
+        .collect();
+    let keys: Vec<(i32, &str)> = file_types
+        .iter()
+        .enumerate()
+        .map(|(index, file_type)| (index as i32, file_type.as_str()))
+        .collect();
+    let order = PackerRowOrder::new(&keys)?;
+    order.remap_tree(&mut collector.structure)?;
+    Ok(order
+        .rows
+        .iter()
+        .enumerate()
+        .map(|(position, &row)| {
+            let url = &collector.files[row].0;
+            let base = url
+                .replace('\\', "/")
+                .split('/')
+                .last()
+                .unwrap_or("")
+                .to_string();
+            RebuildSubFileData {
+                index: position,
+                file_type: file_types[row].clone(),
+                file_index: position as i32,
+                file_url: url.clone(),
+                file_base_name: basename_no_ext(&base),
+            }
+        })
+        .collect())
 }
 
 pub(crate) fn collect_sorted_entries(dir: &Path) -> (Vec<PathBuf>, Vec<PathBuf>) {
@@ -3861,6 +3912,9 @@ fn build_exvs_structure_tree(
     folder_name: &str,
     opts: &ExvsBuildOpts,
 ) -> Result<(), String> {
+    if let Some(effects) = converted_effect_folder(root)? {
+        return build_exvs_pack_root_with_effects(c, root, folder_name, opts, &effects);
+    }
     build_exvs_directory(c, root, root, folder_name, &[], 0, opts)?;
 
     // EXVS game-original archives have a trailing empty Folder(count=0) INSIDE
@@ -3892,6 +3946,45 @@ fn build_exvs_structure_tree(
     if let Some(SubFileStructureEntry::Folder { folder_count, .. }) = c.structure.first_mut() {
         *folder_count += 1;
     }
+    Ok(())
+}
+
+/// Pack root `0/` holding the content folder `0/0` and a converted effect folder `0/1`
+/// (`fhm2d_stage_effect_folder`): colour maps, effect model folders, then EFXBN, each keyed by
+/// the CRC-32 of its stem.
+fn build_exvs_pack_root_with_effects(
+    c: &mut RebuildCollector,
+    root: &Path,
+    folder_name: &str,
+    opts: &ExvsBuildOpts,
+    effects: &StageEffectFolder,
+) -> Result<(), String> {
+    let pack_root = root.join("0");
+    c.push_folder(2, 0);
+    build_exvs_directory(c, &pack_root.join("0"), root, folder_name, &[], 2, opts)?;
+    let count = effects.textures.len() + effects.models.len() + effects.effects.len();
+    c.push_folder(count as i32, 0);
+    for texture in &effects.textures {
+        let idx = c.add_file(exvs_file_url(texture, root, folder_name), ".nutexb".to_string());
+        c.push_item_ex(idx, EFFECT_TEXTURE_UNK2, effect_hash(texture)?);
+    }
+    for model in &effects.models {
+        let (_, files) = collect_sorted_entries(model);
+        let folder_at = c.structure.len();
+        c.push_folder_ex(0, EFFECT_MODEL_FOLDER_UNK3, effect_hash(model)?);
+        build_exvs_model_folder(c, &files, &[], &[], root, folder_name, 3, opts)?;
+        let items = (c.structure.len() - folder_at - 1) as i32;
+        if let SubFileStructureEntry::Folder { folder_count, .. } = &mut c.structure[folder_at] {
+            *folder_count = items;
+        }
+        c.push_end(1);
+    }
+    for effect in &effects.effects {
+        let idx = c.add_file(exvs_file_url(effect, root, folder_name), ".efxbn".to_string());
+        c.push_item_ex(idx, EFFECT_FILE_UNK2, effect_hash(effect)?);
+    }
+    c.push_end(1);
+    c.push_end(1);
     Ok(())
 }
 
@@ -4416,26 +4509,7 @@ fn rebuild_structure_from_scratch(
         },
     )?;
 
-    let sub_file_data: Vec<RebuildSubFileData> = collector
-        .files
-        .iter()
-        .enumerate()
-        .map(|(i, (url, ext))| {
-            let base = url
-                .replace('\\', "/")
-                .split('/')
-                .last()
-                .unwrap_or("")
-                .to_string();
-            RebuildSubFileData {
-                index: i,
-                file_type: file_type_for_ext(&ext),
-                file_index: i as i32,
-                file_url: url.clone(),
-                file_base_name: basename_no_ext(&base),
-            }
-        })
-        .collect();
+    let sub_file_data = packer_ordered_sub_file_data(&mut collector)?;
 
     let dedup_count = collector.nutexb_dedup.len();
     let item_refs = collector
@@ -4508,26 +4582,7 @@ fn rebuild_structure_from_scratch_with_shared_textures(
         },
     )?;
 
-    let sub_file_data: Vec<RebuildSubFileData> = collector
-        .files
-        .iter()
-        .enumerate()
-        .map(|(i, (url, ext))| {
-            let base = url
-                .replace('\\', "/")
-                .split('/')
-                .last()
-                .unwrap_or("")
-                .to_string();
-            RebuildSubFileData {
-                index: i,
-                file_type: file_type_for_ext(&ext),
-                file_index: i as i32,
-                file_url: url.clone(),
-                file_base_name: basename_no_ext(&base),
-            }
-        })
-        .collect();
+    let sub_file_data = packer_ordered_sub_file_data(&mut collector)?;
 
     let dedup_count = collector.nutexb_dedup.len();
     let item_refs = collector
@@ -4759,55 +4814,21 @@ pub fn repack_stage_fhm2d_preserving_shared_textures(
         ));
     }
 
-    let stage_folder_name = source_root.file_name().ok_or_else(|| {
-        format!(
-            "Cannot determine stage folder name: {}",
-            source_root.display()
-        )
-    })?;
     let temp_dir =
         tempfile::tempdir().map_err(|e| format!("Failed to create temp repack workspace: {e}"))?;
-    let temp_stage_root = temp_dir.path().join(stage_folder_name);
-
-    copy_stage_dir_recursive(source_root, &temp_stage_root)?;
-
-    if let Some(structure_path) = find_structure_json_path(source_root) {
-        let temp_structure_path =
-            temp_dir
-                .path()
-                .join(structure_path.file_name().ok_or_else(|| {
-                    format!(
-                        "Cannot determine structure JSON file name: {}",
-                        structure_path.display()
-                    )
-                })?);
-        fs::copy(&structure_path, &temp_structure_path).map_err(|e| {
-            format!(
-                "Failed to copy structure JSON {} to {}: {e}",
-                structure_path.display(),
-                temp_structure_path.display()
-            )
-        })?;
-    }
-
-    let temp_stage_root_str = temp_stage_root.to_string_lossy().to_string();
-    let mut redistribute = redistribute_stage_textures(&temp_stage_root_str)?;
-    let validation =
-        crate::format::fhm2d_stage_validate::exvs_stage_validate_for_repack(&temp_stage_root_str);
-    if !validation.valid {
+    let mut workspace = prepare_stage_repack_workspace(source_root, temp_dir.path())?;
+    let Some(structure_path) = workspace.structure_path else {
         return Ok(StageRepackPreserveResult {
             output_path: output_path.to_string(),
             total_files: 0,
             output_size: 0,
-            models_processed: redistribute.models_processed,
-            textures_copied: redistribute.textures_copied,
-            textures_folder_removed: redistribute.textures_folder_removed,
-            warnings: redistribute.warnings,
-            validation,
+            models_processed: workspace.redistribute.models_processed,
+            textures_copied: workspace.redistribute.textures_copied,
+            textures_folder_removed: workspace.redistribute.textures_folder_removed,
+            warnings: workspace.redistribute.warnings,
+            validation: workspace.validation,
         });
-    }
-
-    let structure_path = rebuild_structure_json_for_stage_forced(&temp_stage_root_str)?;
+    };
     let repack = crate::format::fhm2d_pack::repack_fhm2d_from_structure(
         &structure_path,
         output_path,
@@ -4819,10 +4840,79 @@ pub fn repack_stage_fhm2d_preserving_shared_textures(
         output_path: repack.output_path,
         total_files: repack.total_files,
         output_size: repack.output_size,
-        models_processed: redistribute.models_processed,
-        textures_copied: redistribute.textures_copied,
-        textures_folder_removed: redistribute.textures_folder_removed,
-        warnings: std::mem::take(&mut redistribute.warnings),
+        models_processed: workspace.redistribute.models_processed,
+        textures_copied: workspace.redistribute.textures_copied,
+        textures_folder_removed: workspace.redistribute.textures_folder_removed,
+        warnings: std::mem::take(&mut workspace.redistribute.warnings),
+        validation: workspace.validation,
+    })
+}
+
+/// A stage copied into a repack workspace and made packable.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StageRepackWorkspace {
+    pub stage_root: String,
+    /// The rebuilt structure JSON; `None` when validation failed (nothing is rebuilt then).
+    pub structure_path: Option<String>,
+    pub redistribute: RedistributeResult,
+    pub validation: crate::format::fhm2d_stage_validate::ExvsStageValidationResult,
+}
+
+/// Copy a stage folder and its structure JSON into `workspace`, move shared textures into the
+/// model containers, validate, and rebuild the structure from disk: the state any packer
+/// takes as input. The source folder is not touched.
+pub fn prepare_stage_repack_workspace(
+    source_root: &Path,
+    workspace: &Path,
+) -> Result<StageRepackWorkspace, String> {
+    let stage_folder_name = source_root.file_name().ok_or_else(|| {
+        format!(
+            "Cannot determine stage folder name: {}",
+            source_root.display()
+        )
+    })?;
+    let stage_root = workspace.join(stage_folder_name);
+    if stage_root.exists() {
+        return Err(format!("Repack workspace {} already exists", stage_root.display()));
+    }
+    copy_stage_dir_recursive(source_root, &stage_root)?;
+
+    if let Some(structure_path) = find_structure_json_path(source_root) {
+        let temp_structure_path =
+            workspace.join(structure_path.file_name().ok_or_else(|| {
+                format!(
+                    "Cannot determine structure JSON file name: {}",
+                    structure_path.display()
+                )
+            })?);
+        fs::copy(&structure_path, &temp_structure_path).map_err(|e| {
+            format!(
+                "Failed to copy structure JSON {} to {}: {e}",
+                structure_path.display(),
+                temp_structure_path.display()
+            )
+        })?;
+    }
+
+    let stage_root_str = stage_root.to_string_lossy().to_string();
+    let redistribute = redistribute_stage_textures(&stage_root_str)?;
+    let validation =
+        crate::format::fhm2d_stage_validate::exvs_stage_validate_for_repack(&stage_root_str);
+    let structure_path = if validation.valid {
+        let path = rebuild_structure_json_for_stage_forced(&stage_root_str)?;
+        let text = fs::read_to_string(&path).map_err(|e| format!("Failed to read {path}: {e}"))?;
+        let document: serde_json::Value =
+            serde_json::from_str(&text).map_err(|e| format!("Failed to parse {path}: {e}"))?;
+        check_structure_for_packer(&document).map_err(|e| format!("{path}: {e}"))?;
+        Some(path)
+    } else {
+        None
+    };
+    Ok(StageRepackWorkspace {
+        stage_root: stage_root_str,
+        structure_path,
+        redistribute,
         validation,
     })
 }

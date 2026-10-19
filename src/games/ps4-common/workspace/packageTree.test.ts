@@ -17,7 +17,7 @@ import { describe, expect, it } from "vitest";
 import type { SourcePackageRow } from "../gameAdapter";
 import type { InitItem } from "../types";
 import { groupContent } from "./ContentIndexView";
-import { buildPackageTree } from "./packageTree";
+import { buildPackageTree, packageTreeLabel } from "./packageTree";
 
 const row = (relative: string, title: string | null = null): SourcePackageRow => ({
   dir: `C:/ws/${relative}`,
@@ -68,6 +68,13 @@ describe("workspace package tree", () => {
   it("keeps matches of a search and opens their folders", () => {
     const rows = buildPackageTree(packages, "character", new Set(["012list"]));
     expect(rows.map((entry) => entry.name)).toEqual(["012list", "character_list"]);
+  });
+
+  it("finds a hash-named mission package by its scene title", () => {
+    const rows = buildPackageTree([row("DF7FA4EE", "R001_001")], "r001_001", new Set());
+    expect(rows.map((entry) => entry.name)).toEqual(["DF7FA4EE"]);
+    expect(packageTreeLabel("DF7FA4EE", "R001_001")).toBe("R001_001");
+    expect(packageTreeLabel("character_list", "Character List")).toBe("character_list");
   });
 });
 

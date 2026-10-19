@@ -344,6 +344,46 @@ impl Nutexb {
         texture::to_dds(layout, self.width, self.height, self.mip_count, data)
     }
 
+    /// Build a new single-layer footer v1.2 nutexb.
+    ///
+    /// `unk2` is 4 and the swizzle word is 0, the pair on every footer v1.2
+    /// texture in package `7C45E54C`. Pixels go through [`Self::replace_from_rgba`]
+    /// and the file bytes through [`Self::to_bytes`]. A layout `format_for` does
+    /// not encode, including `Argb8`, is an error.
+    pub fn new_from_rgba(
+        name: &str,
+        width: u32,
+        height: u32,
+        rgba: &[u8],
+        layout: PixelLayout,
+        srgb: bool,
+    ) -> Result<Vec<u8>> {
+        if name.is_empty() || name.as_bytes().contains(&0) || name.len() >= 0x40 {
+            return Err(Error::invalid("texture name is empty, too long, or contains NUL"));
+        }
+        let format = format_for(layout, srgb)
+            .ok_or_else(|| Error::unsupported(format!("{} is not a nutexb format", layout.label())))?;
+        let mut texture = Self {
+            name: name.to_string(),
+            width: 1,
+            height: 1,
+            depth: 1,
+            format,
+            unk2: 4,
+            mip_count: 1,
+            swizzle: 0,
+            layer_count: 1,
+            data_size: 0,
+            version: (1, 2),
+            mip_sizes: vec![vec![0]],
+            name_field: Vec::new(),
+            v11_table: None,
+            data: Vec::new(),
+        };
+        texture.replace_from_rgba(width, height, rgba, Some(layout), Some(1))?;
+        texture.to_bytes()
+    }
+
     /// Replace pixels from RGBA8 (single layer), keeping name and format family.
     pub fn replace_from_rgba(
         &mut self,
@@ -454,6 +494,71 @@ mod tests {
         assert_eq!((again.width, again.mip_count), (8, 2));
         assert_eq!(again.mip_sizes, vec![vec![32, 8]]);
         assert_eq!(again.decode_rgba().unwrap().len(), 8 * 8 * 4);
+    }
+
+    #[test]
+    fn new_rgba8_classifies_as_nutexb_and_survives_a_package() {
+        let rgba = vec![10u8, 20, 30, 255, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+        let bytes = Nutexb::new_from_rgba("gvs_new", 2, 2, &rgba, PixelLayout::Rgba8, false).unwrap();
+        assert_eq!(crate::kinds::classify(&bytes), crate::kinds::GvsKind::Nutexb);
+        let parsed = Nutexb::parse(&bytes).unwrap();
+        assert_eq!(parsed.name, "gvs_new");
+        assert_eq!(parsed.version, (1, 2));
+        assert_eq!(parsed.format, 0x0400);
+        assert_eq!(parsed.unk2, 4);
+        assert_eq!(parsed.swizzle, 0);
+        assert_eq!(parsed.layer_count, 1);
+        assert_eq!(parsed.mip_count, 1);
+        assert_eq!(parsed.decode_rgba().unwrap(), rgba);
+        assert_eq!(parsed.to_bytes().unwrap(), bytes);
+
+        let dir = tempfile::tempdir().unwrap();
+        let mut draft = exvs_ps4_common::archive_write::ArchiveDraft::empty(exvs_ps4_common::archive::ArchiveHeader {
+            kind: 10,
+            ..exvs_ps4_common::archive::ArchiveHeader::default()
+        });
+        draft
+            .add_file(
+                &[],
+                0,
+                exvs_ps4_common::archive::NodeFields::default(),
+                exvs_ps4_common::archive_write::DataSource::bytes(b"EFXBseed".to_vec()),
+            )
+            .unwrap();
+        let archive = dir.path().join("seed.bin");
+        draft.write_path(&archive).unwrap();
+        let package = dir.path().join("package");
+        crate::package::extract_package(&archive, &package, false).unwrap();
+        let source = dir.path().join("gvs_new.nutexb");
+        std::fs::write(&source, &bytes).unwrap();
+        let index = crate::package::add_file(&package, &[], &source, Some(0x0B)).unwrap();
+        let built = crate::package::build_package_bytes(&package).unwrap();
+        let parsed_archive = exvs_ps4_common::archive::ArchiveIndex::parse(&built).unwrap();
+        let member = parsed_archive.file_bytes(&built, index).unwrap();
+        assert_eq!(member, bytes.as_slice());
+        assert_eq!(crate::kinds::classify(member), crate::kinds::GvsKind::Nutexb);
+    }
+
+    #[test]
+    fn new_from_rgba_rejects_argb8_and_a_blank_name() {
+        let rgba = vec![0u8; 16];
+        assert!(Nutexb::new_from_rgba("x", 2, 2, &rgba, PixelLayout::Argb8, false).is_err());
+        assert!(Nutexb::new_from_rgba("", 2, 2, &rgba, PixelLayout::Rgba8, false).is_err());
+        assert!(Nutexb::new_from_rgba("bad\0name", 2, 2, &rgba, PixelLayout::Rgba8, false).is_err());
+    }
+
+    #[test]
+    fn real_footer_nutexb_to_bytes_matches_the_file() {
+        let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(
+            "../../../tmp/gvs-ws/ws/002chara/001gundam_001gundam_001/00/00/00/001gundam_001gundam_001_emi_diffuse.nutexb",
+        );
+        if !path.is_file() {
+            eprintln!("SKIP: emi_diffuse nutexb is not in the workspace");
+            return;
+        }
+        let original = std::fs::read(&path).unwrap();
+        let parsed = Nutexb::parse(&original).unwrap();
+        assert_eq!(parsed.to_bytes().unwrap(), original);
     }
 
     #[test]

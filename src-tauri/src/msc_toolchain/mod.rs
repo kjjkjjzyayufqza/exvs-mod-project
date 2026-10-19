@@ -300,19 +300,43 @@ pub fn decompile_msc(
     })
 }
 
+/// Refuse to replace a mission script whose own decompile does not compile
+/// back to the same bytes. A fresh output path is allowed.
+fn mission_overwrite_gate(output: &Path, profile: ScriptProfile) -> Result<(), String> {
+    if profile != ScriptProfile::Mission || !output.is_file() {
+        return Ok(());
+    }
+    let bytes = fs::read(output)
+        .map_err(|e| format!("MSC compile: failed to read {}: {e}", output.display()))?;
+    match mission_round_trip_status(&bytes)? {
+        MissionRoundTripStatus::Identical => Ok(()),
+        MissionRoundTripStatus::FunctionTableReordered => Err(format!(
+            "MSC compile: refusing to overwrite {}: decompile and compile reorder its function table",
+            output.display()
+        )),
+        MissionRoundTripStatus::Diverged { offset } => Err(format!(
+            "MSC compile: refusing to overwrite {}: decompile and compile first differ at byte {offset}",
+            output.display()
+        )),
+    }
+}
+
 #[tauri::command]
 pub fn compile_msc(input_path: String, output_path: String) -> Result<(), String> {
     let op = crate::console_color::StderrOp::start(
         "compile_msc",
         format!("Starting — input: {input_path}, output: {output_path}"),
     );
-    let profile = Path::new(&output_path)
+    let output = PathBuf::from(&output_path);
+    let profile = output
         .extension()
         .and_then(|e| e.to_str())
         .and_then(ScriptProfile::from_extension)
         .unwrap_or(ScriptProfile::Unit);
     op.finish(
-        compile_file_with_profile(input_path.as_ref(), output_path.as_ref(), false, profile),
+        mission_overwrite_gate(&output, profile).and_then(|_| {
+            compile_file_with_profile(input_path.as_ref(), output_path.as_ref(), false, profile)
+        }),
         |_| format!("wrote {output_path}"),
     )
 }

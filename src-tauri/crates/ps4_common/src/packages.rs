@@ -29,8 +29,8 @@ use serde::Serialize;
 use crate::error::{Error, Result};
 use crate::names::{hash_name, parse_hash, sanitize_segment, ArchiveName, NameBook};
 use crate::workspace::{
-    archives_root, capture_baseline, diff_baseline, discover_packages, join_relative, load_baseline, locate_archive,
-    mod_output_path, relative_to, save_baseline, Baseline, PackageChanges, PACKAGE_SEARCH_DEPTH,
+    archives_root, capture_baseline_file, diff_baseline_file, discover_packages, join_relative, load_baseline_file,
+    locate_archive, mod_output_path, relative_to, save_baseline_file, Baseline, PackageChanges, PACKAGE_SEARCH_DEPTH,
 };
 
 /// What the shared bookkeeping needs to know about a game's package folders.
@@ -39,6 +39,27 @@ pub trait PackageFormat: Sync {
     fn manifest_name(&self) -> &'static str;
     /// File name of the change baseline kept beside the manifest.
     fn state_name(&self) -> &'static str;
+    /// Where this package's manifest lives. Default: inside the package folder.
+    fn manifest_path(&self, package_dir: &Path) -> PathBuf {
+        package_dir.join(self.manifest_name())
+    }
+    /// Where this package's change baseline lives. Default: inside the package folder.
+    fn state_path(&self, package_dir: &Path) -> PathBuf {
+        package_dir.join(self.state_name())
+    }
+    /// True when `dir` is a package folder of this format.
+    fn is_package_dir(&self, package_dir: &Path) -> bool {
+        self.manifest_path(package_dir).is_file()
+    }
+    /// Package folders below `workspace`. Default: a folder that holds [`Self::manifest_name`].
+    fn locate_packages(&self, workspace: &Path) -> Vec<PathBuf> {
+        let manifest = self.manifest_name();
+        discover_packages(workspace, manifest, PACKAGE_SEARCH_DEPTH)
+    }
+    /// When false, status lists packages and never reports a dirty baseline.
+    fn tracks_changes(&self) -> bool {
+        true
+    }
     /// Stem of the extracted source (`EB3A9691` for `archives/EB/EB3A9691.bin`).
     fn source_name(&self, package_dir: &Path) -> Result<String>;
     /// Package-relative paths of every file the rebuild reads.
@@ -48,21 +69,21 @@ pub trait PackageFormat: Sync {
 /// Take a new baseline (after extraction, a repack, or an explicit "mark clean").
 pub fn refresh_baseline(format: &dyn PackageFormat, package_dir: &Path, reason: &str) -> Result<Baseline> {
     let files = format.tracked_files(package_dir)?;
-    let baseline = capture_baseline(package_dir, format.manifest_name(), &files, reason)?;
-    save_baseline(package_dir, format.state_name(), &baseline)?;
+    let baseline = capture_baseline_file(package_dir, &format.manifest_path(package_dir), &files, reason)?;
+    save_baseline_file(&format.state_path(package_dir), &baseline)?;
     Ok(baseline)
 }
 
 /// Pending edits of one package since its baseline.
 pub fn package_changes(format: &dyn PackageFormat, package_dir: &Path) -> Result<PackageChanges> {
     let files = format.tracked_files(package_dir)?;
-    let baseline = load_baseline(package_dir, format.state_name())?;
-    diff_baseline(package_dir, format.manifest_name(), &files, baseline.as_ref())
+    let baseline = load_baseline_file(&format.state_path(package_dir))?;
+    diff_baseline_file(package_dir, &format.manifest_path(package_dir), &files, baseline.as_ref())
 }
 
 /// Package folders of a workspace.
 pub fn find_packages(format: &dyn PackageFormat, workspace: &Path) -> Vec<PathBuf> {
-    discover_packages(workspace, format.manifest_name(), PACKAGE_SEARCH_DEPTH)
+    format.locate_packages(workspace)
 }
 
 /// Package folders of a workspace grouped by the hash of their source.
@@ -96,7 +117,35 @@ pub struct PackageStatus {
 /// Change state of one package; `relative` is computed against `workspace`.
 pub fn package_status(format: &dyn PackageFormat, workspace: &Path, dir: &Path) -> PackageStatus {
     let relative = relative_to(workspace, dir);
-    let source_name = format.source_name(dir).unwrap_or_default();
+    let source_name = match format.source_name(dir) {
+        Ok(name) => name,
+        Err(error) => {
+            return PackageStatus {
+                dir: dir.to_string_lossy().into_owned(),
+                relative,
+                source_name: String::new(),
+                has_baseline: false,
+                dirty: false,
+                manifest_changed: false,
+                change_count: 0,
+                sample: Vec::new(),
+                error: Some(error.to_string()),
+            };
+        }
+    };
+    if !format.tracks_changes() {
+        return PackageStatus {
+            dir: dir.to_string_lossy().into_owned(),
+            relative,
+            source_name,
+            has_baseline: false,
+            dirty: false,
+            manifest_changed: false,
+            change_count: 0,
+            sample: Vec::new(),
+            error: None,
+        };
+    }
     match package_changes(format, dir) {
         Ok(changes) => PackageStatus {
             dir: dir.to_string_lossy().into_owned(),
@@ -149,7 +198,7 @@ pub fn choose_package_dir(
     explicit: bool,
 ) -> PathBuf {
     let dir = join_relative(workspace, relative);
-    if explicit || !dir.join(format.manifest_name()).is_file() {
+    if explicit || !format.is_package_dir(&dir) {
         return dir;
     }
     let owner = format.source_name(&dir).ok().and_then(|name| parse_hash(&name));
@@ -161,7 +210,7 @@ pub fn choose_package_dir(
 
 /// Refuse to clear a folder that is neither empty nor a package.
 pub fn ensure_replaceable(format: &dyn PackageFormat, package_dir: &Path) -> Result<()> {
-    if !package_dir.exists() || package_dir.join(format.manifest_name()).is_file() {
+    if !package_dir.exists() || format.is_package_dir(package_dir) {
         return Ok(());
     }
     let empty = std::fs::read_dir(package_dir)
@@ -378,6 +427,7 @@ pub fn repack_targets(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::workspace::capture_baseline;
 
     struct Fake;
 
@@ -497,6 +547,67 @@ mod tests {
         let raw = repack_targets(Path::new("/ws/sample"), "sample", "fhm", false, Some(Path::new("/mod")));
         assert!(raw.mod_path.is_none());
         assert!(raw.beside.ends_with("ws/sample.fhm"));
+    }
+
+    struct Sidecar;
+
+    impl PackageFormat for Sidecar {
+        fn manifest_name(&self) -> &'static str {
+            "unused.json"
+        }
+        fn state_name(&self) -> &'static str {
+            "unused.state.json"
+        }
+        fn manifest_path(&self, package_dir: &Path) -> PathBuf {
+            let mut name = package_dir.file_name().unwrap_or_default().to_os_string();
+            name.push("_structure.json");
+            package_dir.parent().unwrap_or(package_dir).join(name)
+        }
+        fn state_path(&self, package_dir: &Path) -> PathBuf {
+            self.manifest_path(package_dir).with_file_name(format!(
+                "{}_state.json",
+                package_dir.file_name().unwrap_or_default().to_string_lossy()
+            ))
+        }
+        fn locate_packages(&self, workspace: &Path) -> Vec<PathBuf> {
+            crate::workspace::discover_package_dirs(workspace, PACKAGE_SEARCH_DEPTH, &|dir| self.is_package_dir(dir))
+        }
+        fn source_name(&self, package_dir: &Path) -> Result<String> {
+            let text = std::fs::read_to_string(self.manifest_path(package_dir)).map_err(|error| Error::io("side", error))?;
+            Ok(text.trim().to_string())
+        }
+        fn tracked_files(&self, package_dir: &Path) -> Result<Vec<String>> {
+            let mut files: Vec<String> = std::fs::read_dir(package_dir)
+                .map_err(|error| Error::io("side", error))?
+                .flatten()
+                .map(|entry| entry.file_name().to_string_lossy().into_owned())
+                .filter(|name| name.ends_with(".bin"))
+                .collect();
+            files.sort();
+            Ok(files)
+        }
+    }
+
+    #[test]
+    fn sidecar_manifest_is_found_beside_the_package_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        let ws = dir.path();
+        let pkg = ws.join("012list/character_list");
+        std::fs::create_dir_all(&pkg).unwrap();
+        std::fs::write(pkg.join("0000.bin"), b"data").unwrap();
+        std::fs::write(ws.join("012list/character_list_structure.json"), "AAAAAAAA").unwrap();
+
+        let found = find_packages(&Sidecar, ws);
+        assert_eq!(found, vec![pkg.clone()]);
+        assert!(ensure_replaceable(&Sidecar, &pkg).is_ok());
+        let picked = choose_package_dir(&Sidecar, ws, "012list/character_list", Some(0xDFD38C70), false);
+        assert!(picked.ends_with("012list/character_list_DFD38C70"));
+
+        refresh_baseline(&Sidecar, &pkg, "extract").unwrap();
+        let state = ws.join("012list/character_list_state.json");
+        assert!(state.is_file());
+        assert!(!pkg.join("unused.state.json").exists());
+        assert!(!package_changes(&Sidecar, &pkg).unwrap().is_dirty());
     }
 
     #[test]

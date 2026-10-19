@@ -23,7 +23,7 @@ import type { Ps4EditorContext } from "../../ps4-common/workspace/Ps4Workspace";
 import { gvsApi } from "../api";
 import { useGvsStore } from "../store";
 import type { GvsTableDocument, GvsTableView } from "../types";
-import { ArchiveGate, archiveCaption, useOpenArchive } from "./ArchiveGate";
+import { ArchiveGate, ArchiveReextractButton, archiveCaption, useForceExtract, useOpenArchive } from "./ArchiveGate";
 import { EditorError, EditorFrame, EditorNote, PathLine } from "./EditorFrame";
 import { GvsTableEditor } from "./GvsTableEditor";
 import { replayEdits, sameRows } from "./tableModel";
@@ -47,6 +47,7 @@ export function GvsTableTab({ title, sources, context, extraMeta }: GvsTableTabP
   const packageChanged = useGvsStore((state) => state.packageChanged);
   const fileChanged = useGvsStore((state) => state.fileChanged);
   const openArchive = useOpenArchive(context.openPackage);
+  const reextract = useForceExtract((dir) => context.openPackage(dir));
 
   const schemas = useAsync(() => gvsApi.tableSchemas(), []);
   const [schemaId, setSchemaId] = useState(sources[0]);
@@ -166,6 +167,14 @@ export function GvsTableTab({ title, sources, context, extraMeta }: GvsTableTabP
 
   const actions = (
     <>
+      {current && current.archive.packages.length > 0 ? (
+        <ArchiveReextractButton
+          archive={current.archive}
+          onOpen={(dir) => context.openPackage(dir)}
+          onDone={() => setNonce((value) => value + 1)}
+          disabled={saving}
+        />
+      ) : null}
       <Button size="sm" variant="outline" onClick={() => setNonce((value) => value + 1)} disabled={!file || saving} className="inline-flex items-center gap-2">
         <RefreshCw className="h-4 w-4" />
         {t("editors.reload")}
@@ -195,6 +204,8 @@ export function GvsTableTab({ title, sources, context, extraMeta }: GvsTableTabP
         editable={!saving}
         onChange={setDraft}
         onOpenArchive={(hash) => void openArchive(hash)}
+        onReextract={(hash) => void reextract.requestHash(hash)}
+        reextractBusy={reextract.busy}
       />
     );
 
@@ -210,6 +221,7 @@ export function GvsTableTab({ title, sources, context, extraMeta }: GvsTableTabP
       }
       actions={actions}
     >
+      {reextract.dialog}
       {body}
     </EditorFrame>
   );

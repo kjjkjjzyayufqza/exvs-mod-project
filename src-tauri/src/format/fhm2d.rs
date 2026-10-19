@@ -100,6 +100,57 @@ impl ExtractLayout {
     }
 }
 
+/// `gvs_chate` is the misspelling of `gvs_chara` (`002chara`). An optional
+/// 8-digit archive hash may be glued on (`gvs_chara7C45E54C`) or separated
+/// with an underscore (`gvs_effect_871E708B`).
+fn normalize_format_key(value: &str) -> String {
+    let mut key = value
+        .trim()
+        .to_ascii_lowercase()
+        .replace('-', "_")
+        .replace(' ', "_");
+    if let Some(rest) = key.strip_prefix("fhm2d_") {
+        key = rest.to_string();
+    }
+    if let Some(at) = key.find("gvs_chate") {
+        key.replace_range(at..at + "gvs_chate".len(), "gvs_chara");
+    }
+    if let Some(rest) = key.strip_prefix("gvs_") {
+        key = rest.to_string();
+    }
+    const PREFIXES: &[&str] = &[
+        "character_param",
+        "character_cost",
+        "striker_table",
+        "all_nutexb",
+        "stage_list",
+        "exvs_common",
+        "character",
+        "chara",
+        "effect",
+        "sound",
+        "motion",
+        "param",
+        "list",
+        "msc",
+    ];
+    if key.len() > 9 && key.as_bytes()[key.len() - 9] == b'_' {
+        let hash = &key[key.len() - 8..];
+        let head = &key[..key.len() - 9];
+        if hash.chars().all(|ch| ch.is_ascii_hexdigit()) && PREFIXES.contains(&head) {
+            return head.to_string();
+        }
+    }
+    if key.len() > 8 {
+        let hash = &key[key.len() - 8..];
+        let head = &key[..key.len() - 8];
+        if hash.chars().all(|ch| ch.is_ascii_hexdigit()) && PREFIXES.contains(&head) {
+            return head.to_string();
+        }
+    }
+    key
+}
+
 impl Fhm2dFormat {
     pub fn from_opt_str(value: Option<&str>) -> Result<Option<Self>, String> {
         match value {
@@ -112,16 +163,9 @@ impl Fhm2dFormat {
     ///
     /// Accepts short names (`motion`, `character_param`) and legacy `fhm2d_*` ids.
     pub fn parse_cli(value: &str) -> Result<Self, String> {
-        let normalized = value
-            .trim()
-            .to_ascii_lowercase()
-            .replace('-', "_")
-            .replace(' ', "_");
-        let key = normalized
-            .strip_prefix("fhm2d_")
-            .unwrap_or(normalized.as_str());
-        match key {
-            "character" => Ok(Self::Character),
+        let key = normalize_format_key(value);
+        match key.as_str() {
+            "character" | "chara" => Ok(Self::Character),
             "exvs_common" | "exvscommon" => Ok(Self::ExvsCommon),
             "effect" => Ok(Self::Effect),
             "all_nutexb" | "allnutexb" => Ok(Self::AllNutexb),
@@ -141,7 +185,7 @@ impl Fhm2dFormat {
     }
 
     pub fn supported_type_list() -> &'static str {
-        "character, exvs_common, effect, motion, msc, sound, character_param, character_cost, striker_table, all_nutexb, stage_list, list"
+        "character, chara, gvs_chara, gvs_effect, gvs_sound, gvs_motion, exvs_common, effect, motion, msc, sound, character_param, character_cost, striker_table, all_nutexb, stage_list, list"
     }
 
     pub fn as_cli_str(self) -> &'static str {

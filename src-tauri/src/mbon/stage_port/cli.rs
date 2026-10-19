@@ -92,6 +92,13 @@ enum Command {
         #[arg(long)]
         output: PathBuf,
     },
+    /// Prepare the Scene Editor repack input in `--output` (copy, texture redistribution,
+    /// pre-repack validation, structure rebuild) without packing, for an external packer.
+    Workspace {
+        stage_dir: PathBuf,
+        #[arg(long)]
+        output: PathBuf,
+    },
     /// Decode a nutexb to PNG (visual checks of converted textures).
     NutexbPng { nutexb: PathBuf, png: PathBuf },
     /// Print one numatb as ssbh_data JSON (template inspection).
@@ -290,6 +297,20 @@ pub fn run(args: impl Iterator<Item = String>) -> Result<String, String> {
                 return Err(format!("pre-repack validation failed:\n{}", messages.join("\n")));
             }
             to_json(&result)
+        }
+        Command::Workspace { stage_dir, output } => {
+            std::fs::create_dir_all(&output).map_err(|error| format!("{}: {error}", output.display()))?;
+            let workspace = crate::format::fhm2d_stage::prepare_stage_repack_workspace(&stage_dir, &output)?;
+            if !workspace.validation.valid {
+                let messages: Vec<String> = workspace
+                    .validation
+                    .errors
+                    .iter()
+                    .map(|error| format!("[{}] {}", error.phase, error.message))
+                    .collect();
+                return Err(format!("pre-repack validation failed:\n{}", messages.join("\n")));
+            }
+            to_json(&workspace)
         }
         Command::NutexbPng { nutexb, png } => {
             crate::nutexb_lib::export_nutexb_to_png(&nutexb.to_string_lossy(), &png.to_string_lossy())?;

@@ -10,6 +10,7 @@
  */
 
 import {
+  LEGACY_MISSION_SCRIPT_EXTENSION,
   MISSION_SCRIPT_EXTENSION,
   type MscWorkspaceMode,
 } from "../../utils/mscWorkspaceUtils";
@@ -47,7 +48,12 @@ export function getMscFileRole(
 ): MscFileRole {
   const lower = name.toLowerCase();
   if (mode === "traditional" && lower.endsWith(".bin")) return "script";
-  if (mode === "mission" && lower.endsWith(MISSION_SCRIPT_EXTENSION)) return "script";
+  if (
+    mode === "mission" &&
+    (lower.endsWith(MISSION_SCRIPT_EXTENSION) || lower.endsWith(LEGACY_MISSION_SCRIPT_EXTENSION))
+  ) {
+    return "script";
+  }
   if (mode === "unit" && SCRIPT_EXTENSIONS.some((ext) => lower.endsWith(ext))) return "script";
   if (lower.endsWith(".resolved.md")) return "resolved";
   if (lower.endsWith(".c")) return "c";
@@ -75,10 +81,16 @@ export interface MscSlotStatus extends MscPackSlot {
 export function computeMissionSlotStatuses(fileNames: readonly string[]): MscSlotStatus[] {
   const present = new Set(fileNames.map((name) => name.toLowerCase()));
   return fileNames
-    .filter((name) => name.toLowerCase().endsWith(MISSION_SCRIPT_EXTENSION))
+    .filter((name) => {
+      const lower = name.toLowerCase();
+      return lower.endsWith(MISSION_SCRIPT_EXTENSION) || lower.endsWith(LEGACY_MISSION_SCRIPT_EXTENSION);
+    })
     .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
     .map((sourceName, index) => {
-      const stem = sourceName.slice(0, -MISSION_SCRIPT_EXTENSION.length);
+      const lower = sourceName.toLowerCase();
+      const stem = lower.endsWith(MISSION_SCRIPT_EXTENSION)
+        ? sourceName.slice(0, -MISSION_SCRIPT_EXTENSION.length)
+        : sourceName.slice(0, -LEGACY_MISSION_SCRIPT_EXTENSION.length);
       const decompiledName = `${stem}.c`;
       const logName = `${stem}.txt`;
       return {

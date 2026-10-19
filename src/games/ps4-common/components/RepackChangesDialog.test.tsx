@@ -93,4 +93,30 @@ describe("repack changes dialog", () => {
     expect(adapter.markClean).toHaveBeenCalledTimes(2);
     expect(adapter.repack).not.toHaveBeenCalled();
   });
+
+  it("lists every package and hides mark-clean when changes are not tracked", async () => {
+    const adapter = createFakeAdapter({
+      game: "gvs",
+      tracksChanges: false,
+      workspaceStatus: vi.fn(async () => statuses),
+    });
+    render(
+      <RepackChangesDialog
+        adapter={adapter}
+        open
+        onOpenChange={() => {}}
+        workspace={WORKSPACE}
+        modRoot=""
+        setModRoot={() => {}}
+        onChanged={() => {}}
+      />,
+    );
+    expect(await screen.findByText("012list/stage_list")).toBeInTheDocument();
+    expect(screen.getByText("012list/character_list")).toBeInTheDocument();
+    expect(screen.getByText("legacy/EB3A9691")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Mark clean" })).not.toBeInTheDocument();
+    expect(screen.queryByText("2 changed files")).not.toBeInTheDocument();
+    const checks = screen.getAllByRole("checkbox") as HTMLInputElement[];
+    expect(checks.map((check) => check.checked)).toEqual([false, false, false]);
+  });
 });

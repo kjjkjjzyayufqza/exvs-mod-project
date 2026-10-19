@@ -114,7 +114,7 @@ eboot loader `sub_6E80D0`:
 | --- | --- | --- |
 | 0 | model pack (alias of entry 1, size word 0) | `FHM ` |
 | 1 | model pack: manifest, NUD models, VCL collision | `FHM ` |
-| 2 | object definitions, one nested pack per object kind | `FHM ` |
+| 2 | object definitions: alias header (entry 0 = entry 1), then one nested pack per object kind | `FHM ` |
 | 3 | placement text (`obj` / `eff` lines) | text |
 | 4 | model textures | `NTP3` |
 | 5 | environment cube maps | `NTP3` (caps2 0xFE00) |
@@ -268,6 +268,13 @@ practice stage `hit_vcl` is the ±900 floor, its `wall_vcl` the ±500 walls.
 
 ### 5.5 Objects (root entry 2)
 
+Entry 0 of the object pack is an alias header, exactly like root entries 0 / 1:
+size word 0 and the offset of entry 1. The object kinds are entries 1..N, and
+`obj,<n>` names entry `n + 1`. Every MB and MBON stage has the header (104
+packs with objects; the object-less MB practice pack keeps only the header as
+one empty blob). Before 2026-10-19 the parser read entry 0 as kind 0, so every
+`obj` line used the model of the kind before it; see 9.2c.
+
 One nested pack per object kind. Child 0 is `cns` key text:
 
 ```
@@ -295,7 +302,8 @@ eff,<EFFECT_ID>,x,y,z,rx,ry,rz,sx,sy,sz,<name>,dly,<delay>,int,<interval>,pid,<i
 Rotations are degrees (90.0, 196.2 ... occur); scales up to 200 occur. The
 eboot parser is `sub_714640` (`sdw`, `pid`, `pps`, `cns` immediates). It
 keeps each line in a 0x2E8-byte record: +0x04 kind (1 `obj`, 2 `eff`), +0x08
-object index (or the CRC-32 of the effect id), +0x0C position, +0x18 rotation
+object index `n` (object pack entry `n + 1`, 5.5; or the CRC-32 of the effect
+id), +0x0C position, +0x18 rotation
 (times π/180), +0x24 scale.
 
 How the record is used:
@@ -307,10 +315,11 @@ How the record is used:
   position. So `obj` scales (20 in Heliopolis, 10 in the EXTREME stages,
   2.5/1/2.5 in the Colony Laser stage ...) have no effect in MBON, and the port
   drops them (`ignoredPlacementScales` counts them per stage).
-* Object geometry and object VCL share one object space that is not always
-  centred: Heliopolis object 5 (and its roof piece, object 7) sits around
-  (119, 26, −230), so the drawn building lands 260 units from its placement
-  position, in MBON and in the port alike.
+* Object geometry and object VCL share one object space. Kinds placed at a
+  real position are centred on the origin; kinds placed at (0, 0, 0) carry
+  world-space geometry (Heliopolis `BFbuild`, kind 4, around (119, 26, −230)).
+  The earlier note that Heliopolis object 5 is "off-centre by design" read the
+  object table one entry early (5.5, 9.2c).
 * OB composes `VDK_ROTATION_*` in an order that is not traced yet; the Scene
   Editor uses three.js XYZ (Rx·Ry·Rz). Y-only rotations (Heliopolis and most
   stages) are the same in both orders. Multi-axis `obj` rotations exist in
@@ -622,7 +631,7 @@ The converted textures themselves match the NTP3 source pixel for pixel
 | No shadows on the map | shipped base / object materials carry `ReceiveShadow = true` (FeStandard 157 of 202, every `vstgStandard_Blend2VC_*`); the port's `vstgStandard_VertexColor` recipe had none | `ReceiveShadow = true` on opaque field and object materials |
 | Outer models translucent (practice outer floor rings `transp_far1`, solid teal grid in the MBON shadPS4 screenshot) | blend factors follow Smash Forge `NudEnums` (src 1 / 5 = SrcAlpha, dst 1 = OneMinusSrcAlpha), but the flags nibble `0x00F0_0000` decides what the texture alpha is: nibbles 1..3 coverage (cutouts, decals), 0 and 4..A masks (over 42 stages none of their textures is mostly opaque in alpha; blended nibble-4/5 textures have median alpha 0.02..0.05). The port used every alpha as coverage and dropped the vertex alpha | masked materials use the `_o` (alpha 255) texture; blended and alpha-tested meshes write the NUD vertex alpha into `HalfFloat2_0.w` (shipped `vsngTransparent_BeforeEffect` meshes carry a varying `w`, mean 0.73), so the outer floor fades towards the horizon as in MBON |
 | Sky too bright and blue (in game only) | `vsngSkydomeFog` adds the template's stage fog; shipped sky domes (`stage252`, `201stage201`, `210stage210`, `0x16F73C97`) use `vsngSkydome`. Texture formats match the shipped ones (sRGB BC3 / BC7) | sky domes use `vsngSkydome` |
-| Some Heliopolis objects misplaced | not identified yet (known: objects 0 / 1 animated, frozen in bind pose near x −1800; object 5 off-centre by design) | waiting for the object folders |
+| Some Heliopolis objects misplaced | object table read one entry early: every `obj` line drew the kind before it (9.2c) | parser fixed 2026-10-19; stages need a re-port |
 
 ### 9.2b Second in-game test (owner, 2026-10-10)
 
@@ -637,6 +646,71 @@ Open:
 The mesh names (`SKY_OPQ_*`) are an authoring convention only: neither the
 strings nor their CRC-32 occur in `vsac27_Release.exe`; the flags in the
 numshb carry the behaviour.
+
+### 9.2c Object index off by one (2026-10-19)
+
+Owner report: MB / MBON stages with few objects look right, stages with many
+objects place the wrong models.
+
+Cause: the object pack (root entry 2) starts with an alias header (5.5). The
+parser read entry 0 as kind 0, so `obj,<n>` used entry `n` instead of `n + 1`,
+the model of the kind before it. Stages with one kind were unaffected (entry 0
+and entry 1 are the same node). The OB side was right: `VDK_OBJECTNUMBER` is the
+content folder after `info` (`sub_1405CCE10` passes number + 1 into a list whose
+slot 0 is the base model; vanilla `201stage201` before / after pairs agree).
+
+Evidence:
+
+- 104 of 104 MB and MBON packs with objects have the header (same offset as
+  entry 1, size word 0); the object-less MB practice pack keeps only the header.
+- With entries 1.., the highest `obj` index names the last definition in 101 of
+  104 packs; with entries 0.., the last definition was never placed.
+- Geometry, MB African Desert: `tankL01..06` (six placements 250 apart) drew a
+  305 × 207 × 689 ship and now draw the 165 × 132 × 165 tank; `buildL01..03`
+  (placed at the origin) now draw the three blocks at x −148 / −50 / 48,
+  z −200; the ark pieces `ark2..7` now form three mirrored pairs.
+- Cross-check with the vanilla OB remake of the same stage (`209stage209`, pack
+  `0xF81C7B12`, stage list "アフリカ砂漠"): OB OBJECT rows paired with MB `obj`
+  lines by position alone (30 units); the fixed reading matches the OB model
+  size in 12 of 12 pairs (tank 163 × 128 × 163 vs 165 × 132 × 165, Lesseps
+  543 × 237 × 819 vs 555 × 237 × 821, factory 545 × 252 × 254), the old reading
+  in none. OB places one Archangel (at the `ark1` spot); the old reading drew the
+  Archangel hull three times (`ark1`, `ark2`, and `pos_fighter03` at the origin,
+  the map centre), the fixed reading once.
+- Geometry, MBON Heliopolis: the world-space building around (119, 26, −230)
+  is `BFbuild` (placed at the origin); before, it was drawn at the `pos_*`
+  placements of the next kind.
+
+Fix: `exvs_mbon::stage::object_definition_nodes` returns entries 1.. and fails
+unless entry 0 is the alias header or the lone empty blob (unit tests in
+`crates/mbon/src/stage.rs`). Every stage ported before the fix needs its objects
+re-ported. MB African Desert (`0x260A3F80`) was re-ported on 2026-10-19: a
+re-port with the old parser matched the editing folder byte for byte except
+`placement.csv` (its 25 EFFECT rows), so the `0/0` content was replaced by the
+fixed re-port and `0/1` plus the EFFECT rows were kept; backup in
+`local-note/stage-batch-20261011/backup-object-index-fix-20261019/`.
+
+The other 62 MB stages followed the same day: a dry run re-ported each one and
+required every non-object file and every shared texture of the editing folder to
+equal the fixed re-port (62 of 62 did), then the `0/0` content was replaced, the
+23 stages with `eff` lines got their effects (`ale_port stage`, 159 EFFECT rows,
+80 EFXBN), and each stage was packed with `mbon_stage_port rehearse` (the
+project's Rust packer, not `compression.js`), gated with `ale_port check` and
+re-read (folder order, placement bytes, effect-folder file count). The packs went
+to `E:\XB\mod\001stage` and the game folder `E:\OBHK0.3_v27\data\x64\mod`
+(124 copies, MD5-checked; the previous `001stage` packs are in
+`local-note/stage-batch-20261011/objfix-20261019/backup-packs/`, the editing
+folders in `.../objfix-20261019/backup/`). The 42 MBON stages are still the old
+ports.
+
+Owner's in-game result (2026-10-19): African Desert about 80% right with two tanks
+reported missing (static data has all eight; open); all MB stages: placements and
+effects about 70% right, some still slightly off. Measured candidates (none
+confirmed in game) are listed in `docs/olea-effect-research/in-game-tests.md`
+"Open items after test 4": multi-axis rotation order (23 `obj` lines), the dropped
+`obj` scale (480 lines in 18 MB stages; MB's own scale consumer never audited),
+object programs (883 lines with `pid` ≠ 0, frozen), program-started effects (80
+lines), breakables.
 
 ### 9.3 Checks
 

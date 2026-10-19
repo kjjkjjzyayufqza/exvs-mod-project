@@ -22,7 +22,7 @@ const root: GvsNode = {
   children: [
     {
       node: "folder",
-      name: "00",
+      name: "0",
       fields,
       children: [
         { node: "item", fields, file: 0 },
@@ -44,8 +44,8 @@ const member = (index: number, path: string, kind: GvsMemberView["kind"]): GvsMe
   listings: 1,
 });
 const members = [
-  member(0, "00/model.numshb", "mesh"),
-  member(1, "00/body_col.nutexb", "nutexb"),
+  member(0, "0/model.numshb", "mesh"),
+  member(1, "0/body_col.nutexb", "nutexb"),
   member(2, "0.bscex", "msc"),
 ];
 
@@ -53,16 +53,16 @@ describe("GVS structure tree", () => {
   it("lists folders with readable labels", () => {
     expect(listFolders(root).map((folder) => [folder.label, folder.nodePath])).toEqual([
       ["/", []],
-      ["00", [0]],
+      ["0", [0]],
     ]);
   });
 
   it("flattens with expansion and indents children", () => {
     const collapsed = flattenTree(root, members, new Set(), "", "all");
-    expect(collapsed.map((row) => row.name)).toEqual(["00", "0.bscex"]);
+    expect(collapsed.map((row) => row.name)).toEqual(["0", "0.bscex"]);
     const open = flattenTree(root, members, defaultExpanded(root), "", "all");
     expect(open.map((row) => [row.name, row.depth])).toEqual([
-      ["00", 0],
+      ["0", 0],
       ["model.numshb", 1],
       ["body_col.nutexb", 1],
       ["0.bscex", 0],
@@ -71,7 +71,7 @@ describe("GVS structure tree", () => {
 
   it("filters flat by query and kind", () => {
     const textures = flattenTree(root, members, new Set(), "", "nutexb");
-    expect(textures.map((row) => row.name)).toEqual(["00/body_col.nutexb"]);
+    expect(textures.map((row) => row.name)).toEqual(["0/body_col.nutexb"]);
     const query = flattenTree(root, members, new Set(), "model", "all");
     expect(query.map((row) => row.nodePath)).toEqual([[0, 0]]);
   });

@@ -13,7 +13,8 @@
 import { useDeferredValue, useEffect, useMemo, useState, type MouseEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { openPath } from "@tauri-apps/plugin-opener";
-import { ChevronRight, FilePlus, FolderOpen, FolderPlus, Hammer, PackageOpen, Save, ShieldCheck } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronRight, FilePlus, FolderInput, FolderOpen, FolderPlus, Hammer, PackageOpen, Pencil, Save, ShieldCheck } from "lucide-react";
+import { runOperation } from "../../ps4-common/activity";
 import { EmptyState, ErrorNote, FilterField, HudButton, HudPanel, KindChip } from "../../ps4-common/components/Hud";
 import { VirtualList } from "../../ps4-common/components/VirtualList";
 import { baseName, formatBytes, shortDigest } from "../../ps4-common/format";
@@ -23,9 +24,28 @@ import { effectiveModRoot } from "../../ps4-common/workspaceStore";
 import { gvsApi } from "../api";
 import { GVS_KINDS, gvsShort, gvsTone } from "../kinds";
 import { useGvsStore, type GvsSelection } from "../store";
-import { defaultExpanded, flattenTree, listFolders, pathKey, targetFolder, type TreeRow } from "../tree";
+import { defaultExpanded, flattenTree, listFolders, nodeAt, pathKey, targetFolder, type TreeRow } from "../tree";
 import type { GvsKind, GvsPackageView } from "../types";
-import { GvsAddFileDialog, GvsAddFolderDialog } from "./GvsAddDialogs";
+import { GvsAddFileDialog, GvsAddFolderDialog, GvsMoveDialog, GvsRenameDialog, isCharaPackageDir } from "./GvsAddDialogs";
+
+function samePath(left: readonly number[], right: readonly number[]): boolean {
+  return left.length === right.length && left.every((part, index) => part === right[index]);
+}
+
+function isPrefix(prefix: readonly number[], path: readonly number[]): boolean {
+  return path.length >= prefix.length && prefix.every((part, index) => part === path[index]);
+}
+
+function pathAfterRemoval(path: readonly number[], removed: readonly number[]): number[] {
+  if (removed.length === 0) return [...path];
+  const parentLength = removed.length - 1;
+  if (path.length <= parentLength) return [...path];
+  const sharesParent = removed.slice(0, parentLength).every((part, index) => part === path[index]);
+  if (!sharesParent || path[parentLength] <= removed[parentLength]) return [...path];
+  const adjusted = [...path];
+  adjusted[parentLength] -= 1;
+  return adjusted;
+}
 
 /** Center pane: the archive structure (folders and items) plus verify / repack / add. */
 export function GvsPackagePanel({
@@ -45,12 +65,13 @@ export function GvsPackagePanel({
   const workspace = useGvsStore((state) => state.workspace);
   const modRoot = useGvsStore((state) => state.modRoot);
   const workspaceChanged = useGvsStore((state) => state.workspaceChanged);
+  const packageChanged = useGvsStore((state) => state.packageChanged);
 
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState<GvsKind | "all">("all");
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   const [expandedFor, setExpandedFor] = useState<string | null>(null);
-  const [dialog, setDialog] = useState<"file" | "folder" | null>(null);
+  const [dialog, setDialog] = useState<"file" | "folder" | "rename" | "move" | null>(null);
   const deferredQuery = useDeferredValue(query);
 
   const data = view.data;
@@ -73,6 +94,17 @@ export function GvsPackagePanel({
     () => (data ? targetFolder(data.manifest.root, selection?.nodePath) : []),
     [data, selection],
   );
+  const charaTree = packageDir ? isCharaPackageDir(packageDir) : false;
+  const selectedNode = data && selection ? nodeAt(data.manifest.root, selection.nodePath) : undefined;
+  const moveTargets = useMemo(() => {
+    if (!data || !selection || !selectedNode) return [];
+    const parent = selection.nodePath.slice(0, -1);
+    return folders.filter((folder) => {
+      if (samePath(folder.nodePath, parent)) return false;
+      if (selectedNode.node === "folder" && isPrefix(selection.nodePath, folder.nodePath)) return false;
+      return true;
+    });
+  }, [folders, selection, selectedNode]);
 
   const { busy, verifyNow, repack, repackAs } = usePackageActions({
     game: "gvs",
@@ -95,6 +127,32 @@ export function GvsPackagePanel({
     onVerified: setVerify,
     onRepacked: workspaceChanged,
   });
+
+  const reorder = async (delta: number) => {
+    if (!packageDir || !data || !selection || selection.nodePath.length === 0) return;
+    const parent = selection.nodePath.slice(0, -1);
+    const index = selection.nodePath[selection.nodePath.length - 1];
+    const folder = nodeAt(data.manifest.root, parent);
+    if (!folder || folder.node !== "folder") return;
+    const next = index + delta;
+    if (next < 0 || next >= folder.children.length) return;
+    const order = folder.children.map((_, child) => child);
+    const swapped = order[index];
+    order[index] = order[next];
+    order[next] = swapped;
+    const manifest = await runOperation("gvs", t("treeEdit.reordering"), () => gvsApi.reorderChildren(packageDir, parent, order));
+    if (manifest) {
+      select({ nodePath: [...parent, next], file: selection.file });
+      packageChanged();
+    }
+  };
+
+  const selectedLabel =
+    selectedNode?.node === "folder"
+      ? selectedNode.name
+      : selectedNode && data
+        ? baseName(data.members[selectedNode.file]?.path ?? "")
+        : "";
 
   if (!packageDir) {
     return (
@@ -175,6 +233,18 @@ export function GvsPackagePanel({
           <HudButton icon={<FolderPlus />} disabled={!data} onClick={() => setDialog("folder")}>
             {t("package.addFolder")}
           </HudButton>
+          {charaTree ? (
+            <>
+              <HudButton icon={<Pencil />} disabled={!selectedNode} onClick={() => setDialog("rename")}>
+                {t("treeEdit.rename")}
+              </HudButton>
+              <HudButton icon={<FolderInput />} disabled={!selectedNode || moveTargets.length === 0} onClick={() => setDialog("move")}>
+                {t("treeEdit.move")}
+              </HudButton>
+              <HudButton icon={<ArrowUp />} disabled={!selectedNode} label={t("treeEdit.up")} onClick={() => void reorder(-1)} />
+              <HudButton icon={<ArrowDown />} disabled={!selectedNode} label={t("treeEdit.down")} onClick={() => void reorder(1)} />
+            </>
+          ) : null}
           <HudButton icon={<FolderOpen />} label={tc("package.reveal")} onClick={() => void openPath(packageDir)} />
         </>
       }
@@ -254,6 +324,33 @@ export function GvsPackagePanel({
               onCreated({ nodePath: path, file: null });
             }}
           />
+          {charaTree && selection && selectedNode ? (
+            <>
+              <GvsRenameDialog
+                open={dialog === "rename"}
+                onOpenChange={(open) => setDialog(open ? "rename" : null)}
+                packageDir={packageDir}
+                nodePath={selection.nodePath}
+                initialName={selectedLabel}
+                onRenamed={packageChanged}
+              />
+              <GvsMoveDialog
+                open={dialog === "move"}
+                onOpenChange={(open) => setDialog(open ? "move" : null)}
+                packageDir={packageDir}
+                nodePath={selection.nodePath}
+                folders={moveTargets}
+                label={selectedLabel}
+                onMoved={(folderPath) => {
+                  if (!data) return;
+                  const folder = nodeAt(data.manifest.root, folderPath);
+                  const childCount = folder && folder.node === "folder" ? folder.children.length : 0;
+                  select({ nodePath: [...pathAfterRemoval(folderPath, selection.nodePath), childCount], file: selection.file });
+                  packageChanged();
+                }}
+              />
+            </>
+          ) : null}
         </>
       ) : null}
     </HudPanel>

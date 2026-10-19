@@ -15,7 +15,9 @@ doctest = false
 [[bin]]
 name = "gvs_tool"
 path = "src/bin/gvs_tool.rs"
-test = false
+# `run` is crate-private. The write tests live in this file and call it.
+# `cargo test -p exvs_gvs --bin gvs_tool` does not link app.exe.
+test = true
 
 [dependencies]
 exvs_ps4_common = { path = "../ps4_common" }

@@ -143,7 +143,8 @@ describe("GVS Single FHM2D page", () => {
   it("repacks into the configured mod folder through gvs_repack", async () => {
     await renderPage();
     fireEvent.mouseDown(screen.getByRole("tab", { name: "Repack" }));
-    expect(await screen.findByText("Not tracked yet")).toBeInTheDocument();
+    expect((await screen.findAllByText(MOD_PATH)).length).toBeGreaterThan(0);
+    expect(screen.queryByText("Not tracked yet")).not.toBeInTheDocument();
     expect(invokeMock).toHaveBeenCalledWith("gvs_repack_targets", { package: PACKAGE, modRoot: MOD_ROOT });
     fireEvent.click(screen.getByRole("button", { name: "Repack" }));
     await waitFor(() =>

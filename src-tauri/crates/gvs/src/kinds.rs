@@ -83,6 +83,7 @@ pub enum GvsKind {
     Shell,
     SpriteFrames,
     Havok,
+    Rgdprm,
     Nus3,
     Nuf,
     Lmb,
@@ -113,6 +114,7 @@ impl GvsKind {
             Self::Shell => "Shell (SHLL)",
             Self::SpriteFrames => "Sprite frames (KPKP)",
             Self::Havok => "Havok tagfile",
+            Self::Rgdprm => "Rigid param (rgdprm)",
             Self::Nus3 => "NUS3 audio bank",
             Self::Nuf => "NUF effect",
             Self::Lmb => "LMB layout",
@@ -171,16 +173,18 @@ pub fn classify(bytes: &[u8]) -> GvsKind {
     if bytes.get(4..8) == Some(b"TAG0") {
         return GvsKind::Havok;
     }
-    match bytes.get(..4).unwrap_or(bytes) {
+    let body = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(bytes);
+    match body.get(..4).unwrap_or(body) {
         b"EFXB" => GvsKind::Effect,
         b"BSFO" => GvsKind::Bsfo,
         b"JNTT" => GvsKind::JointTable,
+        b"RGDL" => GvsKind::Rgdprm,
         b"SHLL" => GvsKind::Shell,
         b"KPKP" => GvsKind::SpriteFrames,
         b"NUS3" => GvsKind::Nus3,
         b"NUF\0" => GvsKind::Nuf,
         b"LMB\0" => GvsKind::Lmb,
-        [0xEF, 0xBB, 0xBF, _] => GvsKind::Text,
+        _ if body.len() != bytes.len() => GvsKind::Text,
         _ => GvsKind::Binary,
     }
 }
@@ -191,6 +195,9 @@ pub fn extension_for(type_id: u32, bytes: &[u8]) -> &'static str {
         return extension_for_type(type_id);
     }
     match classify(bytes) {
+        // Header word 0x08 == 0x2FD is the mission script profile (OB .mismsexc).
+        // Unit scripts keep .mscsb; a three-script unit folder is renamed later.
+        GvsKind::Msc if bytes.get(8..12) == Some(&[0xFD, 0x02, 0x00, 0x00]) => "mismsexc",
         GvsKind::Msc => "mscsb",
         GvsKind::Effect => "efxbn",
         GvsKind::Bsfo => "bsfo",
@@ -198,11 +205,67 @@ pub fn extension_for(type_id: u32, bytes: &[u8]) -> &'static str {
         GvsKind::Shell => "shl",
         GvsKind::SpriteFrames => "kpkp",
         GvsKind::Havok => "hkt",
+        GvsKind::Rgdprm => "rgdprm",
         GvsKind::Nus3 => "nus3bank",
         GvsKind::Nuf => "nuf",
         GvsKind::Lmb => "lmb",
         GvsKind::Text => "txt",
         _ => "bin",
+    }
+}
+
+/// Workspace folder for one member.
+///
+/// Container type ids win, matching `extension_for`. Type 0 uses the content
+/// magic. Field and record tables stay `.bin` but leave the generic binary
+/// folder.
+pub fn group_folder(type_id: u32, bytes: &[u8]) -> &'static str {
+    match type_id {
+        0x0A => "shader",
+        0x0B => "image",
+        0x0C => "skeleton",
+        0x0D => "material",
+        0x0E => "mesh",
+        0x0F => "model",
+        0x11 => "animation",
+        0x13 => "helper",
+        0x14 => "sound",
+        0x17 => "dynamics",
+        0x18 => "effect_library",
+        0x19 => "render_pipeline",
+        _ => group_folder_for_kind(classify(bytes), bytes),
+    }
+}
+
+fn group_folder_for_kind(kind: GvsKind, bytes: &[u8]) -> &'static str {
+    match kind {
+        GvsKind::Nutexb => "image",
+        GvsKind::Skeleton => "skeleton",
+        GvsKind::Mesh => "mesh",
+        GvsKind::Model => "model",
+        GvsKind::Material => "material",
+        GvsKind::Animation => "animation",
+        GvsKind::Helper => "helper",
+        GvsKind::Shader => "shader",
+        GvsKind::EffectLibrary => "effect_library",
+        GvsKind::RenderPipeline => "render_pipeline",
+        GvsKind::Dynamics => "dynamics",
+        GvsKind::Ssbh => "ssbh",
+        GvsKind::Msc => "msc",
+        GvsKind::Effect => "effect",
+        GvsKind::Bsfo => "bsfo",
+        GvsKind::JointTable => "joint",
+        GvsKind::Shell => "shell",
+        GvsKind::SpriteFrames => "sprite",
+        GvsKind::Havok => "havok",
+        GvsKind::Rgdprm => "rgdprm",
+        GvsKind::Nus3 => "sound",
+        GvsKind::Nuf => "nuf",
+        GvsKind::Lmb => "lmb",
+        GvsKind::Text => "text",
+        GvsKind::Empty => "empty",
+        GvsKind::Binary if crate::table::is_table(bytes) => "table",
+        GvsKind::Binary => "binary",
     }
 }
 
@@ -224,9 +287,30 @@ mod tests {
         ssbh.extend_from_slice(&[1, 0, 7, 0]);
         assert_eq!(classify(&ssbh), GvsKind::Model);
         assert_eq!(classify(&MSC_MAGIC), GvsKind::Msc);
+        assert_eq!(extension_for(0, &MSC_MAGIC), "mscsb");
+        let mut mission = MSC_MAGIC.to_vec();
+        mission.extend_from_slice(&[0xFD, 0x02, 0x00, 0x00]);
+        assert_eq!(extension_for(0, &mission), "mismsexc");
         assert_eq!(extension_for(0, b"EFXB...."), "efxbn");
         assert_eq!(extension_for(0, b"\x00\x02=\xbcTAG0"), "hkt");
         assert_eq!(extension_for(0x11, b"anything"), "nuanmb");
         assert_eq!(classify(b""), GvsKind::Empty);
+    }
+
+    #[test]
+    fn group_folder_separates_images_tables_and_effects() {
+        assert_eq!(group_folder(0x0B, b"not-a-texture"), "image");
+        assert_eq!(group_folder(0, b"EFXBrest"), "effect");
+        assert_eq!(group_folder(0, &[0xA9, 0xB8, 0xAB, 0xCD]), "table");
+        assert_eq!(group_folder(0, b"BSFO"), "bsfo");
+        let mut bom_bsfo = vec![0xEF, 0xBB, 0xBF];
+        bom_bsfo.extend_from_slice(b"BSFOrest");
+        assert_eq!(classify(&bom_bsfo), GvsKind::Bsfo);
+        assert_eq!(group_folder(0, &bom_bsfo), "bsfo");
+        assert_eq!(extension_for(0, &bom_bsfo), "bsfo");
+        assert_eq!(group_folder(0, b"SHLL"), "shell");
+        assert_eq!(group_folder(0, b"JNTT"), "joint");
+        assert_eq!(group_folder(0x11, b"not-anim"), "animation");
+        assert_eq!(group_folder(0, b"\x01\x02"), "binary");
     }
 }

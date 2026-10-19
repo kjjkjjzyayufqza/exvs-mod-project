@@ -191,6 +191,35 @@ export function RepackPanel({ adapter, workspace, modRoot, setModRoot }: RepackP
         : pending.dirty
           ? t("single.pending", { count: pending.changeCount })
           : t("single.clean");
+  const packageFacts: Array<readonly [string, ReactNode]> = [];
+  if (summary.data) {
+    packageFacts.push(
+      [t("single.info.source"), summary.data.sourceName],
+      [t("single.info.hash"), targets.data?.hashName ?? "-"],
+      [t("single.info.original"), summary.data.sourcePath ?? "-"],
+      [
+        t("single.info.layout"),
+        summary.data.container
+          ? t("single.info.container", { count: summary.data.count })
+          : t("single.info.payload", { count: summary.data.count }),
+      ],
+    );
+    if (adapter.tracksChanges) {
+      packageFacts.push([
+        t("single.info.changes"),
+        <span key="changes" className="inline-flex items-center gap-1.5">
+          {pending?.dirty ? <span className="h-2 w-2 rounded-full bg-yellow-400" aria-hidden /> : null}
+          {pendingText}
+        </span>,
+      ]);
+    }
+    packageFacts.push([
+      t("single.info.verify"),
+      verified
+        ? `${verified.identical ? t("package.verifyIdentical") : t("package.verifyModified")} (${shortDigest(verified.digest)})`
+        : t("package.unverified"),
+    ]);
+  }
 
   return (
     <div className="space-y-4">
@@ -276,7 +305,9 @@ export function RepackPanel({ adapter, workspace, modRoot, setModRoot }: RepackP
                 onPick={setModRoot}
                 placeholder={t("modRoot.placeholder", { path: modTarget || "_out" })}
               />
-              <p className="text-xs text-muted-foreground">{t("modRoot.hint", { path: modTarget || "-" })}</p>
+              <p className="text-xs text-muted-foreground">
+                {t(game === "gvs" ? "modRoot.hintGvs" : "modRoot.hint", { path: modTarget || "-" })}
+              </p>
             </div>
           </SectionBlock>
 
@@ -332,32 +363,7 @@ export function RepackPanel({ adapter, workspace, modRoot, setModRoot }: RepackP
                 {t("loading")}
               </SectionNote>
             ) : summary.data ? (
-              <FactList
-                rows={[
-                  [t("single.info.source"), summary.data.sourceName],
-                  [t("single.info.hash"), targets.data?.hashName ?? "-"],
-                  [t("single.info.original"), summary.data.sourcePath ?? "-"],
-                  [
-                    t("single.info.layout"),
-                    summary.data.container
-                      ? t("single.info.container", { count: summary.data.count })
-                      : t("single.info.payload", { count: summary.data.count }),
-                  ],
-                  [
-                    t("single.info.changes"),
-                    <span key="changes" className="inline-flex items-center gap-1.5">
-                      {pending?.dirty ? <span className="h-2 w-2 rounded-full bg-yellow-400" aria-hidden /> : null}
-                      {pendingText}
-                    </span>,
-                  ],
-                  [
-                    t("single.info.verify"),
-                    verified
-                      ? `${verified.identical ? t("package.verifyIdentical") : t("package.verifyModified")} (${shortDigest(verified.digest)})`
-                      : t("package.unverified"),
-                  ],
-                ]}
-              />
+              <FactList rows={packageFacts} />
             ) : null}
           </SectionBlock>
         </SectionPanel>

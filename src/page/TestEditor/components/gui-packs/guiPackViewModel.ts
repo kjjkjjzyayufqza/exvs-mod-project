@@ -263,6 +263,34 @@ export function guiPackIdentity(pack: { structureJsonPath: string; folderPath: s
   };
 }
 
+/**
+ * One extracted `009gui` pack (a HUD screen, skin, or image), ready for the
+ * single-pack repack dialog. Absent until the pack is in the workspace with
+ * both a folder and a structure JSON.
+ */
+export function guiContentPackIdentity(
+  status: Pick<GuiPackStatus, "source" | "folderPath" | "structureJsonPath"> | null | undefined,
+): WorkspacePackIdentity | null {
+  if (!status || status.source !== "workspace") return null;
+  const folderPath = status.folderPath?.trim() ?? "";
+  const structureJsonPath = status.structureJsonPath?.trim() ?? "";
+  if (!folderPath || !structureJsonPath) return null;
+  const hashFolderName = folderPath.replace(/\\/g, "/").split("/").filter(Boolean).at(-1);
+  if (!hashFolderName) return null;
+  return guiPackIdentity({ folderPath, structureJsonPath });
+}
+
+/** Click handler for packing one extracted `009gui` pack, or nothing when it is not extracted. */
+export function requestExtractedPackRepack(
+  status: Pick<GuiPackStatus, "source" | "folderPath" | "structureJsonPath"> | null | undefined,
+  onRequest: ((pack: WorkspacePackIdentity) => void) | undefined,
+): (() => void) | undefined {
+  if (!onRequest) return undefined;
+  const identity = guiContentPackIdentity(status);
+  if (!identity) return undefined;
+  return () => onRequest(identity);
+}
+
 /** `<pack folder>/__convert`, where texture conversions keep their files. */
 export function guiPackConvertDir(folderPath: string): string {
   const separator = folderPath.includes("\\") ? "\\" : "/";

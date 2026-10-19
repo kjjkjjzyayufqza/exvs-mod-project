@@ -17,6 +17,7 @@ import { formatBytes, hex } from "../ps4-common/format";
 import type { ArchivePreview, Ps4GameAdapter } from "../ps4-common/gameAdapter";
 import { gvsApi } from "./api";
 import { gvsShort, gvsTone } from "./kinds";
+import { loadSceneScriptTitles } from "./missionScripts";
 import type { GvsInspection } from "./types";
 
 export const GVS_WORKSPACE_ROUTE = "/GvsWorkspace";
@@ -81,14 +82,18 @@ export function useGvsAdapter(): Ps4GameAdapter {
       code: "GVS",
       workspaceRoute: GVS_WORKSPACE_ROUTE,
       sourceExtensions: ["bin"],
-      listPackages: async (root) =>
-        (await gvsApi.listPackages(root)).map((item) => ({
+      tracksChanges: false,
+      listPackages: async (root) => {
+        const items = await gvsApi.listPackages(root);
+        const sceneTitles = await loadSceneScriptTitles(root);
+        return items.map((item) => ({
           dir: item.dir,
           relative: item.relative,
           sourceName: item.sourceName,
-          title: item.title,
+          title: item.title ?? sceneTitles.get(item.sourceName.trim().toUpperCase()) ?? null,
           detail: t("tree.files", { count: item.fileCount }),
-        })),
+        }));
+      },
       extract: async (source, root, overwrite, name) => {
         const report = await gvsApi.extract(source, root, overwrite, name);
         return { packageDir: report.packageDir, files: report.fileCount, bytes: report.bytesWritten };
@@ -110,7 +115,7 @@ export function useGvsAdapter(): Ps4GameAdapter {
       },
       packageStatus: (packageDir, workspace) => gvsApi.packageStatus(packageDir, workspace),
       workspaceStatus: (workspace) => gvsApi.workspaceStatus(workspace),
-      markClean: (packageDir) => gvsApi.markClean(packageDir),
+      markClean: async () => undefined,
       repackTargets: (packageDir, modRoot) => gvsApi.repackTargets(packageDir, modRoot),
       repack: async (packageDir, output, modRoot) => {
         const report = await gvsApi.repack(packageDir, output, modRoot);

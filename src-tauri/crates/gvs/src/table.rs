@@ -30,10 +30,12 @@
 //! and keep every untouched offset, which keeps undeclared references valid.
 
 use std::collections::HashSet;
+use std::fs;
+use std::path::{Path, PathBuf};
 
 use exvs_ps4_common::binio::{slice, u32_le};
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+pub use serde_json::Value;
 
 use crate::obf;
 use crate::{Error, Result};
@@ -433,4 +435,124 @@ fn relocate_text(out: &mut [u8], columns: &[Column], row_count: usize, table: &R
         }
     }
     Ok(())
+}
+
+/// Archive file indexes of the nine ammo members, in pack order.
+/// Index 552 ([`CHARACTERPARAM_AMMO_INDEX`] in this list) is characterparam.
+/// Display names may be English. The lookup key is the archive file index.
+pub const AMMO_STEMS: [u32; 9] = [549, 550, 551, 552, 553, 554, 555, 558, 559];
+
+/// Item index of characterparam inside [`AMMO_STEMS`].
+pub const CHARACTERPARAM_AMMO_INDEX: usize = 3;
+
+/// One ammo member. `stem` is the archive file index (`"552"`).
+/// `relative_path` is the manifest path and is display-only.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AmmoMember {
+    pub stem: String,
+    pub relative_path: String,
+}
+
+/// The nine ammo files, in [`AMMO_STEMS`] order, keyed by archive file index
+/// in the package manifest. A missing index is an error. The on-disk name is
+/// not consulted.
+pub fn list_ammo_members(package_dir: &Path) -> Result<Vec<AmmoMember>> {
+    if !package_dir.is_dir() {
+        return Err(Error::io(
+            package_dir.display(),
+            std::io::Error::new(std::io::ErrorKind::NotFound, "package directory is missing"),
+        ));
+    }
+    let manifest = crate::package::load_manifest(package_dir)?;
+    let mut members = Vec::with_capacity(AMMO_STEMS.len());
+    for stem in AMMO_STEMS {
+        let Some(file) = manifest.files.get(stem as usize) else {
+            return Err(Error::invalid(format!("ammo stem {stem} is missing")));
+        };
+        members.push(AmmoMember {
+            stem: stem.to_string(),
+            relative_path: file.path.replace('\\', "/"),
+        });
+    }
+    Ok(members)
+}
+
+/// Read one ammo file. Field tables return the `read_table` document.
+/// `558` and any other non-field magic return the table error. Nothing is skipped.
+pub fn read_ammo_table(bytes: &[u8]) -> Result<TableDocument> {
+    let document = read_table(bytes, &[])?;
+    if document.family != TableFamily::Field {
+        let magic = u32_le(bytes, 0)?;
+        return Err(Error::format(format!("0x{magic:08X} is not a GVS field table magic")));
+    }
+    Ok(document)
+}
+
+/// Replace one cell through `write_table` and write that file only.
+pub fn write_ammo_cell(package_dir: &Path, stem: &str, row_id: u32, column: usize, value: &Value) -> Result<Vec<u8>> {
+    let wanted = parse_ammo_stem(stem)?;
+    let member = list_ammo_members(package_dir)?
+        .into_iter()
+        .find(|member| member.stem == wanted.to_string())
+        .ok_or_else(|| Error::invalid(format!("ammo stem {wanted} is missing")))?;
+    let path = package_file(package_dir, &member.relative_path)?;
+    let original = fs::read(&path).map_err(|error| Error::io(path.display(), error))?;
+    let document = read_ammo_table(&original)?;
+    let row_index = document
+        .rows
+        .iter()
+        .position(|row| row.id == row_id)
+        .ok_or_else(|| Error::invalid(format!("row id {row_id} is not in {}", member.relative_path)))?;
+    if document.rows[row_index].cells.len() != document.columns.len() {
+        return Err(Error::invalid(format!(
+            "row id {row_id} in {} has {} cells for {} columns",
+            member.relative_path,
+            document.rows[row_index].cells.len(),
+            document.columns.len()
+        )));
+    }
+    if column >= document.columns.len() {
+        return Err(Error::invalid(format!(
+            "column {column} is outside the {} columns of {}",
+            document.columns.len(),
+            member.relative_path
+        )));
+    }
+    let mut rows = document.rows;
+    let mut cells = rows[row_index].cells.clone();
+    cells[column] = value.clone();
+    let id = rows[row_index].id;
+    let source = rows[row_index].source;
+    rows[row_index] = TableRow { id, source, cells };
+    let edited = TableDocument { rows, ..document };
+    let written = write_table(&original, &edited, &[])?;
+    fs::write(&path, &written).map_err(|error| Error::io(path.display(), error))?;
+    Ok(written)
+}
+
+fn parse_ammo_stem(stem: &str) -> Result<u32> {
+    if stem.is_empty() || !stem.bytes().all(|byte| byte.is_ascii_digit()) {
+        return Err(Error::invalid(format!("'{stem}' is not one of the nine ammo stems")));
+    }
+    let value = stem
+        .parse::<u32>()
+        .map_err(|_| Error::invalid(format!("'{stem}' is not one of the nine ammo stems")))?;
+    if !AMMO_STEMS.contains(&value) {
+        return Err(Error::invalid(format!("ammo stem {value} is not one of the nine ammo stems")));
+    }
+    Ok(value)
+}
+
+fn package_file(package_dir: &Path, relative: &str) -> Result<PathBuf> {
+    if relative.is_empty() {
+        return Err(Error::invalid("ammo path is empty"));
+    }
+    let mut path = package_dir.to_path_buf();
+    for part in relative.split('/') {
+        if part.is_empty() || part == "." || part == ".." || part.contains('\\') {
+            return Err(Error::invalid(format!("'{relative}' is not a safe package-relative path")));
+        }
+        path.push(part);
+    }
+    Ok(path)
 }

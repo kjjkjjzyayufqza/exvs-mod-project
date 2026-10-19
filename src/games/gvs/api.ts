@@ -25,6 +25,8 @@ import type {
   GvsInspection,
   GvsPackageItem,
   GvsPackageView,
+  GvsManifest,
+  GvsModelBundleView,
   GvsParamTable,
   GvsRepackReport,
   GvsSchemaInfo,
@@ -54,7 +56,6 @@ export const gvsApi = {
   workspaceStatus: (workspace: string) => invoke<PackageStatus[]>("gvs_workspace_status", { workspace }),
   packageStatus: (packageDir: string, workspace?: string) =>
     invoke<PackageStatus>("gvs_package_status", { package: packageDir, workspace: workspace ?? null }),
-  markClean: (packageDir: string) => invoke<void>("gvs_mark_clean", { package: packageDir }),
   repackTargets: (packageDir: string, modRoot?: string) =>
     invoke<RepackTargets>("gvs_repack_targets", { package: packageDir, modRoot: modRoot ?? null }),
   listPackages: (workspace: string) => invoke<GvsPackageItem[]>("gvs_list_packages", { workspace }),
@@ -72,6 +73,16 @@ export const gvsApi = {
     invoke<void>("gvs_remove_node", { package: packageDir, nodePath }),
   replaceFile: (packageDir: string, fileIndex: number, source: string) =>
     invoke<string>("gvs_replace_file", { package: packageDir, fileIndex, source }),
+  renameNode: (packageDir: string, nodePath: number[], name: string) =>
+    invoke<GvsManifest>("gvs_rename_node", { package: packageDir, nodePath, name }),
+  moveNode: (packageDir: string, nodePath: number[], folderPath: number[]) =>
+    invoke<GvsManifest>("gvs_move_node", { package: packageDir, nodePath, folderPath }),
+  reorderChildren: (packageDir: string, folderPath: number[], order: number[]) =>
+    invoke<GvsManifest>("gvs_reorder_children", { package: packageDir, folderPath, order }),
+  setFolderFields: (packageDir: string, nodePath: number[], nameHash: number, link: number) =>
+    invoke<GvsManifest>("gvs_set_folder_fields", { package: packageDir, nodePath, nameHash, link }),
+  setTypeId: (packageDir: string, fileIndex: number, typeId: number) =>
+    invoke<GvsManifest>("gvs_set_type_id", { package: packageDir, fileIndex, typeId }),
   textureInfo: (path: string) => invoke<GvsTextureInfo>("gvs_texture_info", { path }),
   texturePreview: (path: string, maxSide: number) => invokeBytes("gvs_texture_preview", { path, maxSide }),
   textureExport: (path: string, output: string, format: "png" | "dds") =>
@@ -105,6 +116,15 @@ export const gvsApi = {
   units: (workspace: string, sourceRoot: string) =>
     invoke<GvsUnitEntry[]>("gvs_units", { workspace, sourceRoot: sourceRoot || null }),
   paramTables: (packageDir: string) => invoke<GvsParamTable[]>("gvs_param_tables", { package: packageDir }),
+  modelBundle: (packageDir: string) => invoke<GvsModelBundleView>("gvs_model_bundle", { package: packageDir }),
+  modelBundleReplaceModel: (packageDir: string, index: number, source: string) =>
+    invoke<number>("gvs_model_bundle_replace_model", { package: packageDir, index, source }),
+  modelBundleSaveParam: (packageDir: string, index: number, rowId: number, column: number, value: number) =>
+    invoke<number>("gvs_model_bundle_save_param", { package: packageDir, index, rowId, column, value }),
+  modelBundleWriteMotion: (packageDir: string, index: number, finalFrame: number) =>
+    invoke<number>("gvs_model_bundle_write_motion", { package: packageDir, index, finalFrame }),
+  modelBundleReplaceOther: (packageDir: string, index: number, source: string) =>
+    invoke<number>("gvs_model_bundle_replace_other", { package: packageDir, index, source }),
   bsfoRead: (path: string) => invoke<GvsBsfoView>("gvs_bsfo_read", { path }),
   bsfoWrite: (path: string, edit: GvsBsfoEdit) => invoke<GvsBsfoView>("gvs_bsfo_write", { path, edit }),
 };

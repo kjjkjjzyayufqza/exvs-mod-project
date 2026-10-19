@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { join } from "@tauri-apps/api/path";
 import { openPath } from "@tauri-apps/plugin-opener";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { Download, FileBox, FolderOpen, Images, RefreshCw, Upload } from "lucide-react";
+import { Download, FileBox, FolderOpen, Images, Package, RefreshCw, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
 
@@ -29,7 +29,7 @@ import {
 } from "./GuiPackViewParts";
 import { useGuiPackFolderPlan } from "./useGuiPackFolderPlan";
 import { guiPackRowHeight, guiPackThumbDecodeSize } from "./guiPackThumbSettings";
-import { exportPngNames, guiPackConvertDir, guiPackIdentity, pngFileNameFor } from "./guiPackViewModel";
+import { exportPngNames, guiContentPackIdentity, guiPackConvertDir, guiPackIdentity, pngFileNameFor } from "./guiPackViewModel";
 import { useGuiPackStatuses } from "./useGuiPackStatuses";
 
 const TEXTURES_DIMENSIONS = { width: 760, height: 680, minWidth: 520, minHeight: 440 };
@@ -52,6 +52,7 @@ type GuiPackTexturesDialogProps = {
   context: GuiPackContext;
   onClose: () => void;
   onPackMutated?: (pack: WorkspacePackIdentity) => void;
+  onRequestFhm2dRepack?: (pack: WorkspacePackIdentity) => void;
   /** The pack moved into the workspace (extracted). */
   onPackExtracted?: (dplid: number) => void;
 };
@@ -61,6 +62,7 @@ export function GuiPackTexturesDialog({
   context,
   onClose,
   onPackMutated,
+  onRequestFhm2dRepack,
   onPackExtracted,
 }: GuiPackTexturesDialogProps) {
   const { t } = useTranslation("test-gui-packs");
@@ -81,6 +83,7 @@ export function GuiPackTexturesDialog({
 
   const structureJsonPath = status?.source === "workspace" ? status.structureJsonPath : null;
   const folderPath = status?.source === "workspace" ? status.folderPath : null;
+  const contentPackIdentity = guiContentPackIdentity(status);
   const packagePath = packagePathDraft ?? guiPackPackagePath(dplid) ?? "";
   const hashSuffix = formatDplid(dplid).slice(2).toLowerCase();
   const baseExtractName = sanitizeFhm2dStructureName(mapping?.name ?? `ob_${hashSuffix}`);
@@ -400,6 +403,19 @@ export function GuiPackTexturesDialog({
               onClick={() => void openPath(folderPath)}
             >
               <FolderOpen className="h-3.5 w-3.5" />
+            </Button>
+          ) : null}
+          {contentPackIdentity && onRequestFhm2dRepack ? (
+            <Button
+              size="sm"
+              variant="outline"
+              className="h-7 px-2 text-xs"
+              title={t("textures.repackTitle")}
+              disabled={isBusy || isExtracting}
+              onClick={() => onRequestFhm2dRepack(contentPackIdentity)}
+            >
+              <Package className="mr-1 h-3.5 w-3.5" />
+              {t("textures.repack")}
             </Button>
           ) : null}
           {structureJsonPath ? (

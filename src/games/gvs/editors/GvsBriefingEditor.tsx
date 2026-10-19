@@ -26,7 +26,7 @@ import type { Ps4EditorContext } from "../../ps4-common/workspace/Ps4Workspace";
 import { gvsApi } from "../api";
 import { useGvsStore } from "../store";
 import type { GvsBsfoEdit, GvsBsfoSlot, GvsBsfoUnit } from "../types";
-import { ArchiveGate } from "./ArchiveGate";
+import { ArchiveGate, ArchiveReextractButton } from "./ArchiveGate";
 import { EditorError, EditorFrame, EditorNote, PathLine } from "./EditorFrame";
 import { parseCell } from "./tableModel";
 
@@ -260,6 +260,7 @@ export function GvsBriefingEditor({ title, context, switcher }: { title: string;
   const briefings = useMemo(() => (view.data?.members ?? []).filter((member) => member.kind === "bsfo"), [view.data]);
   const [selected, setSelected] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
+  const [extractNonce, setExtractNonce] = useState(0);
   const current = briefings.find((member) => member.path === selected) ?? briefings[0];
   const { onUnsavedChanges } = context;
   useEffect(() => onUnsavedChanges(dirty), [dirty, onUnsavedChanges]);
@@ -301,7 +302,7 @@ export function GvsBriefingEditor({ title, context, switcher }: { title: string;
         </div>
         <div className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-lg border p-4">
           {current ? (
-            <BriefingForm key={current.path} path={joinPath(packageDir, current.path)} onDirty={setDirty} />
+            <BriefingForm key={`${current.path}:${extractNonce}`} path={joinPath(packageDir, current.path)} onDirty={setDirty} />
           ) : (
             <EditorNote>{t("editors.briefing.none")}</EditorNote>
           )}
@@ -310,7 +311,15 @@ export function GvsBriefingEditor({ title, context, switcher }: { title: string;
     );
 
   return (
-    <EditorFrame title={title} meta={meta}>
+    <EditorFrame
+      title={title}
+      meta={meta}
+      actions={
+        location.data?.packages[0] && location.data.source ? (
+          <ArchiveReextractButton archive={location.data} onDone={() => setExtractNonce((value) => value + 1)} />
+        ) : null
+      }
+    >
       {body}
     </EditorFrame>
   );

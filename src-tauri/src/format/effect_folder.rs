@@ -21,6 +21,7 @@ use serde_json::{json, Value};
 
 use crate::fhm2d_memory_preview::{collect_texture_refs, load_matl_data};
 use crate::format::fhm2d::SubFileStructureEntry;
+use crate::format::fhm2d_pack_order::PackerRowOrder;
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -1460,21 +1461,21 @@ const EFXBN_BLOCK_STRIDE: usize = 0x370;
 
 /// `SEfxElementData.reserve_area[31]` at reflected offset 756, filling the block to `0x370`.
 const EFXBN_BLOCK_RESERVE_AREA_OFFSET: usize = 0x2f4;
-const EFXBN_BLOCK_RESERVE_AREA_LEN: usize = 31;
+pub(crate) const EFXBN_BLOCK_RESERVE_AREA_LEN: usize = 31;
 
 /// Size of one model-control (texture parameter) record.
 const EFXBN_MODEL_CONTROL_STRIDE: usize = 0xb8;
 
 /// The model control's own trailing reserve dwords, filling the record to `0xb8`.
 const EFXBN_MODEL_CONTROL_RESERVE_AREA_OFFSET: usize = 0x88;
-const EFXBN_MODEL_CONTROL_RESERVE_AREA_LEN: usize = 12;
+pub(crate) const EFXBN_MODEL_CONTROL_RESERVE_AREA_LEN: usize = 12;
 
 /// One curve key is an `(time, value)` float pair. Times run from 0 to 100.
 const EFXBN_CURVE_KEY_STRIDE: usize = 8;
 
 /// Curve references declared by `SEfxElementData` as `EfxElementKeyArrayInfo`
 /// (`{ uint size; uint curveIndex; }`) at their reflected offsets.
-const EFXBN_CONTROL_REFERENCE_FIELDS: [(&str, u32); 18] = [
+pub(crate) const EFXBN_CONTROL_REFERENCE_FIELDS: [(&str, u32); 18] = [
     ("spawnForm0", 0x58),
     ("spawnForm1", 0x60),
     ("spawnForm2", 0x68),
@@ -2028,7 +2029,6 @@ pub fn delete_effect_folder_entries(
         }
     }
     structure.sub_file_data = next_data;
-    reindex_sub_file_data(&mut structure.sub_file_data);
     write_structure_file(&structure_path, &mut structure, &forest)?;
 
     Ok(EffectFolderMutationResult {
@@ -2784,7 +2784,7 @@ fn write_structure_file(
     for node in forest {
         serialize_node(node, &mut flat);
     }
-    reindex_sub_file_data(&mut structure.sub_file_data);
+    order_rows_for_packer(&mut structure.sub_file_data, &mut flat)?;
     let obj = structure
         .value
         .as_object_mut()
@@ -3180,7 +3180,7 @@ fn is_inside_model(models: &[EffectFolderModel], file_index: i32) -> bool {
         .any(|model| model.files.iter().any(|file| file.file_index == file_index))
 }
 
-fn parse_efxbn_bytes(bytes: &[u8], path: &str) -> Result<EfxbnSummary, String> {
+pub(crate) fn parse_efxbn_bytes(bytes: &[u8], path: &str) -> Result<EfxbnSummary, String> {
     if bytes.len() < EFXBN_BLOCK_REGION_OFFSET {
         return Err(format!("EFXBN file too small: {} bytes", bytes.len()));
     }
@@ -3956,12 +3956,37 @@ fn next_file_index(entries: &[Value]) -> i32 {
         + 1
 }
 
-fn reindex_sub_file_data(entries: &mut [Value]) {
-    for (index, entry) in entries.iter_mut().enumerate() {
-        if let Some(obj) = entry.as_object_mut() {
-            obj.insert("index".to_string(), json!(index));
-        }
+/// Put the rows in the reference packer's order and number each one by its position, the way the
+/// packer addresses them (`fhm2d_pack_order`); the tree items follow their rows.
+fn order_rows_for_packer(
+    rows: &mut Vec<Value>,
+    tree: &mut [SubFileStructureEntry],
+) -> Result<(), String> {
+    let keys = rows
+        .iter()
+        .enumerate()
+        .map(|(position, row)| {
+            let file_index = value_file_index(row)
+                .ok_or_else(|| format!("SubFileData row {position} has no fileIndex"))?;
+            let file_type = row
+                .get("fileType")
+                .and_then(Value::as_str)
+                .ok_or_else(|| format!("SubFileData row {position} has no fileType"))?;
+            Ok((file_index, file_type))
+        })
+        .collect::<Result<Vec<_>, String>>()?;
+    let order = PackerRowOrder::new(&keys)?;
+    order.remap_tree(tree)?;
+    let mut ordered: Vec<Value> = order.rows.iter().map(|&row| rows[row].clone()).collect();
+    for (position, row) in ordered.iter_mut().enumerate() {
+        let obj = row
+            .as_object_mut()
+            .ok_or_else(|| format!("SubFileData row {position} is not an object"))?;
+        obj.insert("index".to_string(), json!(position));
+        obj.insert("fileIndex".to_string(), json!(position));
     }
+    *rows = ordered;
+    Ok(())
 }
 
 fn scan_source_model_files(source_dir: &Path) -> Result<Vec<PathBuf>, String> {
@@ -3988,8 +4013,24 @@ fn scan_source_model_files(source_dir: &Path) -> Result<Vec<PathBuf>, String> {
             }
         }
     }
-    files.sort();
+    files.sort_by(|a, b| {
+        model_part_rank(a)
+            .cmp(&model_part_rank(b))
+            .then_with(|| a.cmp(b))
+    });
     Ok(files)
+}
+
+/// `ModelDataSet::SetupNewFormat` loads a model folder in item order: the mesh binds the
+/// skeleton before it and the model throws unless a mesh came first. Shipped effect models list
+/// skeleton, mesh, model, joint table.
+fn model_part_rank(path: &Path) -> usize {
+    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+    let ext = extension_from_name(name);
+    [".nusktb", ".numatb", ".numshb", ".numdlb", ".jnttbl"]
+        .iter()
+        .position(|part| *part == ext)
+        .unwrap_or(5)
 }
 
 fn validate_model_ext_set(files: &[(Option<PathBuf>, String, String)]) -> Result<(), String> {

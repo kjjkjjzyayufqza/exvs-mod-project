@@ -17,11 +17,21 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import MscWorkspaceView from "@/page/TestEditor/components/msc-editor/MscWorkspaceView";
+import {
+  detectMscWorkspaceModeFromNames,
+  resolveMscScriptFolderPath,
+  type MscWorkspaceMode,
+} from "@/page/TestEditor/utils/mscWorkspaceUtils";
 import { runOperation } from "../../ps4-common/activity";
+import { readDir } from "@tauri-apps/plugin-fs";
+import { baseName, relativeTo } from "../../ps4-common/format";
 import type { Ps4EditorContext } from "../../ps4-common/workspace/Ps4Workspace";
 import { effectiveModRoot } from "../../ps4-common/workspaceStore";
 import { gvsApi } from "../api";
+import { gvsMissionPackageDir, isMissionScriptPackage } from "../missionScripts";
+import { useGvsMscNav } from "../mscNav";
 import { useGvsStore } from "../store";
+import { ArchiveReextractButton } from "./ArchiveGate";
 import { UnitBar, unitGate, useUnitArchive } from "./unitArchive";
 
 /**
@@ -37,41 +47,118 @@ export function GvsMscTab({ context }: { context: Ps4EditorContext }) {
   const workspaceChanged = useGvsStore((state) => state.workspaceChanged);
   const unitState = useUnitArchive("chara");
   const packageDir = unitState.packageDir;
-  const [folder, setFolder] = useState<string | null>(packageDir);
+  const missionDir = useGvsMscNav((state) => state.missionDir);
+  const missionTitle = useGvsMscNav((state) => state.missionTitle);
+  const missionNonce = useGvsMscNav((state) => state.missionNonce);
+  const [mode, setMode] = useState<MscWorkspaceMode>(() => (useGvsMscNav.getState().missionDir ? "mission" : "unit"));
+  const [unitFolder, setUnitFolder] = useState<string | null>(packageDir);
+  const [extractNonce, setExtractNonce] = useState(0);
 
-  useEffect(() => setFolder(packageDir), [packageDir]);
+  useEffect(() => setUnitFolder(packageDir), [packageDir]);
+  useEffect(() => {
+    if (missionNonce === 0) return;
+    setMode(missionDir ? "mission" : "unit");
+  }, [missionNonce, missionDir]);
 
+  const folder = mode === "mission" ? missionDir : unitFolder;
+
+  useEffect(() => {
+    if (!folder) return;
+    const packageDirForMission = gvsMissionPackageDir(folder);
+    let cancelled = false;
+    void (async () => {
+      const relative = relativeTo(workspace, packageDirForMission);
+      const pathLooksMission = relative ? isMissionScriptPackage(relative, missionTitle) : false;
+      try {
+        const scriptDir = await resolveMscScriptFolderPath(packageDirForMission, "mission");
+        const entries = await readDir(scriptDir);
+        if (cancelled) return;
+        const names = entries.filter((entry) => entry.isFile && entry.name).map((entry) => entry.name as string);
+        const detected = detectMscWorkspaceModeFromNames(names);
+        if (detected === "mission" || pathLooksMission) {
+          if (mode !== "mission") setMode("mission");
+          if (missionDir !== packageDirForMission) {
+            useGvsMscNav
+              .getState()
+              .openMission(packageDirForMission, missionTitle ?? baseName(packageDirForMission));
+          }
+        }
+      } catch {
+        if (!cancelled && pathLooksMission && mode !== "mission") {
+          setMode("mission");
+          if (missionDir !== packageDirForMission) {
+            useGvsMscNav
+              .getState()
+              .openMission(packageDirForMission, missionTitle ?? baseName(packageDirForMission));
+          }
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [folder, missionDir, missionTitle, mode, workspace]);
+  const repackDir = mode === "mission" ? missionDir : packageDir;
   const packageRepack = useMemo(
     () =>
-      packageDir
+      repackDir
         ? {
-            label: t("editors.msc.repack"),
+            label: t(mode === "mission" ? "editors.mission.repack" : "editors.msc.repack"),
             run: async () => {
-              const report = await runOperation("gvs", t("editors.msc.repacking"), () =>
-                gvsApi.repack(packageDir, undefined, effectiveModRoot(workspace, modRoot)),
+              const report = await runOperation("gvs", t(mode === "mission" ? "editors.mission.repacking" : "editors.msc.repacking"), () =>
+                gvsApi.repack(repackDir, undefined, effectiveModRoot(workspace, modRoot)),
                 { describe: (value) => value.outputPath },
               );
               if (report) workspaceChanged();
             },
           }
         : undefined,
-    [modRoot, packageDir, t, workspace, workspaceChanged],
+    [mode, modRoot, repackDir, t, workspace, workspaceChanged],
   );
 
-  const gate = unitGate(unitState, context, t("editors.unit.noUnits"), t("editors.loading"));
+  const gate = mode === "unit" ? unitGate(unitState, context, t("editors.unit.noUnits"), t("editors.loading")) : null;
+  const missionLabel = missionTitle || (missionDir ? baseName(missionDir) : "");
   return (
     <div className="flex h-full min-h-0 flex-col gap-2">
-      <UnitBar state={unitState} kind="chara" />
+      {mode === "unit" ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <UnitBar state={unitState} kind="chara" />
+          {unitState.archive?.packages[0] && unitState.archive.source ? (
+            <ArchiveReextractButton archive={unitState.archive} onDone={() => setExtractNonce((value) => value + 1)} />
+          ) : null}
+        </div>
+      ) : (
+        <div className="mt-2 text-xs text-muted-foreground">
+          {missionLabel ? t("editors.mission.current", { name: missionLabel }) : t("editors.mission.choose")}
+        </div>
+      )}
       {gate ?? (
         <div className="min-h-0 flex-1">
           <MscWorkspaceView
+            key={mode === "unit" ? `${folder ?? ""}:${extractNonce}` : (folder ?? "")}
             workspaceRoot={workspace}
             mscFolderPath={folder}
-            onMscFolderChange={setFolder}
+            onMscFolderChange={(path) => {
+              if (!path) return;
+              const packagePath = gvsMissionPackageDir(path);
+              const relative = relativeTo(workspace, packagePath);
+              if (relative && isMissionScriptPackage(relative, null)) {
+                useGvsMscNav.getState().openMission(packagePath, baseName(packagePath));
+                setMode("mission");
+                return;
+              }
+              if (mode === "mission") {
+                useGvsMscNav.getState().openMission(packagePath, null);
+                return;
+              }
+              setUnitFolder(path);
+            }}
             isActive={context.isActive}
             onUnsavedChanges={context.onUnsavedChanges}
-            workspaceDefaultPath={packageDir ?? workspace}
+            workspaceDefaultPath={folder ?? packageDir ?? workspace}
             packageRepack={packageRepack}
+            workspaceMode={mode}
+            onWorkspaceModeChange={setMode}
           />
         </div>
       )}

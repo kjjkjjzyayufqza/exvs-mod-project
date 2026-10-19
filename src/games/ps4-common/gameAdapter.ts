@@ -80,6 +80,11 @@ export interface Ps4GameAdapter {
   workspaceRoute: string;
   /** Extensions offered by the single-unpack file dialog. */
   sourceExtensions: readonly string[];
+  /**
+   * When true, packages keep a change baseline and the UI shows dirty state.
+   * GVS is false: the user picks any package to repack, and there is no mark-clean.
+   */
+  tracksChanges: boolean;
   listPackages: (workspace: string) => Promise<SourcePackageRow[]>;
   /** Extract into `<workspace>/<name>`; without `name` the game's name table decides. */
   extract: (source: string, workspace: string, overwrite: boolean, name?: string) => Promise<ExtractOutcome>;

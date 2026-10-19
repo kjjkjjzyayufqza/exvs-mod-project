@@ -42,6 +42,12 @@ function packageCount(node: FolderNode): number {
 
 const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
 
+/** A hash folder shows its scene title (`R001_001`) when the catalog knows one. */
+export function packageTreeLabel(folderName: string, title: string | null): string {
+  if (title && /^[0-9A-Fa-f]{8}$/.test(folderName)) return title;
+  return folderName;
+}
+
 /**
  * Flatten the workspace packages into tree rows: route folders from each
  * package's relative path (`012list/character_list`), folders before

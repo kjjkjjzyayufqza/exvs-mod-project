@@ -123,6 +123,7 @@ export function useMbonAdapter(): Ps4GameAdapter {
       code: "MBON",
       workspaceRoute: MBON_WORKSPACE_ROUTE,
       sourceExtensions: ["bin", "fhm"],
+      tracksChanges: true,
       listPackages: async (root) =>
         (await mbonApi.listPackages(root)).map((item) => ({
           dir: item.dir,
