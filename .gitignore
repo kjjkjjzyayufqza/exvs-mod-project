@@ -147,3 +147,7 @@ mcps/
 
 # Working research notes that are not ready for docs/. Local disk only.
 /local/notes/
+
+# Decompiled publisher code (tools/mbon_native_dump.py listings). Local disk only;
+# only the metadata summaries under docs/ are committed (ACCEPTABLE_USE.md).
+/local/mbon-native/
