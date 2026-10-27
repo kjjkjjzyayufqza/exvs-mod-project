@@ -352,9 +352,10 @@ Use `docs/` as the first source of project truth:
   the PS4 unit select builds its pages (`character_list` 7 versions,
   `sub_42CB10`, `CCharaIdUtil` class routing to `zako_list` / `boss_list`, image
   fallbacks to 1011), why unit ids stay original (eboot asset table), and
-  `tools/mbon_roster_mod.py` (+ `vs2_table.py`, `mbon_ntxl.py`) that adds 143
-  NPCs / bosses / battleships; section 10: the in-game crash on 80035 (voice
-  table parser `0x424680`), the exclusion rule and run 2.
+  `tools/mbon_roster_mod.py` (+ `vs2_table.py`, `mbon_ntxl.py`) that adds 133
+  NPCs / bosses; section 10: the in-game crash on 80035 (voice table parser
+  `0x424680`) and its exclusion rule; section 11: battleships (class flag
+  `0x20`, table `0xF0BF80`) hang the battle load on direct memory, excluded.
 - `docs/mbon-gvs/mbon-system-save.md` — MBON system save `memory.dat`: how it
   was decrypted (writer `0xB1C30`, readers `0xA3530` / `0xA44B0`), layout,
   xorshift128 keystream, HMAC-SHA384 digest, block registry, free battle
