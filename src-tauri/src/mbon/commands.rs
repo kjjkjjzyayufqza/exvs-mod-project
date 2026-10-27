@@ -364,7 +364,7 @@ pub async fn mbon_package_view(package: String) -> Result<MbonPackageView, Strin
 }
 
 /// Where a repack goes without an explicit output: the mod folder
-/// (`archives/XX/HASH.bin`) for game archives, beside the package otherwise.
+/// (`XX/HASH.bin`) for game archives, beside the package otherwise.
 fn default_output(package_dir: &Path, mod_root: Option<&str>) -> Result<PathBuf, String> {
     let mod_root = mod_root.filter(|path| !path.trim().is_empty()).map(Path::new);
     let targets = package::repack_targets(package_dir, mod_root).map_err(String::from)?;

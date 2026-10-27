@@ -325,7 +325,7 @@ Use `docs/` as the first source of project truth:
 - `docs/param-editor-typed-labels-notes.md` — typed Param Editor list labels
   (kind-7 string/offset) and Extract-to-Workspace behavior.
 - `docs/mbon-gvs/README.md` — isolated PS4 MBON / GVS workspaces: data init,
-  single unpack / repack, repack changes into `archives/XX/HASH.bin` mod
+  single unpack / repack, repack changes into `<mod>/XX/HASH.bin` mod
   folders, name tables, `mbon_tool` / `gvs_tool` CLI. Decision record
   `docs/adr/0010-mbon-gvs-isolated-workspaces.md`; handoff
   `docs/agent-sessions/2026-10-01-mbon-gvs-workspaces.md`. Provenance notices:
@@ -345,6 +345,15 @@ Use `docs/` as the first source of project truth:
   workspace gaps (`.mscsb` vs `.mismsexc`, `compile_msc` profile), and the
   eboot archive loader `sub_515A70` with the in-place `GundamV\mod`
   fallback patch design (not built or tested).
+- `docs/mbon-gvs/mbon-mod-folder.md` — MBON eboot archive loader
+  (`CFhm2BinderImpl` `0x3374F0`) and the `tools/mbon_eboot_mod_loader.py` patch
+  that opens `/app0/mod/XX/HASH.bin` first (game folder `CUSA15006\mod`).
+- `docs/mbon-gvs/mbon-roster-mod.md` — first MBON mod (`E:\XB\mbon_mod`): how
+  the PS4 unit select builds its pages (`character_list` 7 versions,
+  `sub_42CB10`, `CCharaIdUtil` class routing to `zako_list` / `boss_list`, image
+  fallbacks to 1011), why unit ids stay original (eboot asset table), and
+  `tools/mbon_roster_mod.py` (+ `vs2_table.py`, `mbon_ntxl.py`) that adds 146
+  NPCs / bosses / battleships.
 - `docs/olea-effect-research/README.md` — FB / MB / MBON **ALE effect system**
   (`ALEO`, byte-swapped `OELA` on PS4) research hub: `EIDX` / `ALEO` container
   layouts, element kind → particle class map, emitter and particle field semantics,

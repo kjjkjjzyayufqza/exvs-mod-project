@@ -17,14 +17,16 @@ VS2 / Over Boost research. Tooling: kjjkjjzyayufqza.
 | --- | --- | --- |
 | Game folder | The dumped game root (`CUSA15006`, `GundamV`) or its `archives` folder. Only read, and never listed: every archive is opened by its hash (`archives/XX/HASH.bin`). | Data init, Known content |
 | Workspace | A folder of its own that stores the mod files: extracted packages in route folders (e.g. `012list/character_list`) and every edit. It may not be the game folder, its `archives` folder, an `archives\XX` bucket, or a folder inside or around the game root; the page asks for a valid folder until one is set. | Workspace toolbar, Data init |
-| Mod output folder | Mirrors the game root: repacks land at `archives/XX/HASH.bin`. Default `<workspace>/_out`. | Repack changes, Single page |
+| Mod output folder | Repacks land at `XX/HASH.bin` (no `archives` directory), the layout a patched eboot opens first from `<game>/mod`. Default `<workspace>/_out`. | Repack changes, Single page |
 
 Every path input and dialog remembers its last choice in the app config
 (`settings.json`, the same store and `dialogDefaultPath` map the EXVS2
 Workspace uses), one entry per input, so it reopens where you left it.
 
-Copy the `archives` folder of the mod output over the game root (or point an
-emulator / file-redirect tool at it) to play the edited files.
+With the patched eboot of each game (GVS: [`mission-scripts.md`](mission-scripts.md)
+section 9; MBON: [`mbon-mod-folder.md`](mbon-mod-folder.md)) set the mod output
+folder to `<game>/mod`: the game opens `mod/XX/HASH.bin` first and the stock
+`archives/XX/HASH.bin` when no mod file exists.
 
 ## Workflow (mirrors OB)
 
@@ -175,9 +177,22 @@ Triad tab Mission scripts view, and how the eboot loads
 `GundamV\mod` folder that wins over the stock archives:
 [`mission-scripts.md`](mission-scripts.md).
 
+## MBON mod folder and roster mod
+
+The MBON eboot loads archives through the same FHM binder as GVS
+(`CFhm2BinderImpl`, text `0x3374F0`); `tools/mbon_eboot_mod_loader.py` patches it
+to open `/app0/mod/XX/HASH.bin` first:
+[`mbon-mod-folder.md`](mbon-mod-folder.md). The first MBON mod
+(`E:\XB\mbon_mod`, `tools/mbon_roster_mod.py`) adds every NPC, boss and
+battleship that has data (146 units) to the unit select; the PS4 select reads the
+VS2 lists (`character_list`, `zako_list`, `boss_list`), not the arcade
+`SCharacterList`: [`mbon-roster-mod.md`](mbon-roster-mod.md).
+
 ## Not covered yet
 
-* What the MBON unit archives listed by `SCharacterList` hold.
+* What the MBON unit archives listed by `SCharacterList` hold. On PS4 that list
+  is an arcade leftover; the unit port reads the eboot unit asset table and the
+  select reads the VS2 lists ([`mbon-roster-mod.md`](mbon-roster-mod.md)).
 * GVS: names of the record-table words that no IDA reader or data pattern
   explains yet (stage list flags, title plate kinds, trial set columns, raw
   path ID floats, the `090sound` mix tables). The version-2 `090sound`

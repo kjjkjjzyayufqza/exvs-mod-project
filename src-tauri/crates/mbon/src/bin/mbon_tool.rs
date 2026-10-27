@@ -92,7 +92,7 @@ enum Command {
         overwrite: bool,
     },
     /// Rebuild a package folder into an archive / payload file. Without an
-    /// output, `--mod-root` writes `archives/XX/HASH.bin` under that folder and
+    /// output, `--mod-root` writes `XX/HASH.bin` under that folder and
     /// otherwise the archive lands beside the package folder.
     Repack {
         package: PathBuf,

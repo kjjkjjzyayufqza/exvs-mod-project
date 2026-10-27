@@ -50,7 +50,7 @@ export const mbonApi = {
     invoke<RepackTargets>("mbon_repack_targets", { package: packageDir, modRoot: modRoot ?? null }),
   listPackages: (workspace: string) => invoke<MbonPackageItem[]>("mbon_list_packages", { workspace }),
   packageView: (packageDir: string) => invoke<MbonPackageView>("mbon_package_view", { package: packageDir }),
-  /** Without `output` the archive goes to `<modRoot>/archives/XX/HASH.bin` (or beside the package). */
+  /** Without `output` the archive goes to `<modRoot>/XX/HASH.bin` (or beside the package). */
   repack: (packageDir: string, output?: string, modRoot?: string) =>
     invoke<MbonRepackReport>("mbon_repack", { package: packageDir, output: output ?? null, modRoot: modRoot ?? null }),
   verify: (packageDir: string, modRoot?: string) =>

@@ -40,7 +40,7 @@ use exvs_ps4_common::error::{Error, Result};
 use exvs_ps4_common::names::{parse_hash, safe_relative_dir};
 use exvs_ps4_common::packages::{self as kit, PackageFormat, PackageStatus, RepackTargets};
 use exvs_ps4_common::provenance::{self, Provenance};
-use exvs_ps4_common::workspace::PackageChanges;
+use exvs_ps4_common::workspace::{mod_bucket_path, PackageChanges};
 use serde::{Deserialize, Serialize};
 
 use crate::fhm::{FhmContent, FhmDocument, FhmEntry, FhmNode, LOAD_CONTAINER};
@@ -470,17 +470,22 @@ pub fn mark_clean(package_dir: &Path) -> Result<()> {
     kit::refresh_baseline(&MbonFormat, package_dir, "clean").map(|_| ())
 }
 
-/// Output choices for a repack: beside the package folder, or inside a mod
-/// folder that mirrors the game root (`archives/XX/HASH.bin`).
+/// Output choices for a repack: beside the package folder, or `<mod>/XX/HASH.bin`
+/// (no `archives` directory), the layout the patched eboot opens first
+/// (`/app0/mod/XX/HASH.bin`, docs/mbon-gvs/mbon-mod-folder.md), as GVS does.
 pub fn repack_targets(package_dir: &Path, mod_root: Option<&Path>) -> Result<RepackTargets> {
     let manifest = load_manifest(package_dir)?;
-    Ok(kit::repack_targets(
+    let mut targets = kit::repack_targets(
         package_dir,
         &manifest.source_name,
         output_extension(&manifest),
         manifest.container.is_some(),
         mod_root,
-    ))
+    );
+    if let (Some(root), Some(hash), true) = (mod_root, parse_hash(&manifest.source_name), targets.mod_path.is_some()) {
+        targets.mod_path = Some(mod_bucket_path(root, hash).to_string_lossy().into_owned());
+    }
+    Ok(targets)
 }
 
 /// File extension of a rebuilt package: `bin` for containers, `fhm` for a
@@ -942,7 +947,7 @@ mod tests {
         let targets = repack_targets(&package, Some(&dir.path().join("mod"))).unwrap();
         assert!(targets.beside.ends_with("common/EB3A9691.bin"));
         let output = PathBuf::from(targets.mod_path.unwrap());
-        assert!(output.ends_with("mod/archives/EB/EB3A9691.bin"));
+        assert!(output.ends_with("mod/EB/EB3A9691.bin"));
         repack_package(&package, &output).unwrap();
         assert!(!package_changes(&package).unwrap().is_dirty());
 
