@@ -1,16 +1,18 @@
 # MBON roster mod: every NPC, boss and battleship in the unit select
 
-First MBON mod (2026-10-27). It makes the 146 non-playable units of PS4 MBON
-(CUSA15006) that have data appear in the unit select with their names and
-thumbnails. Workspace: `E:\XB\mbon_mod` (OB / GVS route-folder layout:
+First MBON mod (2026-10-27). It makes the 143 non-playable units of PS4 MBON
+(CUSA15006) that have data and load as a player unit appear in the unit select
+with their names and thumbnails. Workspace: `E:\XB\mbon_mod` (OB / GVS route-folder layout:
 `012list\character_list`, `010localizedtext\system`, ...). The four rebuilt
 archives go to the game's mod folder `E:\shadps4\PKG\CUSA15006\mod\XX\HASH.bin`,
 which the patched eboot loads first ([`mbon-mod-folder.md`](mbon-mod-folder.md)).
 
 Tool: `tools/mbon_roster_mod.py` (with `tools/vs2_table.py` for VS2 field tables
 and `tools/mbon_ntxl.py` for MBON text files). Evidence: E2 (IDA on the MBON
-eboot + data over every row); in-game run pending (section 9). User decisions:
-reuse the original unit ids, no full-screen art, as few changes as possible.
+eboot + data over every row); in-game run 1 crashed on an Extreme Gundam phase
+(section 10, fixed by leaving three units out); run 2 pending (section 9). User
+decisions: reuse the original unit ids, no full-screen art, as few changes as
+possible.
 
 ## 1. The PS4 unit select reads the VS2 lists, not `SCharacterList`
 
@@ -97,17 +99,19 @@ The asset table has 356 units; `character_list` lists 186. Of the other 170:
   archive (1111, 1121, 3141, 4031, 5121, 7051, 14151, 18081, 21141, 22071, 22101,
   23061, 23071, 32011, 33091, 33101, 34061, 34071, 38011, 39011, 41011, 43021,
   46041, 49051). They stay out.
-* 146 are added: 36 bosses (all of `boss_list`), 68 NPC-class units (the 65
+* 3 crash the select preview: 80034 / 80035 (Extreme Gundam Mystic / Dystopia
+  phase) and 80121 (Big-Rang). Member 4 of their data archive is not a voice table
+  (section 10). They stay out.
+* 143 are added: 36 bosses (all of `boss_list`), 68 NPC-class units (the 65
   `zako_list` rows plus 70201, 70371, 70411, which have the NPC flag but no row),
-  and 42 player-class units (10 battleships 60011-60101, 28 NPCs 71011-71331,
-  70491, 80034, 80035, 80121).
+  and 39 player-class units (10 battleships 60011-60101, 28 NPCs 71011-71331,
+  70491).
 
 Names: the system text (`010localizedtext/system`, 6 languages) already holds
-`F<stem>` (unit name) for 142 of them; stem = `SSUU0F` for unit id `SSUUF`
+`F<stem>` (unit name) for 139 of them; stem = `SSUU0F` for unit id `SSUUF`
 (`70011 -> F700101`). Missing and added: `F/S702001` Bug, `F/S703701` Nuclear
 Missile, `F/S704101` Gaga, `F/S704901` Barun (names from descatal's BoostStudio
-unit list, English in every language) and `S801201` (the short name of 80121,
-copied from its `F801201` in each language).
+unit list, English in every language).
 
 ## 6. `character_list` fields used here
 
@@ -140,10 +144,10 @@ every row, so shipped NPCs and bosses would show 1011's left art.
 
 | Archive | Package | Change |
 | --- | --- | --- |
-| `DFD38C70` | `012list/character_list` (7 members) | +146 rows (186 -> 332) |
+| `DFD38C70` | `012list/character_list` (7 members) | +143 rows (186 -> 329) |
 | `C5E73FE8` | `012list/zako_list` | `538A6909` := own right art in 65 rows; rows 70201 / 70371 / 70411 added |
 | `367CF942` | `012list/boss_list` | `538A6909` := own right art in 36 rows |
-| `1212B83E` | `010localizedtext/system` (6 members) | 9 keys added per language (9520 -> 9529) |
+| `1212B83E` | `010localizedtext/system` (6 members) | 8 keys added per language (9520 -> 9528) |
 
 No image archive is written; every image field names an archive the game ships.
 Rules per added `character_list` row (template: row 1011 of the same member):
@@ -152,15 +156,14 @@ Rules per added `character_list` row (template: row 1011 of the same member):
   `character_list` is copied (series excepted for NPCs, whose list has 0), fields
   the list lacks are 0, left art = right art.
 * Player-class unit: the images of the unit whose English name is the same
-  (80034 / 80035 take the boss art of 80201 / 80311, 71211 takes 42021, 71281 /
-  71291 take 17041, 71301 takes 20111); otherwise the game's own
+  (71211 takes 42021, 71281 / 71291 take 17041, 71301 takes 20111); otherwise
+  the game's own
   `ms_vs_l_unknown` (`775FF5F0`) / `ms_vs_r_unknown` (`135D6C13`) silhouettes as
   left / right art and 0 elsewhere. Unit sound 0, pilot 0.
 * Name keys `F<stem>` / `S<stem>`, profile key `MS_INFO_<stem>`, model number /
   weight / height `UNKNOWN` (the game's own value for units without a profile).
 * `selectable` 1, DLC / unlock 0. Series: bosses keep their `boss_list` series,
-  80034 / 80035 the series of their art donor (GUNDAM EXA), everything else
-  `SERIES_100`. Rows of five after the last row of the series.
+  everything else `SERIES_100`. Rows of five after the last row of the series.
 
 Not changed (user: as few changes as possible): no full-screen art, no tile or
 card for NPCs, no pilot rows, `REPLAY_ID` / BGM / indices copied from row 1011.
@@ -178,24 +181,28 @@ python tools\mbon_roster_mod.py build E:\shadps4\PKG\CUSA15006 E:\XB\mbon_mod --
 python tools\mbon_eboot_mod_loader.py E:\shadps4\PKG\CUSA15006 tmp\mbon-eboot-mod --install
 ```
 
-`build` refuses a `character_list` that already has the rows (re-extract with
-`mbon_tool unpack ... --overwrite` first). Checks run on 2026-10-27: every field
-table of the workspace and all 18 MBON text files rebuild byte for byte through
+`build` refuses a `character_list` that already has the rows (re-extract the
+four packages first: `mbon_tool init <game> E:\XB\mbon_mod DFD38C70 C5E73FE8
+367CF942 1212B83E --overwrite`). Checks run on 2026-10-27: every field table of
+the workspace and all 18 MBON text files rebuild byte for byte through
 `vs2_table.py` / `mbon_ntxl.py check`; the four repacked archives extract back to
-the edited members byte for byte.
+the edited members byte for byte; each of the 7 `character_list` members of the
+mod file holds the stock rows plus 143 and none of 80034 / 80035 / 80121.
 
 | Mod file | Size |
 | --- | ---: |
-| `mod\DF\DFD38C70.bin` | 1 404 432 |
+| `mod\DF\DFD38C70.bin` | 1 403 199 |
 | `mod\C5\C5E73FE8.bin` | 79 064 |
 | `mod\36\367CF942.bin` | 73 280 |
-| `mod\12\1212B83E.bin` | 4 652 728 |
+| `mod\12\1212B83E.bin` | 4 652 672 |
 
 ## 9. In-game test plan (pre-registered)
 
 | # | Check | Prediction | Falsifier |
 | --- | --- | --- | --- |
+| 0 | Boot with the repaired save (section 10) | The select opens on 1011 | Crash while the select loads |
 | 1 | Free Battle unit select | A "Maxi Boost ON" series page with battleships and NPCs in rows of five; bosses at the end of their series pages | Pages missing (mod file not loaded), crash on the select |
+| 1b | Hover every added unit | Each preview loads | Crash on hover (another unit whose data archive the player loader cannot parse) |
 | 2 | Names | Unit names in every language; Bug / Nuclear Missile / Gaga / Barun in English | Blank or raw keys |
 | 3 | Art on hover | Own art for NPCs and bosses, UNKNOWN silhouette for ships and most 71xxx | Gundam art (fallback) |
 | 4 | Pick an NPC / boss / ship and start | The battle loads the unit | Crash at load |
@@ -204,7 +211,70 @@ the edited members byte for byte.
 Known risks to watch: pilot 0 on the pilot / result screens, cost 0 for NPC and
 boss classes (they are hidden in cost-filtered modes), duplicated `REPLAY_ID`.
 
-## 10. Reproduction notes (local)
+## 10. In-game run 1: crash on an Extreme Gundam phase, and on every boot after
+
+User in-game test, 2026-10-27: picking a boss crashed the game, and every later
+boot crashed as well. shadPS4 log (`user\log\shad_log.txt`, the boot run):
+
+* The mod folder works: `/app0/mod/12/1212B83E.bin` and the other mod files are
+  opened; missing mod files fall back to `archives`.
+* Right before the crash the loader opens the archives of unit 80035: data
+  `A19C86F3` (asset column c02), `128DFD57`, `0005EFF5`, `D2F388A3`, `7E457FF8`,
+  `3DDB4FE2`, `0339403C`.
+* `Unhandled Exception code 0xc0000005 at 0x58847a0`; with the eboot at
+  `0x5460000` that is text `0x4247A0`.
+
+Chain (IDA): the select preview loads the hovered unit like a player unit.
+`sub_6E3620` finds the asset row by id, takes member 4 of the unit's data FHM
+(c02) as the pilot voice table and hands it to
+`MBON_BRIDGE::CExvs2SoundFuncObject::vf45` (`0x41F6C0`) ->
+`GAM::CSoundVoiceTable::vptr_write1` (`0x3C9060`) -> `sub_424680`. That function
+accepts a native table (first word 1 or 2) or byte-swaps a big-endian one, then
+follows the offsets inside it without checks; `0x4247A0` is the swap loop.
+
+| Unit | Member 4 of the data FHM (first 16 bytes) |
+| --- | --- |
+| 1011 (and every listed unit) | `00000002 000003F3 00000020 00001E74`: voice table version 2, unit id |
+| 80035 | `19630F55 000138A3 00000068 00001060`: another table, not a voice table |
+
+A survey of every non-dummy asset row finds a version 2 voice table in member 4
+for all units except 80034 / 80035 (Extreme Gundam Mystic / Dystopia phase) and
+80121 (Big-Rang), none of which the stock game lists. `mbon_roster_mod.py plan` now
+reads member 4 of each candidate's data archive and leaves out every unit whose
+first big-endian word is not 1 or 2 (`left out ...: [80034, 80035, 80121]`).
+
+Why every boot crashed: the system save remembers the free battle selection,
+and the select opens on it and loads its preview. Save layout (writer
+`nu::DateTime::vptr_write0`, `0xB1C30`; `tools/mbon_save.py`):
+
+| Offset | Content |
+| --- | --- |
+| `0x00` | `u32 0x674E7356` ("VsNg"), `u32 0x00020000` |
+| `0x08` | payload size (456 920) |
+| `0x0C` | seed |
+| `0x14` | HMAC-SHA384 of the plain payload, key = seed as 4 LE bytes |
+| `0x44` | payload XOR-ed word by word with xorshift128 seeded from the seed |
+
+The payload starts with a block registry (`u32` count, then 24-byte entries
+`{hash, size, u32, u32, u64 offset}`; `sub_D7790` looks blocks up by hash). Block
+`948563D4` starts with four `{unit, u32, u32, u32}` records, one per player; the
+user's save held `(80035, 0, 101, 1)` in record 0. A save that never picked a
+unit holds `(1011, 0, 101, 0)`. The recent-units history (block `26ADCC2E`, 10
+records `{unit, u32, count}`, read by `sub_11DE90` and shown without any list
+check by `sub_4E2400`) did not hold 80035: it is written after a battle.
+
+Repair (the save was backed up to `savedata\CUSA15006_backup_20261027` first):
+
+```powershell
+python tools\mbon_save.py replace-unit <sce_sdmemory>\memory.dat <sce_sdmemory>\memory.dat 80035 1011
+python tools\mbon_save.py replace-unit <sce_sdmemory>\sce_backup\memory.dat <sce_sdmemory>\sce_backup\memory.dat 80035 1011
+```
+
+`mbon_save.py` decodes, re-encodes the unchanged payload and requires the exact
+input bytes before it writes (checked on three saves); after the repair only the
+unit id and the fourth word of record 0 differ from the backup.
+
+## 11. Reproduction notes (local)
 
 Analysis scripts and dumps under `tmp/mbon-roster/` (gitignored); the unit-port
 research it builds on (asset table, roster, IDB) is in `local-note/mbon-unit-port/`

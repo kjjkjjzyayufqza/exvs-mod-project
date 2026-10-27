@@ -16,6 +16,10 @@ Research and evidence: docs/mbon-gvs/mbon-roster-mod.md. In short:
   `character_list`. A missing image field falls back to unit 1011's image.
 * Units whose eboot asset row (0xF0CE60) only names the 65 556-byte dummy archive
   have no data and are left out.
+* Hovering a unit loads it like a player unit (0x6E3620): member 4 of its data
+  archive goes to the voice table parser (0x424680), which byte-swaps it without
+  checks. Units whose member 4 is not a version 1/2 voice table crash the game
+  (Extreme Gundam phases 80034 / 80035, Big-Rang 80121), so they are left out.
 
 Edits (no new archive is written; images reuse archives the game already has):
 
@@ -54,8 +58,18 @@ ASSET_TABLE = 0xF0CE60
 ASSET_ROWS = 356
 ASSET_ROW_LEN = 60
 ASSET_DUMMY_COLUMN = 0
+ASSET_DATA_COLUMN = 1
 ASSET_SCRIPT_COLUMN = 2
 ASSET_MODEL_COLUMN = 4
+CONTAINER_MAGIC = b"\x99\x92\xcd\x90"
+CONTAINER_TABLES = 0x40
+CONTAINER_TYPE_ENTRY = 0x20
+CONTAINER_FILE_ENTRY = 0x0C
+CONTAINER_BODY_ENTRY = 0x20
+FHM_MAGIC = b"FHM "
+FHM_TABLE = 0x14
+VOICE_TABLE_MEMBER = 4
+VOICE_TABLE_VERSIONS = (1, 2)
 CHARA_ID_UTIL = 0xC0E680
 CHARA_ID_UTIL_ROWS = 0x123
 FLAG_ZAKO = 0x18
@@ -177,6 +191,35 @@ def archive_path(game: Path, archive_hash: int) -> Path:
     return game / "archives" / name[:2] / f"{name}.bin"
 
 
+def container_payload(path: Path) -> bytes:
+    """Logical file 0 of a PS4 container archive (layout: crates/ps4_common/src/archive.rs)."""
+    data = path.read_bytes()
+    if data[:4] != CONTAINER_MAGIC:
+        raise SystemExit(f"{path} is not a PS4 container archive")
+    body_offset = struct.unpack_from("<Q", data, 0x10)[0]
+    type_count, file_count = struct.unpack_from("<II", data, 0x30)
+    cursor = CONTAINER_TABLES + type_count * CONTAINER_TYPE_ENTRY + file_count * CONTAINER_FILE_ENTRY
+    for position in range(file_count):
+        offset, size = struct.unpack_from("<QQ", data, cursor + position * CONTAINER_BODY_ENTRY)
+        index = struct.unpack_from("<I", data, cursor + position * CONTAINER_BODY_ENTRY + 0x1C)[0]
+        if index == 0:
+            return data[body_offset + offset:body_offset + offset + size]
+    raise SystemExit(f"{path} has no logical file 0")
+
+
+def voice_table_version(game: Path, columns: tuple[int, ...]) -> int:
+    """First big-endian word of the member the unit loader parses as the voice table."""
+    path = archive_path(game, columns[ASSET_DATA_COLUMN])
+    fhm = container_payload(path)
+    if fhm[:4] != FHM_MAGIC:
+        raise SystemExit(f"{path} does not hold an FHM data pack")
+    count = struct.unpack_from(">I", fhm, 0x10)[0]
+    if count <= VOICE_TABLE_MEMBER:
+        raise SystemExit(f"{path} has {count} members; the voice table is member {VOICE_TABLE_MEMBER}")
+    offset = struct.unpack_from(">I", fhm, FHM_TABLE + VOICE_TABLE_MEMBER * 4)[0]
+    return struct.unpack_from(">I", fhm, offset)[0]
+
+
 # ---- workspace -----------------------------------------------------------------------
 
 
@@ -247,7 +290,8 @@ def art_donors(ws: Workspace) -> dict[str, int]:
     return donors
 
 
-def plan(game: Path, ws: Workspace) -> list[Unit]:
+def plan(game: Path, ws: Workspace) -> tuple[list[Unit], list[int]]:
+    """Units to add, and the units left out because the select preview would crash on them."""
     text = read_text_segment(game)
     assets = read_asset_table(text)
     flags = read_chara_id_util(text)
@@ -258,8 +302,12 @@ def plan(game: Path, ws: Workspace) -> list[Unit]:
     donors = art_donors(ws)
     npc_series = ws.series_by_key(SERIES_FOR_NPC)
     units = []
+    no_voice_table = []
     for unit_id in sorted(set(assets) - listed):
         if is_dummy_unit(game, assets[unit_id]):
+            continue
+        if voice_table_version(game, assets[unit_id]) not in VOICE_TABLE_VERSIONS:
+            no_voice_table.append(unit_id)
             continue
         kind = classify(flags, unit_id)
         unit = Unit(unit_id, kind, unit_name(ws, unit_id), stem_of(unit_id))
@@ -298,7 +346,7 @@ def plan(game: Path, ws: Workspace) -> list[Unit]:
                 unit.new_texts.append((path.name, name_key, name))
             if short_key not in lookup:
                 unit.new_texts.append((path.name, short_key, name))
-    return units
+    return units, no_voice_table
 
 
 # ---- build ---------------------------------------------------------------------------
@@ -406,11 +454,12 @@ def build(ws: Workspace, units: list[Unit]) -> list[Path]:
     return written
 
 
-def report(units: list[Unit], path: Path | None) -> None:
+def report(units: list[Unit], no_voice_table: list[int], path: Path | None) -> None:
     counts = {}
     for unit in units:
         counts[unit.kind] = counts.get(unit.kind, 0) + 1
     print(f"{len(units)} units: {counts}")
+    print(f"left out, member {VOICE_TABLE_MEMBER} of the data archive is not a voice table: {no_voice_table}")
     for unit in units:
         texts = ", ".join(sorted({key for _, key, _ in unit.new_texts}))
         print(f"  {unit.unit_id:>6} {unit.kind:<7} series {unit.series_id:>10} row {unit.select_order:>3}.{unit.select_minor} "
@@ -431,8 +480,8 @@ def main() -> None:
     parser.add_argument("--report", type=Path)
     args = parser.parse_args()
     ws = Workspace(args.workspace)
-    units = plan(args.game, ws)
-    report(units, args.report)
+    units, no_voice_table = plan(args.game, ws)
+    report(units, no_voice_table, args.report)
     if args.command == "build":
         for path in build(ws, units):
             print(f"wrote {path}")
