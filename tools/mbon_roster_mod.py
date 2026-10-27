@@ -21,10 +21,9 @@ Research and evidence: docs/mbon-gvs/mbon-roster-mod.md. In short:
   parser (0x424680), which byte-swaps it without checks. Units whose member 4 is
   not a version 1/2 voice table crash the game (Extreme Gundam phases 80034 /
   80035, Big-Rang 80121), so they are left out.
-* Battleship-class units (flag 0x20 in the eboot unit class table 0xF0BF80,
-  60011-60101) never finish the battle load as a player unit: the engine's page
-  allocator runs out of direct memory and the load retries forever. They are left
-  out as well.
+* NPCs and battleships have no HUD lip-sync archive (asset column c12); the battle
+  HUD loads it for every participant and hangs on 0xFFFFFFFF. The added units need
+  the eboot built by tools/mbon_eboot_mod_loader.py, which fills that column.
 
 Edits (no new archive is written; images reuse archives the game already has):
 
@@ -75,15 +74,10 @@ FHM_MAGIC = b"FHM "
 FHM_TABLE = 0x14
 VOICE_TABLE_MEMBER = 4
 VOICE_TABLE_VERSIONS = (1, 2)
-REASON_BATTLESHIP = "battleship class (flag 0x20), the battle load never finishes"
-REASON_NO_VOICE_TABLE = f"member {VOICE_TABLE_MEMBER} of the data archive is not a voice table"
 CHARA_ID_UTIL = 0xC0E680
 CHARA_ID_UTIL_ROWS = 0x123
 FLAG_ZAKO = 0x18
 FLAG_BOSS = 0x06
-UNIT_CLASS_TABLE = 0xF0BF80
-UNIT_CLASS_ROWS = 361
-CLASS_BATTLESHIP = 0x20
 
 TEMPLATE_UNIT = 1011
 # A series page groups rows by select_order; a row holds up to five units (select_order_minor 0-4).
@@ -187,17 +181,6 @@ def read_chara_id_util(text: bytes) -> dict[int, int]:
     if flags.get(TEMPLATE_UNIT) != 1:
         raise SystemExit("the CCharaIdUtil table is not at 0xC0E680")
     return flags
-
-
-def read_unit_classes(text: bytes) -> dict[int, int]:
-    """Unit id -> class flags (1 player, 2 / 4 boss, 8 / 16 NPC, 0x20 battleship)."""
-    classes = {}
-    for i in range(UNIT_CLASS_ROWS):
-        unit_id, value = struct.unpack_from("<II", text, UNIT_CLASS_TABLE + i * 8)
-        classes[unit_id] = value
-    if classes.get(TEMPLATE_UNIT) != 1:
-        raise SystemExit("the unit class table is not at 0xF0BF80")
-    return classes
 
 
 def is_dummy_unit(game: Path, columns: tuple[int, ...]) -> bool:
@@ -311,12 +294,11 @@ def art_donors(ws: Workspace) -> dict[str, int]:
     return donors
 
 
-def plan(game: Path, ws: Workspace) -> tuple[list[Unit], dict[str, list[int]]]:
-    """Units to add, and the units left out (by reason) because a battle with them cannot load."""
+def plan(game: Path, ws: Workspace) -> tuple[list[Unit], list[int]]:
+    """Units to add, and the units left out because their battle load crashes."""
     text = read_text_segment(game)
     assets = read_asset_table(text)
     flags = read_chara_id_util(text)
-    classes = read_unit_classes(text)
     listed = set(ws.base_list.row_ids())
     for table in ws.character_lists.values():
         if set(table.row_ids()) != listed:
@@ -324,15 +306,12 @@ def plan(game: Path, ws: Workspace) -> tuple[list[Unit], dict[str, list[int]]]:
     donors = art_donors(ws)
     npc_series = ws.series_by_key(SERIES_FOR_NPC)
     units = []
-    left_out = {REASON_BATTLESHIP: [], REASON_NO_VOICE_TABLE: []}
+    no_voice_table = []
     for unit_id in sorted(set(assets) - listed):
         if is_dummy_unit(game, assets[unit_id]):
             continue
-        if classes.get(unit_id, 0) & CLASS_BATTLESHIP:
-            left_out[REASON_BATTLESHIP].append(unit_id)
-            continue
         if voice_table_version(game, assets[unit_id]) not in VOICE_TABLE_VERSIONS:
-            left_out[REASON_NO_VOICE_TABLE].append(unit_id)
+            no_voice_table.append(unit_id)
             continue
         kind = classify(flags, unit_id)
         unit = Unit(unit_id, kind, unit_name(ws, unit_id), stem_of(unit_id))
@@ -371,7 +350,7 @@ def plan(game: Path, ws: Workspace) -> tuple[list[Unit], dict[str, list[int]]]:
                 unit.new_texts.append((path.name, name_key, name))
             if short_key not in lookup:
                 unit.new_texts.append((path.name, short_key, name))
-    return units, left_out
+    return units, no_voice_table
 
 
 # ---- build ---------------------------------------------------------------------------
@@ -479,13 +458,12 @@ def build(ws: Workspace, units: list[Unit]) -> list[Path]:
     return written
 
 
-def report(units: list[Unit], left_out: dict[str, list[int]], path: Path | None) -> None:
+def report(units: list[Unit], no_voice_table: list[int], path: Path | None) -> None:
     counts = {}
     for unit in units:
         counts[unit.kind] = counts.get(unit.kind, 0) + 1
     print(f"{len(units)} units: {counts}")
-    for reason, unit_ids in left_out.items():
-        print(f"left out, {reason}: {unit_ids}")
+    print(f"left out, member {VOICE_TABLE_MEMBER} of the data archive is not a voice table: {no_voice_table}")
     for unit in units:
         texts = ", ".join(sorted({key for _, key, _ in unit.new_texts}))
         print(f"  {unit.unit_id:>6} {unit.kind:<7} series {unit.series_id:>10} row {unit.select_order:>3}.{unit.select_minor} "
@@ -506,8 +484,8 @@ def main() -> None:
     parser.add_argument("--report", type=Path)
     args = parser.parse_args()
     ws = Workspace(args.workspace)
-    units, left_out = plan(args.game, ws)
-    report(units, left_out, args.report)
+    units, no_voice_table = plan(args.game, ws)
+    report(units, no_voice_table, args.report)
     if args.command == "build":
         for path in build(ws, units):
             print(f"wrote {path}")

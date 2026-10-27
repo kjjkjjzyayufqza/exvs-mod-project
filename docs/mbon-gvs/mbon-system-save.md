@@ -304,13 +304,14 @@ Size `0xD8`. It starts with four 16-byte records, one per player slot:
 | stale 2026-02 copy (never picked a unit) | `(1011, 0, 101, 0)` four times |
 | `memory.dat` after the repair and run 2 (boss 80311 picked, seed `68708432`) | `(80311, 0, 101, 1)`, `(1011, 2, 101, 0)`, `(1011, 3, 101, 0)`, `(1011, 4, 101, 0)` |
 | `memory.dat` after run 3 (battleship 60011 picked, seed `C339FA33`) | `(60011, 0, 101, 2)`, `(1011, 2, 101, 0)`, `(1011, 3, 101, 0)`, `(1011, 4, 101, 0)` |
+| `memory.dat` after run 4 (battleships 60011 and 60041 played) | `(60041, 0, 101, 1)`, `(1011, 2, 101, 0)`, `(1011, 3, 101, 0)`, `(1011, 4, 101, 0)` |
 
 The rest of the block (seen: `0, 2, 1, 2, 0, 2, 2, 2, 2, 4, 0, 4, 3148416367, 5,
 12, 12, 1, 1, 0, 1, 1, 2, 0 ...`) was not decoded. Word 3 is 101 in every record,
 the pilot id of unit 1011 (`character_list` field `AD37A40B`) and of the template
 row the roster mod copied; words 2 and 4 are unknown (word 2 looks like a slot or
-CPU index; word 4 was 1 for both boss picks, 80035 and 80311, 2 for the
-battleship 60011 and 0 for 1011, so it may be a unit class). The select opens
+CPU index; word 4 was 1 for the boss picks 80035 and 80311 and for the
+battleship 60041, 2 for the battleship 60011 and 0 for 1011). The select opens
 with the cursor on record 0's unit. The game writes the save when a battle starts:
 in runs 1 and 3 the save thread (23:31:55.83) or the file's modification time
 (00:01:05.27) comes right before the VS / loading screen archive `DB00706C` and
@@ -327,8 +328,9 @@ extra select row (only when its third argument is set). `sub_11DE90` copies the
 `0x0643B30A`, `sub_42BB50(id, 105100042)`) that the DLC check (`qword_1DCD220`
 `+9104` tree, value 1 or 2 = owned) does not pass; nothing checks that the unit is
 in `character_list`. `sub_4E2400` skips records with count 0. The user's save
-held `(27051, 1, 1)` and nine empty records after runs 1 and 3, so neither 80035
-nor 60011 reached the history (both battles never got past the load).
+held `(27051, 1, 1)` and nine empty records after runs 1, 3 and 4, even after the
+completed free battle with 60011 in run 4; which mode or event writes the history
+is not known.
 
 Consequence: a unit that ever reaches this history is shown in the select even
 after it leaves `character_list`; excluding a unit from the mod does not remove it

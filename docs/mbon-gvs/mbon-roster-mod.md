@@ -1,20 +1,22 @@
-# MBON roster mod: the NPCs and bosses in the unit select
+# MBON roster mod: every NPC, boss and battleship in the unit select
 
-First MBON mod (2026-10-27). It makes the 133 non-playable units of PS4 MBON
+First MBON mod (2026-10-27). It makes the 143 non-playable units of PS4 MBON
 (CUSA15006) that have data and load as a player unit appear in the unit select
-with their names and thumbnails (battleships were tried and left out, section
-11). Workspace: `E:\XB\mbon_mod` (OB / GVS route-folder layout:
-`012list\character_list`, `010localizedtext\system`, ...). The four rebuilt
-archives go to the game's mod folder `E:\shadps4\PKG\CUSA15006\mod\XX\HASH.bin`,
-which the patched eboot loads first ([`mbon-mod-folder.md`](mbon-mod-folder.md)).
+with their names and thumbnails. Workspace: `E:\XB\mbon_mod` (OB / GVS
+route-folder layout: `012list\character_list`, `010localizedtext\system`, ...).
+The four rebuilt archives go to the game's mod folder
+`E:\shadps4\PKG\CUSA15006\mod\XX\HASH.bin`, which the patched eboot loads first
+([`mbon-mod-folder.md`](mbon-mod-folder.md)); the same eboot fills the HUD
+lip-sync column of the NPCs and battleships (section 11), without which their
+battle load never finishes.
 
 Tool: `tools/mbon_roster_mod.py` (with `tools/vs2_table.py` for VS2 field tables
 and `tools/mbon_ntxl.py` for MBON text files). Evidence: E2 (IDA on the MBON
-eboot + data over every row); in-game run 1 crashed on an Extreme Gundam phase
-(section 10, fixed by leaving three units out), run 2 played a boss, run 3 hung
-on a battleship (section 11, fixed by leaving the 10 battleships out). User
-decisions: reuse the original unit ids, no full-screen art, as few changes as
-possible.
+eboot + data over every row + a shadPS4 allocation trace); in-game run 1 crashed
+on an Extreme Gundam phase (section 10, fixed by leaving three units out), run 2
+played a boss, run 3 hung on a battleship (section 11, root cause traced and
+fixed in the eboot), run 4 played two battleships. User decisions: reuse the
+original unit ids, no full-screen art, as few changes as possible.
 
 ## 1. The PS4 unit select reads the VS2 lists, not `SCharacterList`
 
@@ -104,14 +106,14 @@ The asset table has 356 units; `character_list` lists 186. Of the other 170:
 * 3 crash the battle load: 80034 / 80035 (Extreme Gundam Mystic / Dystopia
   phase) and 80121 (Big-Rang). Member 4 of their data archive is not a voice table
   (section 10). They stay out.
-* 10 never finish the battle load: the battleships 60011-60101, class flag `0x20`
-  in the eboot unit class table `0xF0BF80` (section 11). They stay out.
-* 133 are added: 36 bosses (all of `boss_list`), 68 NPC-class units (the 65
+* 143 are added: 36 bosses (all of `boss_list`), 68 NPC-class units (the 65
   `zako_list` rows plus 70201, 70371, 70411, which have the NPC flag but no row),
-  and 29 units without a `CCharaIdUtil` entry (28 NPCs 71011-71331, 70491).
+  and 39 units without a `CCharaIdUtil` entry (10 battleships 60011-60101, 28 NPCs
+  71011-71331, 70491). The 97 NPCs and 9 of the battleships need the eboot's HUD
+  lip-sync fill (section 11).
 
 Names: the system text (`010localizedtext/system`, 6 languages) already holds
-`F<stem>` (unit name) for 129 of them; stem = `SSUU0F` for unit id `SSUUF`
+`F<stem>` (unit name) for 139 of them; stem = `SSUU0F` for unit id `SSUUF`
 (`70011 -> F700101`). Missing and added: `F/S702001` Bug, `F/S703701` Nuclear
 Missile, `F/S704101` Gaga, `F/S704901` Barun (names from descatal's BoostStudio
 unit list, English in every language).
@@ -147,10 +149,11 @@ every row, so shipped NPCs and bosses would show 1011's left art.
 
 | Archive | Package | Change |
 | --- | --- | --- |
-| `DFD38C70` | `012list/character_list` (7 members) | +133 rows (186 -> 319) |
+| `DFD38C70` | `012list/character_list` (7 members) | +143 rows (186 -> 329) |
 | `C5E73FE8` | `012list/zako_list` | `538A6909` := own right art in 65 rows; rows 70201 / 70371 / 70411 added |
 | `367CF942` | `012list/boss_list` | `538A6909` := own right art in 36 rows |
 | `1212B83E` | `010localizedtext/system` (6 members) | 8 keys added per language (9520 -> 9528) |
+| `eboot.bin` | unit asset table `0xF0CE60` | c12 of 106 units `0xFFFFFFFF` -> `E21416F4` (`tools/mbon_eboot_mod_loader.py`, section 11) |
 
 No image archive is written; every image field names an archive the game ships.
 Rules per added `character_list` row (template: row 1011 of the same member):
@@ -190,12 +193,12 @@ four packages first: `mbon_tool init <game> E:\XB\mbon_mod DFD38C70 C5E73FE8
 the workspace and all 18 MBON text files rebuild byte for byte through
 `vs2_table.py` / `mbon_ntxl.py check`; the four repacked archives extract back to
 the edited members byte for byte; each of the 7 `character_list` members of the
-mod file holds the stock rows plus 133 and none of 60011-60101, 80034, 80035,
-80121 (checked again 2026-10-28 after the battleship exclusion).
+mod file holds the stock rows plus 143, all of 60011-60101 and none of 80034,
+80035, 80121 (checked again 2026-10-28 after the HUD lip-sync fix).
 
 | Mod file | Size |
 | --- | ---: |
-| `mod\DF\DFD38C70.bin` | 1 399 089 |
+| `mod\DF\DFD38C70.bin` | 1 403 199 |
 | `mod\C5\C5E73FE8.bin` | 79 064 |
 | `mod\36\367CF942.bin` | 73 280 |
 | `mod\12\1212B83E.bin` | 4 652 672 |
@@ -205,11 +208,11 @@ mod file holds the stock rows plus 133 and none of 60011-60101, 80034, 80035,
 | # | Check | Prediction | Falsifier |
 | --- | --- | --- | --- |
 | 0 | Boot with the repaired save (section 10) | The select opens on 1011 | Crash while the select loads |
-| 1 | Free Battle unit select | A "Maxi Boost ON" series page with the NPCs in rows of five; bosses at the end of their series pages | Pages missing (mod file not loaded), crash on the select |
-| 1b | Start a battle with each class (one 70xxx NPC, one 71xxx NPC, one boss) | The battle loads | Crash or endless loading (another unit the player loader cannot take) |
+| 1 | Free Battle unit select | A "Maxi Boost ON" series page with battleships and NPCs in rows of five; bosses at the end of their series pages | Pages missing (mod file not loaded), crash on the select |
+| 1b | Start a battle with each class (one battleship, one 70xxx NPC, one 71xxx NPC, one boss) | The battle loads | Crash or endless loading (another unit the player loader cannot take) |
 | 2 | Names | Unit names in every language; Bug / Nuclear Missile / Gaga / Barun in English | Blank or raw keys |
-| 3 | Art on hover | Own art for NPCs and bosses, UNKNOWN silhouette for most 71xxx | Gundam art (fallback) |
-| 4 | Pick an NPC / boss and start | The battle loads the unit | Crash at load |
+| 3 | Art on hover | Own art for NPCs and bosses, UNKNOWN silhouette for ships and most 71xxx | Gundam art (fallback) |
+| 4 | Pick an NPC / boss / ship and start | The battle loads the unit | Crash at load |
 | 5 | Play it | Unknown: NPC-class units may lack player controls, boost or HUD data | |
 
 Known risks to watch: pilot 0 on the pilot / result screens, cost 0 for NPC and
@@ -331,7 +334,7 @@ with a version 2 table and stays in the mod.
 `mbon_roster_mod.py plan` reads member 4 of every candidate's data archive
 (`container_payload`, `voice_table_version`) and leaves out every unit whose first
 big-endian word is not 1 or 2 (`VOICE_TABLE_VERSIONS`). Output of the rebuilt
-plan at that point (section 11.4 has the current build): `143 units: {'default': 39, 'zako': 68, 'boss': 36}` and `left out, member 4
+plan at that point (section 11.6 has the current build): `143 units: {'default': 39, 'zako': 68, 'boss': 36}` and `left out, member 4
 of the data archive is not a voice table: [80034, 80035, 80121]`.
 
 Rebuild (2026-10-27): the four packages re-extracted from the stock archives
@@ -371,7 +374,7 @@ least 23:57:20, the game still running at that point). The save written at
 23:54:10 holds `(80311, 0, 101, 1)` in record 0 (seed `68708432`). Like 80035
 before, the boss record has 1 in word 4; 1011 records have 0.
 
-## 11. In-game run 3: a battleship never finishes loading
+## 11. In-game runs 3-4: endless battle load of battleships (and NPCs), traced and fixed
 
 ### 11.1 Report and log (2026-10-28)
 
@@ -409,56 +412,158 @@ Archive-to-unit mapping: every opened `archives/XX/HASH.bin` was looked up in th
   The game does not crash because nothing dereferences the failed allocation;
   the loading screen waits for it.
 
-The exact request (its size and the code that retries it) was not traced; the
-log only shows the failing page.
+The shadPS4 log only shows the failing page, so the request itself was traced
+with an emulator diagnostic (11.4).
 
-### 11.3 Why battleships
+### 11.3 First reaction: battleships left out (superseded)
 
-* The eboot keeps a unit class table at `0xF0BF80` (361 `{id, flags}`): 1 for the
-  210 player units, 2 / 4 for bosses, 8 / 16 for NPCs, `0x40` for 89011, and
-  `0x20` for exactly the 10 battleships 60011-60101. The table is read by the
-  battle code (`GAM::CBattleFlowInitPhase::vf6` `0xB0A380` at four sites,
-  `GAM::CFrameworkBattle::vf8`, `GAM::CBattleFlowBattleEndPhase::vf6`, the
-  battle situation drivers, the battle HUD, `GAM::CInstanceHandle_ManipulatorBaseActor::vf4`,
-  the NPC spawner `GAM::CInstanceHandle_70zako_spawner_common::vptr_write0`), so a
-  battleship takes its own path in battle setup.
-* Their data archives have the NPC layout, not the player one (data FHM file
-  sizes from `mbon_tool extract`, `001.bin` ... `010.bin`):
+Before the trace, the 10 battleships were left out by their class flag: the eboot
+unit class table `0xF0BF80` (361 `{id, flags}`) gives 1 to the 210 player units,
+2 / 4 to bosses, 8 / 16 to NPCs, `0x40` to 89011 and `0x20` to exactly
+60011-60101, and their data archives have the NPC layout rather than the player
+one (data FHM file sizes, `mbon_tool extract` `001.bin` ... `010.bin`):
 
-  | Unit | Sizes |
-  | --- | --- |
-  | 1011 (player) | 1508, 3316, 16, 572, 9056, 836, 4820, 10820, 912, 15424 |
-  | 27031 (player) | 1988, 12084, 16, 856, 12480, 2128, 13700, 14120, 1320, 38052 |
-  | 80311 (boss, run 2 played it) | 1508, 3540, 16, 572, 8016, 768, 4820, 40520, 1048, 76688 |
-  | 70011 (NPC) | 1508, 596, 16, 572, 6064, 156, 24, 320, 640, 68 |
-  | 60011 (battleship) | 2868, 596, 1032, 1424, 6064, 156, 980, 15320, 1048, 68 |
-  | 60021-60101 | `002.bin` 468-1140, `006.bin` 156, `010.bin` 68 in all nine |
+| Unit | Sizes |
+| --- | --- |
+| 1011 (player) | 1508, 3316, 16, 572, 9056, 836, 4820, 10820, 912, 15424 |
+| 27031 (player) | 1988, 12084, 16, 856, 12480, 2128, 13700, 14120, 1320, 38052 |
+| 80311 (boss, run 2 played it) | 1508, 3540, 16, 572, 8016, 768, 4820, 40520, 1048, 76688 |
+| 70011 (NPC) | 1508, 596, 16, 572, 6064, 156, 24, 320, 640, 68 |
+| 60011 (battleship) | 2868, 596, 1032, 1424, 6064, 156, 980, 15320, 1048, 68 |
 
-  `003.bin` is a 16-byte empty table in player units (`15557D59 <id> 0 0`) and
-  holds part records in 8 of the 10 ships (60011: two records of `0x218` bytes;
-  60021 and 60031 have the empty table).
-* The model archives are not unusually large (c05 5.5-12.7 MB; 1011 7.8 MB), so
-  the memory is not taken by the files themselves.
+Neither fact was the cause; the trace below found it, and the exclusion was
+removed again.
 
-Conclusion (E1 for the mechanism, E2 for the symptom): loading a battleship as a
-player unit makes the engine ask for more direct memory than exists, and the
-loading screen waits forever. Only 60011 was tried in game; the other nine share
-the class flag and the data layout.
+### 11.4 Trace: who holds the direct memory
 
-### 11.4 Fix
+Emulator setup of the user's game: `isNeo: true`, `isDevKit: true`, so shadPS4
+gives 7936 MB total and `SetupMemoryRegions` logs `flexible size = 0x1c000000,
+direct size = 0x1d0000000` (7424 MB direct, about 2 GB more than a retail PS4
+Pro). The battleship still exhausted it, so the request had to be far larger than
+any unit needs.
 
-`mbon_roster_mod.py plan` reads the class table (`read_unit_classes`) and leaves
-out every unit with flag `0x20`. Rebuilt 2026-10-28: `133 units: {'zako': 68,
-'default': 29, 'boss': 36}`, left out `battleship class (flag 0x20), the battle
-load never finishes: [60011, ..., 60101]` and the three units of section 10.
-`DFD38C70.bin` is 1 399 089 bytes; the other three mod files are unchanged in
-size (the battleships needed no new text). Making battleships playable would need
-the memory request traced first; not attempted.
+Diagnostic build of shadPS4 (`E:\research\shadps4`, branch `mbon-dmem-trace`, file
+`src/core/libraries/kernel/memory.cpp`; the launcher's selected version is that
+tree's `Build\x64-Clang-Release\shadps4.exe`):
 
-The save of run 3 holds `(60011, 0, 101, 2)` in record 0 (word 4 is 2 for the
-battleship, 1 for the two bosses, 0 for 1011). Hovering does not load unit data
-and 60011 is no longer listed; if the select still lands on it,
-`tools/mbon_save.py replace-unit <memory.dat> <memory.dat> 60011 1011` moves it.
+* Every `sceKernelAllocateDirectMemory` records `{physical address -> size, guest
+  call stack}`; `sceKernelReleaseDirectMemory` / `sceKernelCheckedReleaseDirectMemory`
+  drop the records in the released range.
+* Guest call stack: the return address plus a scan of up to 64 KB of the stack
+  above the HLE frame for values inside the eboot module that sit right after a
+  `call` (`E8 rel32` or `FF /2` with any ModRM / SIB / displacement form, optional
+  REX). The game omits frame pointers in many functions (for example
+  `CBattleFlowInitPhase::vf6` addresses locals through `rsp`), so an `rbp` chain
+  walk would not work.
+* Every candidate page is checked with `VirtualQuery` (committed, readable, no
+  guard) before its bytes are read. The first build lacked this check and crashed
+  at `movzbl -0x5(%r11)` (`shadps4.exe` RVA `0x225A26`, image base
+  `0x700000000000`) on a stack value that pointed into an unmapped gap of the
+  eboot range (log kept as `shad_log_mbon_dmem_trace_scan_av.txt`).
+* On the first three allocation failures it logs the failed request, the direct
+  memory by type (`MemoryManager::GetDirectUsageByType`, new), the largest free
+  block and the 12 call stacks that hold the most memory.
+
+Result (log `shad_log_mbon_dmem_trace_battleship.txt`, 2026-10-28 00:26:14, White
+Base selected):
+
+```text
+dmem trace #1: failed len=0x100000 range=[0x0, 0x1d0000000) alignment=0x10000 type=0
+  callers: eboot+0x95e05 <- 0x96510 <- 0x94755 <- 0x99c78 <- 0x950cf <- 0x94e68
+           <- 0x6e2dd2 <- 0x6f8935 <- 0x9a396 <- 0x94dbc
+free = 0x0f0000, allocated = 0x106100000 (4193 MB), mapped = 0xc9e10000 (3230 MB)
+4351 live allocations, 7423 MB by 45 call stacks:
+  4177 MB in 4177 allocations: (the same stack as the failed request)
+  2048 MB in 1 allocation:     eboot+0x685a80 (NU::Draw::RequestInitialState)
+  1024 MB in 1 allocation:     eboot+0x685999 (NU::Draw::RequestInitialState)
+  37 MB, 18 MB, 18 MB, 10 MB, ... (ordinary heaps)
+```
+
+The 3 GB of `NU::Draw` are the game's boot-time GPU pools. The 4177 MB are the
+pages of the one request in progress: `sub_95D00` takes 1 MiB pages until none is
+left, fails, frees them all and is called again. The game code at the top of that
+stack is `sub_6E2970` (return `0x6E2DD2`) called from
+`GAM::CInstanceHandle_FrameworkHud::vf4` (return `0x6F8935`).
+
+### 11.5 Root cause: the HUD loads asset column c12 without a check
+
+`sub_6E2970(out, manager, archive_hash, flags, ...)` acquires one archive for the
+resource manager (`GAM::CResourceManagerVSTG`):
+
+1. It classifies the hash by the asset column it appears in (`v17`: 1 = list
+   `qword_F121D0`, 2 = c02, 3 = c07, 4 = c08, 5 = c09, 6 / 7 = the hashes
+   `EFDF0BC6` / `E3EA0E88`, 8 = c03, 9 = c04, 0 = anything else) and picks the
+   class's budget entry in `qword_1254AF0` (24 bytes per class).
+2. It looks the hash up by binary search in the sorted archive size table at
+   `qword_1E4F608` (`+4` count, hashes from `+0x10`, then 8-byte `{size, size}`
+   records; `flags & 1` picks which word). **When the hash is not found the size
+   stays `0xFFFFFFFF`.**
+3. Unless the manager uses pooled slots (`byte [manager+0x5158]`) and the class is
+   1, it calls `j_memalign(16, size)` (`0x6E2DC5`, return `0x6E2DD2`). With
+   `0xFFFFFFFF` that is a 4 GB request.
+
+`GAM::CInstanceHandle_FrameworkHud::vf4` (`0x6F6CA0`) sets up the battle HUD. For
+five unit ids (one picked at `0x6F7846` from `[r13+0xAC+4*n]`, then
+`[r13+0x174]`, `+0x178`, `+0x17C`, `+0x180`; a zero id is skipped) it searches
+the asset table for the row (`0x6F7857`, `0x6F8993`, `0x6F8A1E`, `0x6F8AAE`,
+`0x6F8B3E`), loads `[row+0x30]` (column **c12**: `0x6F891D`, `0x6F89B6`,
+`0x6F8A46`, `0x6F8AD6`, `0x6F8B69`) and calls `sub_6E2970` with it. There is no
+test for `0xFFFFFFFF`.
+
+c12 holds a one-file FHM with a `KPKP` table: the pilot cut-in lip-sync table
+(cue id -> mouth movement, [`pilot-voice-port.md`](pilot-voice-port.md)). Survey of
+the asset table (column c12, 356 rows):
+
+| c12 | Units |
+| --- | --- |
+| `KPKP` archive with rows | the other player units, the bosses, battleship 60101 (214 archives) |
+| empty `KPKP` (16 bytes, 0 rows) | 30011 (a playable unit, `E21416F4`), 80032, 80034, 80035, 80121 (5 archives) |
+| empty FHM | the 24 dummy units |
+| `0xFFFFFFFF` | the 97 NPCs (70xxx, 71xxx) and the battleships 60011-60091 |
+
+The stock game never makes an NPC or a battleship a battle participant, so it
+never hits this path. In the mod, picking one of these 106 units makes the HUD ask
+for archive `0xFFFFFFFF`, the size lookup fails and `memalign` waits for 4 GB that
+no PS4 has. The same happens on hardware (less memory still), so this is not an
+emulator issue and the emulator is not changed for it.
+
+### 11.6 Fix: give those units the empty lip-sync table
+
+`tools/mbon_eboot_mod_loader.py` (which already builds the mod-folder eboot) now
+also fills the asset table: every row whose c12 is `0xFFFFFFFF` gets the c12 of
+unit 30011 (`E21416F4`), after checking that this archive is a one-file FHM whose
+`KPKP` table has 0 rows. A playable unit of the stock game already uses that
+empty table, so the HUD's handling of it is exercised by the stock game; the NPCs
+have pilot 0 and no voice, so a non-empty table would never be used anyway.
+
+```text
+HUD lip-sync: c12 of 106 units set to E21416F4 (unit 30011)
+installed eboot sha256 2faf0aca5e71c99fb1a7dda5922d02e7e2dd0134dd9ef30a77d8c5ec6915b6a9
+```
+
+The installed eboot differs from the stock one in 693 bytes: the loader block and
+106 four-byte table cells (424 bytes). The battleship exclusion was removed from
+`mbon_roster_mod.py`; the rebuilt mod adds 143 units again (`DFD38C70.bin`
+1 403 199 bytes).
+
+### 11.7 Run 4 (after the fix)
+
+User in-game test, shadPS4 log of 00:32:21 (the diagnostic build, no `dmem trace`
+line, no memory error, no crash):
+
+| Time | Event |
+| --- | --- |
+| 00:32:50.27 | unit data 60011 (White Base), 00:32:50.34 opponent 21071 |
+| 00:32:50.83 | `E21416F4` (the empty lip-sync table) opened |
+| 00:32:59.68 | `CBattleApp::CBattleApp() -- BATTLE_APP` (battle starts) |
+| 00:33:54.20 | `CBattleApp::~CBattleApp()` (battle ends normally) |
+| 00:34:04.44 | unit data 60041, opponent 20031; `E21416F4` opened at 00:34:04.83 |
+| 00:34:13.85 | second battle starts |
+
+NPCs (70xxx / 71xxx) go through the same HUD path and get the same fill; no NPC
+battle is in this log yet. The save after run 4 holds `(60041, 0, 101, 1)` in
+record 0.
+
 
 ## 12. Reproduction notes (local)
 

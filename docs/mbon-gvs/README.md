@@ -183,9 +183,9 @@ The MBON eboot loads archives through the same FHM binder as GVS
 (`CFhm2BinderImpl`, text `0x3374F0`); `tools/mbon_eboot_mod_loader.py` patches it
 to open `/app0/mod/XX/HASH.bin` first:
 [`mbon-mod-folder.md`](mbon-mod-folder.md). The first MBON mod
-(`E:\XB\mbon_mod`, `tools/mbon_roster_mod.py`) adds every NPC and boss that
-has data and loads as a player unit (133 units; battleships hang the battle
-load and stay out) to the unit select; the PS4 select reads the VS2 lists (`character_list`, `zako_list`,
+(`E:\XB\mbon_mod`, `tools/mbon_roster_mod.py`) adds every NPC, boss and
+battleship that has data and loads as a player unit (143 units; the eboot
+fills their missing HUD lip-sync archive) to the unit select; the PS4 select reads the VS2 lists (`character_list`, `zako_list`,
 `boss_list`), not the arcade `SCharacterList`:
 [`mbon-roster-mod.md`](mbon-roster-mod.md). The system save `memory.dat`
 (xorshift128 XOR + HMAC-SHA384, the select's remembered unit, how it was

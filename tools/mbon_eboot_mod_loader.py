@@ -18,6 +18,16 @@ effects plus a first attempt at `/app0/mod/XX/HASH.bin`: when that open fails
 The next instruction (0x337734) reads the handle as before. Design and audit:
 docs/mbon-gvs/mbon-mod-folder.md.
 
+The same eboot also fills the HUD lip-sync column of the unit asset table
+(0xF0CE60, 356 rows of {id, 14 archive hashes}, column c12 at +0x30). The battle
+HUD (GAM::CInstanceHandle_FrameworkHud::vf4, five lookups from 0x6F7857) loads
+c12 of every battle participant through sub_6E2970 without testing for
+0xFFFFFFFF; that hash has no entry in the archive size table, the size stays
+0xFFFFFFFF and memalign(16, 0xFFFFFFFF) never succeeds, so the battle load waits
+forever. NPCs and battleships have no c12 (they are never battle participants in
+the stock game). Their c12 is set to the empty KPKP table of the playable unit
+30011. Research: docs/mbon-gvs/mbon-roster-mod.md section 11.
+
 The patched eboot is a modified game binary: it stays out of git. The game folder
 is only written with `--install` (the stock eboot is kept as eboot.stock.bin).
 
@@ -27,9 +37,13 @@ import argparse
 import hashlib
 import shutil
 import struct
+import sys
 from pathlib import Path
 
 import capstone
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from mbon_roster_mod import archive_path, container_payload  # noqa: E402
 
 SELF_MAGIC = b"\x4f\x15\x3d\x1d"
 SELF_HAS_DATA = 0x800
@@ -47,6 +61,15 @@ BLOCK_LEN = BLOCK_END - BLOCK_START
 # flags word at 0xD8, file handle 0x100, archive hash 0x110, path buffer 0x180 (32 bytes).
 ATTR, ATTR_FLAGS, OPEN_FLAGS = 0xC0, 0xD8, 0x48100
 HANDLE, HASH, PATH = 0x100, 0x110, 0x180
+
+ASSET_TABLE = 0xF0CE60
+ASSET_ROWS = 356
+ASSET_ROW_LEN = 60
+LIPSYNC_COLUMN = 0x30
+NO_ARCHIVE = 0xFFFFFFFF
+EMPTY_LIPSYNC_UNIT = 30011
+FHM_MAGIC = b"FHM "
+KPKP_MAGIC = b"KPKP"
 
 
 def text_offset(eboot: bytes) -> int:
@@ -203,6 +226,36 @@ def check_block(block: bytes) -> None:
     print(f"block: {BLOCK_LEN - block.count(0x90)} code bytes + nop padding, one open call site")
 
 
+def check_empty_lipsync(game: Path, archive_hash: int) -> None:
+    """The archive must be an FHM whose only file is a KPKP table with 0 rows."""
+    path = archive_path(game, archive_hash)
+    fhm = container_payload(path)
+    if fhm[:4] != FHM_MAGIC or struct.unpack_from(">I", fhm, 0x10)[0] != 1:
+        raise SystemExit(f"{path} is not a one-file FHM")
+    offset = struct.unpack_from(">I", fhm, 0x14)[0]
+    if fhm[offset:offset + 4] != KPKP_MAGIC or struct.unpack_from(">I", fhm, offset + 4)[0] != 0:
+        raise SystemExit(f"{path} does not hold an empty KPKP table")
+
+
+def fill_hud_lipsync(game: Path, eboot: bytearray, base: int) -> list[int]:
+    """Point c12 of every unit without one at the empty KPKP table of unit 30011."""
+    rows = {}
+    for i in range(ASSET_ROWS):
+        row = base + ASSET_TABLE + i * ASSET_ROW_LEN
+        rows[struct.unpack_from("<I", eboot, row)[0]] = row
+    if EMPTY_LIPSYNC_UNIT not in rows:
+        raise SystemExit(f"the asset table at 0x{ASSET_TABLE:X} has no row {EMPTY_LIPSYNC_UNIT}")
+    empty = struct.unpack_from("<I", eboot, rows[EMPTY_LIPSYNC_UNIT] + LIPSYNC_COLUMN)[0]
+    check_empty_lipsync(game, empty)
+    filled = []
+    for unit_id, row in sorted(rows.items()):
+        if struct.unpack_from("<I", eboot, row + LIPSYNC_COLUMN)[0] == NO_ARCHIVE:
+            struct.pack_into("<I", eboot, row + LIPSYNC_COLUMN, empty)
+            filled.append(unit_id)
+    print(f"HUD lip-sync: c12 of {len(filled)} units set to {empty:08X} (unit {EMPTY_LIPSYNC_UNIT})")
+    return filled
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("game", type=Path)
@@ -220,6 +273,7 @@ def main() -> None:
     check_block(block)
     patched = bytearray(eboot)
     patched[base + BLOCK_START: base + BLOCK_END] = block
+    fill_hud_lipsync(args.game, patched, base)
     args.out.mkdir(parents=True, exist_ok=True)
     out_path = args.out / "eboot.mod.bin"
     out_path.write_bytes(patched)
