@@ -213,66 +213,148 @@ boss classes (they are hidden in cost-filtered modes), duplicated `REPLAY_ID`.
 
 ## 10. In-game run 1: crash on an Extreme Gundam phase, and on every boot after
 
-User in-game test, 2026-10-27: picking a boss crashed the game, and every later
-boot crashed as well. shadPS4 log (`user\log\shad_log.txt`, the boot run):
+### 10.1 Report and timeline (2026-10-27)
 
-* The mod folder works: `/app0/mod/12/1212B83E.bin` and the other mod files are
-  opened; missing mod files fall back to `archives`.
-* Right before the crash the loader opens the archives of unit 80035: data
-  `A19C86F3` (asset column c02), `128DFD57`, `0005EFF5`, `D2F388A3`, `7E457FF8`,
-  `3DDB4FE2`, `0339403C`.
-* `Unhandled Exception code 0xc0000005 at 0x58847a0`; with the eboot at
-  `0x5460000` that is text `0x4247A0`.
+User in-game test: with the first build (146 units) picking a boss crashed the
+game, and every later boot crashed as well.
 
-Chain (IDA): the select preview loads the hovered unit like a player unit.
-`sub_6E3620` finds the asset row by id, takes member 4 of the unit's data FHM
-(c02) as the pilot voice table and hands it to
-`MBON_BRIDGE::CExvs2SoundFuncObject::vf45` (`0x41F6C0`) ->
-`GAM::CSoundVoiceTable::vptr_write1` (`0x3C9060`) -> `sub_424680`. That function
-accepts a native table (first word 1 or 2) or byte-swaps a big-endian one, then
-follows the offsets inside it without checks; `0x4247A0` is the swap loop.
+* The run in which the unit was picked is not in the logs: shadPS4 rewrites
+  `user\log\shad_log.txt` on each boot. The log at hand is the next boot, from
+  23:31:33 to the crash at 23:31:56 (23 seconds: boot, title, straight into the
+  select).
+* `shadps4.log` is the launcher log; `CUSA15006.log` is from March and unrelated.
 
-| Unit | Member 4 of the data FHM (first 16 bytes) |
-| --- | --- |
-| 1011 (and every listed unit) | `00000002 000003F3 00000020 00001E74`: voice table version 2, unit id |
-| 80035 | `19630F55 000138A3 00000068 00001060`: another table, not a voice table |
+### 10.2 What the log shows
 
-A survey of every non-dummy asset row finds a version 2 voice table in member 4
-for all units except 80034 / 80035 (Extreme Gundam Mystic / Dystopia phase) and
-80121 (Big-Rang), none of which the stock game lists. `mbon_roster_mod.py plan` now
-reads member 4 of each candidate's data archive and leaves out every unit whose
-first big-endian word is not 1 or 2 (`left out ...: [80034, 80035, 80121]`).
+1. The eboot load base: `LoadModuleToMemory: Loading module eboot.bin to
+   0x5460000` (line 274).
+2. The mod folder works: `/app0/mod/12/1212B83E.bin` and the other three mod
+   files open from `mod`; every other archive logs `Opening path
+   /app0/mod/XX/HASH.bin failed, file does not exist` and then opens from
+   `archives` ([`mbon-mod-folder.md`](mbon-mod-folder.md) confirmed).
+3. 23:31:55.83: two `SaveThread` threads run (the boot's save), then the select
+   assets load (`DB00706C`, 85 MB, and a series of unit archives).
+4. 23:31:56.196-.205: the archives of unit 80035 (asset row of 80035, columns
+   c02-c07 and c10): `A19C86F3` (data, 75 316 bytes), `128DFD57`, `0005EFF5`,
+   `D2F388A3`, `7E457FF8`, `3DDB4FE2`, `0339403C`. Nothing else opens after them.
+5. 23:31:56.212: `SignalHandler: Unhandled Exception code 0xc0000005 at
+   0x58847a0` (access violation).
 
-Why every boot crashed: the system save remembers the free battle selection,
-and the select opens on it and loads its preview. Save layout (writer
-`nu::DateTime::vptr_write0`, `0xB1C30`; `tools/mbon_save.py`):
+`0x58847A0 - 0x5460000 = 0x4247A0`: text address `0x4247A0` in the IDB, inside
+`sub_424680`.
 
-| Offset | Content |
-| --- | --- |
-| `0x00` | `u32 0x674E7356` ("VsNg"), `u32 0x00020000` |
-| `0x08` | payload size (456 920) |
-| `0x0C` | seed |
-| `0x14` | HMAC-SHA384 of the plain payload, key = seed as 4 LE bytes |
-| `0x44` | payload XOR-ed word by word with xorshift128 seeded from the seed |
+### 10.3 Code path (IDA)
 
-The payload starts with a block registry (`u32` count, then 24-byte entries
-`{hash, size, u32, u32, u64 offset}`; `sub_D7790` looks blocks up by hash). Block
-`948563D4` starts with four `{unit, u32, u32, u32}` records, one per player; the
-user's save held `(80035, 0, 101, 1)` in record 0. A save that never picked a
-unit holds `(1011, 0, 101, 0)`. The recent-units history (block `26ADCC2E`, 10
-records `{unit, u32, count}`, read by `sub_11DE90` and shown without any list
-check by `sub_4E2400`) did not hold 80035: it is written after a battle.
+The select previews the unit under the cursor by loading it like a player unit:
 
-Repair (the save was backed up to `savedata\CUSA15006_backup_20261027` first):
+1. `sub_6E3620` (size `0x1AA7`) is the unit data loader. At `0x6E4D9F` it
+   searches the asset table (`qword_F0CE60`, 60-byte rows, `cmp [rax+8], r13d`,
+   bound `0x163`) for the unit id in `r13d`.
+2. It walks the members of the unit's data FHM (the c02 archive). With at least
+   5 members (`cmp r10d, 5` at `0x6E4DC6` / `0x6E4DD4`) it reads member 4's
+   table words (`0x6E4DDE`, byte-swapped when the archive is big-endian). When
+   the entry is present it passes `FHM base + member offset` (or null when the
+   entry's flag bit `0x10000` is set, `0x6E4E01`, or the offset is 0) to the
+   sound function object `stru_26F2BF0.info`: `call qword ptr [rax+168h]` at
+   `0x6E4E37` (slot 45, `edx` = unit id). Member 6 follows (`cmp r10d, 7`).
+3. Slot 45 is `MBON_BRIDGE::CExvs2SoundFuncObject::vf45` (`0x41F6C0`): it loads
+   the voice table object from `qword_1E4CB80` and jumps to
+   `GAM::CSoundVoiceTable::vptr_write1` (`0x3C9060`).
+4. `vptr_write1` locks the table's mutex, appends a node with the unit id to its
+   list and calls `sub_424680(node, member)` at `0x3C91AF`.
+5. `sub_424680` (`0x424680`) parses the voice table:
+   * first word `w` (native order) with `w - 1 < 2` (1 or 2): already native, no
+     swap;
+   * otherwise it treats the member as big-endian: copies it to a new buffer
+     sized from the last table (its offset at `+0x10` plus 24 x its count,
+     rounded up to 16), byte-swaps the 16-byte header and
+     the word at `+0x10`, then three tables found through header offsets: entries
+     of 52 bytes (each with a count at `+44` and the offset of a `u32` list at
+     `+48`, the lists are swapped too), entries of 20 bytes (count `+12`, list
+     offset `+16`), entries of 24 bytes;
+   * then the table version: 2 when the first swapped word is 2, else 1.
 
-```powershell
-python tools\mbon_save.py replace-unit <sce_sdmemory>\memory.dat <sce_sdmemory>\memory.dat 80035 1011
-python tools\mbon_save.py replace-unit <sce_sdmemory>\sce_backup\memory.dat <sce_sdmemory>\sce_backup\memory.dat 80035 1011
-```
+   Nothing checks the counts or offsets against the member size. `0x4247A0`
+   (`mov ebx, [rsi+rax*4]`) is the swap of a 52-byte entry's `u32` list: with a
+   member that is not a voice table the list offset points outside the buffer
+   and the read faults.
 
-`mbon_save.py` decodes, re-encodes the unchanged payload and requires the exact
-input bytes before it writes (checked on three saves); after the repair only the
-unit id and the fourth word of record 0 differ from the backup.
+### 10.4 Member 4 of the data FHM, per unit
+
+How the bytes were read: asset row column c02 (`ASSET_DATA_COLUMN = 1` in
+`mbon_roster_mod.py`) names the data archive; its PS4 container's logical file 0
+is an FHM (big-endian, entry count at `+0x10`, offsets from `+0x14`); member 4 is
+the voice table slot. The same values come from `mbon_tool extract` (`0000.fhm\005.bin`).
+
+| Unit | Archive | First 16 bytes of member 4 |
+| --- | --- | --- |
+| 1011 (and every listed unit) | `3B4EDF24` | `00000002 000003F3 00000020 00001E74`: version 2, unit id 1011, offsets |
+| 80034 Extreme Gundam (Mystic Phase) | `07EB8D47` | `19630F53 000138A2 00000068 00001060` |
+| 80035 Extreme Gundam (Dystopia Phase) | `A19C86F3` | `19630F55 000138A3 00000068 00001060` |
+| 80121 Big-Rang | `6E4196C4` | `15F2A97B 000138F9 00000068 00001060` |
+
+The three odd members share one layout (a hash-like first word, the unit id, then
+`0x68` / `0x1060`): another table type in the voice table slot. Their data FHMs
+also differ from a player unit's file by file (80035 vs 1011 in `mbon_tool
+extract` names: `002.bin` 532 vs 3 316 bytes, `008.bin` 304 vs 10 820, `010.bin`
+68 vs 15 424).
+
+Survey over every asset row (356 rows, first word of member 4, read big-endian):
+
+| Group | Units | Version 2 | Other |
+| --- | ---: | ---: | --- |
+| dummy archive (section 5) | 24 | - | not read |
+| listed in `character_list` | 186 | 186 | |
+| boss class (`boss_list`) | 36 | 36 | |
+| NPC class (`zako_list`) | 68 | 68 | |
+| player class, not listed | 42 | 39 | 80034, 80035, 80121 |
+
+The stock select never lists these three, so it never previews them. 80311 (the
+`boss_list` row also named "Extreme Gundam (Dystopia Phase)") is a separate unit
+with a version 2 table and stays in the mod.
+
+### 10.5 Fix in the mod
+
+`mbon_roster_mod.py plan` reads member 4 of every candidate's data archive
+(`container_payload`, `voice_table_version`) and leaves out every unit whose first
+big-endian word is not 1 or 2 (`VOICE_TABLE_VERSIONS`). Output of the rebuilt
+plan: `143 units: {'default': 39, 'zako': 68, 'boss': 36}` and `left out, member 4
+of the data archive is not a voice table: [80034, 80035, 80121]`.
+
+Rebuild (2026-10-27): the four packages re-extracted from the stock archives
+(`mbon_tool init <game> E:\XB\mbon_mod <hash> --overwrite` for `DFD38C70`,
+`C5E73FE8`, `367CF942`, `1212B83E`), `build`, `repack --mod-root
+E:\shadps4\PKG\CUSA15006\mod`, then the mod `DFD38C70.bin` extracted again and
+compared with the stock one: each of the 7 members holds the stock rows plus 143,
+none of the three units. The text archive loses `S801201`, which only 80121
+needed.
+
+### 10.6 Why every boot crashed
+
+The system save remembers the free battle selection; the select opens on record 0
+of save block `948563D4` and previews that unit at once. After run 1 the record
+was `(80035, 0, 101, 1)`, so the preview crashed on every boot. The save is
+encrypted (xorshift128 XOR + HMAC-SHA384); format, decryption method
+and tool: [`mbon-system-save.md`](mbon-system-save.md). The recent-units history
+(block `26ADCC2E`) did not hold 80035.
+
+### 10.7 Repair of the save
+
+Backed up to `E:\shadps4\user\home\1000\savedata\CUSA15006_backup_20261027`, then
+`tools/mbon_save.py replace-unit ... 80035 1011` on `memory.dat` and
+`sce_backup\memory.dat` ([`mbon-system-save.md`](mbon-system-save.md) section
+10). Decoded payloads before and after differ only in the unit id and the fourth
+word of record 0.
+
+### 10.8 Run 2 (after the fix)
+
+shadPS4 log of 23:53:27: the game boots with the repaired save and no crash; the
+user picked 80311 (boss "Extreme Gundam (Dystopia Phase)"); the battle starts
+(`CBattleApp::CBattleApp() -- BATTLE_APP` at 23:54:20, battle messages until at
+least 23:57:20, the game still running at that point). The save written at
+23:54:10 holds `(80311, 0, 101, 1)` in record 0 (seed `68708432`). Like 80035
+before, the boss record has 1 in word 4; 1011 records have 0.
+
 
 ## 11. Reproduction notes (local)
 

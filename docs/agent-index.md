@@ -352,8 +352,14 @@ Use `docs/` as the first source of project truth:
   the PS4 unit select builds its pages (`character_list` 7 versions,
   `sub_42CB10`, `CCharaIdUtil` class routing to `zako_list` / `boss_list`, image
   fallbacks to 1011), why unit ids stay original (eboot asset table), and
-  `tools/mbon_roster_mod.py` (+ `vs2_table.py`, `mbon_ntxl.py`) that adds 146
-  NPCs / bosses / battleships.
+  `tools/mbon_roster_mod.py` (+ `vs2_table.py`, `mbon_ntxl.py`) that adds 143
+  NPCs / bosses / battleships; section 10: the in-game crash on 80035 (voice
+  table parser `0x424680`), the exclusion rule and run 2.
+- `docs/mbon-gvs/mbon-system-save.md` — MBON system save `memory.dat`: how it
+  was decrypted (writer `0xB1C30`, readers `0xA3530` / `0xA44B0`), layout,
+  xorshift128 keystream, HMAC-SHA384 digest, block registry, free battle
+  selection block `948563D4`, history block `26ADCC2E`, and
+  `tools/mbon_save.py` (check / decode / replace-unit).
 - `docs/olea-effect-research/README.md` — FB / MB / MBON **ALE effect system**
   (`ALEO`, byte-swapped `OELA` on PS4) research hub: `EIDX` / `ALEO` container
   layouts, element kind → particle class map, emitter and particle field semantics,

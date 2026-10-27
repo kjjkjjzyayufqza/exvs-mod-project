@@ -14,8 +14,8 @@ Layout (writer: text 0xB1C30, research: docs/mbon-gvs/mbon-roster-mod.md):
   0x44  payload, XOR-ed word by word with xorshift128 seeded from the seed
   rest  zero padding up to the 2 MiB file
 
-The payload starts with a block registry (u32 count at 0, 24-byte entries from 8:
-u32 hash, u32 size, u32, u32, u64 offset). Block 0x948563D4 starts with the free
+The payload starts with a block registry (u32 at 0, u32 entry count at 4, 24-byte
+entries from 8: u32 hash, u32 size, u32, u32, u64 offset). Block 0x948563D4 starts with the free
 battle selection: 4 records {unit id, u32, u32, u32}; the select screen opens on
 record 0 and previews that unit.
 
@@ -36,6 +36,7 @@ SEED_OFFSET = 0x0C
 DIGEST_OFFSET = 0x14
 PAYLOAD_OFFSET = 0x44
 MASK = 0xFFFFFFFF
+REGISTRY_COUNT = 4
 REGISTRY_OFFSET = 8
 REGISTRY_ENTRY = 24
 SELECTION_BLOCK = 0x948563D4
@@ -90,7 +91,7 @@ def encode(original: bytes, plain: bytes) -> bytes:
 
 
 def block_offset(plain: bytes, block_hash: int) -> int:
-    count = struct.unpack_from("<I", plain, 0)[0]
+    count = struct.unpack_from("<I", plain, REGISTRY_COUNT)[0]
     for index in range(count):
         entry_hash, _, _, _, offset = struct.unpack_from("<IIIIQ", plain, REGISTRY_OFFSET + index * REGISTRY_ENTRY)
         if entry_hash == block_hash:
