@@ -20,7 +20,21 @@ black screen -> "しばらくお待ち下さい" -> machine select -> burst sele
 | Training Setting | title `TRAINING SETTING`, ten rows, `START` at the bottom | `up` / `down` rows, `left` / `right` values, `shoot` confirm | 7 s after the stage confirm, longer on slow stage previews |
 | Battle | HUD; the unit lands | | 9 s after `player placed` |
 
-There is no way back from Training Setting: `melee` and `switch` do nothing there. Restart the client.
+There is no way back from the Training Setting reached through the menus: `melee` and `switch` do
+nothing there. Restart the client.
+
+## Reloading a running battle
+
+`start` in battle opens a second Training Setting with `再スタート` on top and four buttons at the
+bottom. The cursor opens on the 1P unit row; a second `start` jumps it to `設定反映` (apply settings),
+and confirm rebuilds the battle: `gametest.py reload` plays exactly that and waits for the new
+`player placed` line. The other buttons: `反映せずにゲームに戻る` (back without applying),
+`トレーニングを終了する` (end training), `ゲームモード選択に戻る` (back to mode select).
+
+Measured 2026-10-30: about 10 s to a playable battle, and a pack copied by `deploy-packs` while the
+battle was running was in use after the reload. Seen with effect packs, a model pack (new material
+variant) and a hook plugin build, whose pending generation went live at the reload. Motion, param
+and script packs have not been tried this way.
 
 ## Machine select ring
 
@@ -72,10 +86,9 @@ Levers are relative to the lock target: `up` towards it, `down` away. `up+melee`
 `left+melee+jump` left special melee. A boost dash is two taps of `jump`, the second held:
 `jump,wait:70,jump:450`; BD melee adds `up+melee` to that. The full list is `scripts/gt_moves.py`.
 
-Confirmed in game so far with Extreme Gundam Mk-II: `main`, `melee_n`, `melee_front`, `melee_back`,
-`melee_left`, `melee_right`, `sub_n`, `special_shot_n`, `special_melee_n` take the input;
-`special_melee_front` fires (and crashes on that unit's own bug). The rest of the table follows the
-same input rules; move a line up here when a run confirms it.
+Confirmed in game with Extreme Gundam Mk-II on 2026-10-30: all 26 moves of `scripts/gt_moves.py`
+take the input and run without a crash (`sweep`, after the carrier fix). Earlier
+crashes on `special_melee_front` and the assist moves were that unit's bugs, not input problems.
 
 ## Debug hotkeys (foreground only)
 

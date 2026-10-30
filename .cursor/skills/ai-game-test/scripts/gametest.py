@@ -87,6 +87,11 @@ def cmd_battle(args: argparse.Namespace) -> None:
     print(gt_session.enter_battle(plan))
 
 
+def cmd_reload(_: argparse.Namespace) -> None:
+    require_battle(False)
+    print(gt_session.reload_battle())
+
+
 def cmd_press(args: argparse.Namespace) -> None:
     require_battle(args.menu)
     cursor = gt_logs.LogCursor()
@@ -277,6 +282,8 @@ def build_parser() -> argparse.ArgumentParser:
                         help="key script on the stage grid, which opens on Side 7 (default: to GVS tutorial)")
     battle.add_argument("--settings", default="", help="key script on Training Setting, from the CPU machine row")
     battle.add_argument("--expect-unit", type=int, help="stop with an error if the battle runs another unit id")
+
+    command("reload", cmd_reload, "rebuild the running battle, which re-reads the packs; no client restart")
 
     press = command("press", cmd_press, "press a key script, report the log")
     press.add_argument("keys", help="`a+b` together, `,` next step, `key:300` hold, `wait:500` pause")

@@ -42,6 +42,8 @@ START_ROW_BAND = (0.30, 0.865, 0.70, 0.925)
 START_ROW_YELLOW_SHARE = 0.03
 # The entry motion after `player placed`, until the unit takes input.
 ENTRY_SECONDS = 9.0
+# In battle: Start opens Training Setting, Start again selects its apply row, confirm rebuilds the battle.
+RELOAD_KEYS = "start,wait:700,start,wait:700,shoot"
 SETTINGS_SHOT = SHOTS / "training_setting.jpg"
 
 
@@ -173,3 +175,12 @@ def enter_battle(plan: BattlePlan) -> str:
         raise RuntimeError(f"battle runs unit {unit}, expected {plan.expect_unit}: check --ring with `shot`")
     time.sleep(ENTRY_SECONDS)
     return f"in battle as unit {unit}; check unit and stage in {SETTINGS_SHOT}"
+
+
+def reload_battle() -> str:
+    """Rebuild the running training battle from the pause Training Setting, which re-reads the packs."""
+    cursor = LogCursor()
+    RemoteInput(connect()).play(RELOAD_KEYS)
+    unit = int(wait_for_regex(cursor, PLAYER_PLACED, BATTLE_TIMEOUT)[1])
+    time.sleep(ENTRY_SECONDS)
+    return f"battle reloaded as unit {unit}"

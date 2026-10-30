@@ -51,12 +51,19 @@ python gametest.py deploy-packs E:\XB\mbon_test
 python gametest.py battle --restart --ring left,left,down --expect-unit 900000006
 python gametest.py sweep
 python gametest.py crash
+python gametest.py deploy-packs <folder of the next build>
+python gametest.py reload
+python gametest.py sweep --only melee_n
 python gametest.py down --all
 python gametest.py config-restore
 ```
 
 A boot takes about 35 s for the client (plus about 30 s when the LM has to start), the walk into a
 battle about 40 s. `battle --restart` keeps a running LM.
+
+**Do not restart the game to see a new pack.** While a battle runs, `reload` rebuilds it in about 10 s
+(Start, Start, confirm on `設定反映`) and the new battle reads the packs again. Use `battle --restart`
+only for the first battle, after a crash, or when the unit or stage has to change.
 
 ## 3. Background and foreground
 
@@ -87,7 +94,7 @@ background mode: Windows.Graphics.Capture delivers no frames for it. The game ke
 | What | Command | Notes |
 |---|---|---|
 | Test packs | `deploy-packs <folder> [--dry-run]` | Copies `*.fhm2d` that differ into `data\x64\mod` and `game_data_x64\` into `data\x64\`, backing up what it replaces |
-| Hook plugin | `deploy-plugin <dll>` | The running game reloads it, but a new build **goes live after the current battle**; run `battle --restart` to be sure |
+| Hook plugin | `deploy-plugin <dll>` | The running game reloads it, but a new build **goes live after the current battle**: run `reload`, check the log for the new generation, `battle --restart` if it does not appear |
 | Config keys | `config-set section.key=value ...` | First call snapshots `config.ini`; undo with `config-restore` |
 
 Useful keys, all optional: `training.InfiniteHealth=true`, `training.InfiniteBoost=true`.
@@ -169,7 +176,8 @@ faulting address, walk the callers. `crash` converts the logged RVAs to IDA addr
 `0x140000000`). Known signatures are in `references/crash-triage.md`: check there first, and add the
 root cause of every new crash.
 
-After a fix: rebuild, deploy, `battle --restart`, `sweep --only <the move>`, then the full `sweep`.
+After a fix: rebuild, deploy, `reload` (`battle --restart` only after a crash), `sweep --only <the
+move>`, then the full `sweep`.
 One variable per build (`docs/msc-research/msc-evidence-grade-and-ingame-audit-protocol.md`).
 
 ## 9. Finishing

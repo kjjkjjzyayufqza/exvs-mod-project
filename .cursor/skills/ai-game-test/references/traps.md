@@ -21,7 +21,8 @@ be recognised and so a change to the tool does not bring them back.
 | `Player1UnitId` has no effect | The key is parsed but the 1P row is not written | Use `--ring` |
 | Waiting for a menu log line times out while the line exists | The run log is buffered; a quiet menu flushes late | Menus run on timing plus the START check; only boot and load wait on log lines |
 | Log looks stale, marks never arrive | The mtime of a file open for writing lags on Windows, so the previous run's log looked newest | `newest_log` sorts by the time stamp in the name |
-| New plugin has no effect | `generation N goes live after the current battle` | `battle --restart` |
+| New plugin has no effect | `generation N goes live after the current battle` | `reload` ends the current battle; if the log shows no new generation, `battle --restart` |
+| Time lost restarting the client for a new pack | A battle re-reads packs when it is rebuilt | `deploy-packs`, then `reload` |
 | Battle keys confirm menu items | A failed step was followed by `;` | Use `&&`; battle commands refuse to run outside a battle |
 | Nothing visible on screen although the log shows the spawn | Either not drawn, or fast and far | `trace` first: it tells "never spawned" from "spawned but not drawn" |
 | `peek` shows pointers where ids belong | Task already ended, memory reused | Read while it lives |
