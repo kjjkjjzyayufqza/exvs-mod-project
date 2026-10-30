@@ -42,8 +42,14 @@ START_ROW_BAND = (0.30, 0.865, 0.70, 0.925)
 START_ROW_YELLOW_SHARE = 0.03
 # The entry motion after `player placed`, until the unit takes input.
 ENTRY_SECONDS = 9.0
-# In battle: Start opens Training Setting, Start again selects its apply row, confirm rebuilds the battle.
-RELOAD_KEYS = "start,wait:700,start,wait:700,shoot"
+# In battle: Start opens Training Setting on the 1P unit row, Start again selects its apply row,
+# confirm rebuilds the battle. Row edits go between the two Starts.
+RELOAD_OPEN = "start,wait:700"
+RELOAD_APPLY = "start,wait:700,shoot"
+# In-battle Training Setting rows below the 1P unit row: stage, CPU machine, CPU select, CPU level,
+# CPU auto guard, EX burst gauge (0 % -> 50 % -> 100 % with `right`), damage display, command guide,
+# detail settings. A row edit needs about 250 ms between presses.
+EX_GAUGE_FULL = "down,wait:250,down,wait:250,down,wait:250,down,wait:250,down,wait:250,down,wait:400,right,wait:400,right,wait:400"
 SETTINGS_SHOT = SHOTS / "training_setting.jpg"
 
 
@@ -177,10 +183,12 @@ def enter_battle(plan: BattlePlan) -> str:
     return f"in battle as unit {unit}; check unit and stage in {SETTINGS_SHOT}"
 
 
-def reload_battle() -> str:
-    """Rebuild the running training battle from the pause Training Setting, which re-reads the packs."""
+def reload_battle(settings: str = "") -> str:
+    """Rebuild the running training battle from the pause Training Setting, which re-reads the packs.
+    `settings` is a key script played on that page first, from the 1P unit row."""
     cursor = LogCursor()
-    RemoteInput(connect()).play(RELOAD_KEYS)
+    keys = ",".join(part for part in (RELOAD_OPEN, settings, RELOAD_APPLY) if part)
+    RemoteInput(connect()).play(keys)
     unit = int(wait_for_regex(cursor, PLAYER_PLACED, BATTLE_TIMEOUT)[1])
     time.sleep(ENTRY_SECONDS)
     return f"battle reloaded as unit {unit}"

@@ -31,6 +31,14 @@ and confirm rebuilds the battle: `gametest.py reload` plays exactly that and wai
 `player placed` line. The other buttons: `反映せずにゲームに戻る` (back without applying),
 `トレーニングを終了する` (end training), `ゲームモード選択に戻る` (back to mode select).
 
+Rows of that page below the 1P unit row: stage, CPU machine, CPU select, CPU level, CPU auto guard,
+EX burst gauge, damage display, command guide, detail settings. `reload --settings "<keys>"` plays
+row edits between the two Starts (about 250 ms between presses). The EX burst gauge starts at 0 %,
+so neither awakening nor a burst attack can be tested; `reload --ex-full` (down 6, right 2:
+0 % -> 50 % -> 100 %) sets it to 100 %, and the page keeps the value across later reloads
+(checked 2026-10-31). With the gauge full: `shoot+melee+jump` awakens, the same input again is the
+burst attack (`burst --keys "shoot+melee+jump,wait:2500,shoot+melee+jump"`).
+
 Measured 2026-10-30: about 10 s to a playable battle, and a pack copied by `deploy-packs` while the
 battle was running was in use after the reload. Seen with effect packs, a model pack (new material
 variant) and a hook plugin build, whose pending generation went live at the reload. Motion, param

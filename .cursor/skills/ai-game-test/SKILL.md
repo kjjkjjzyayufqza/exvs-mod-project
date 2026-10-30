@@ -65,6 +65,10 @@ battle about 40 s. `battle --restart` keeps a running LM.
 (Start, Start, confirm on `設定反映`) and the new battle reads the packs again. Use `battle --restart`
 only for the first battle, after a crash, or when the unit or stage has to change.
 
+The EX burst gauge starts empty. Before testing awakening or a burst attack run `reload --ex-full`
+once (EX burst gauge 100 %, kept by later reloads); other rows of that page: `reload --settings`
+(`references/screens-and-input.md`, "Reloading a running battle").
+
 ## 3. Background and foreground
 
 | | background (default) | foreground |

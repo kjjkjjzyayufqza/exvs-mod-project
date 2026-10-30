@@ -87,9 +87,12 @@ def cmd_battle(args: argparse.Namespace) -> None:
     print(gt_session.enter_battle(plan))
 
 
-def cmd_reload(_: argparse.Namespace) -> None:
+def cmd_reload(args: argparse.Namespace) -> None:
     require_battle(False)
-    print(gt_session.reload_battle())
+    settings = gt_session.EX_GAUGE_FULL if args.ex_full else args.settings
+    if args.ex_full and args.settings:
+        raise SystemExit("--ex-full and --settings both edit the page; give one")
+    print(gt_session.reload_battle(settings))
 
 
 def cmd_press(args: argparse.Namespace) -> None:
@@ -283,7 +286,10 @@ def build_parser() -> argparse.ArgumentParser:
     battle.add_argument("--settings", default="", help="key script on Training Setting, from the CPU machine row")
     battle.add_argument("--expect-unit", type=int, help="stop with an error if the battle runs another unit id")
 
-    command("reload", cmd_reload, "rebuild the running battle, which re-reads the packs; no client restart")
+    reload = command("reload", cmd_reload, "rebuild the running battle, which re-reads the packs; no client restart")
+    reload.add_argument("--settings", default="", help="key script on the pause Training Setting, from the 1P unit row")
+    reload.add_argument("--ex-full", action="store_true",
+                        help="set the EX burst gauge to 100 %% (from 0 %%; the page keeps the value across reloads)")
 
     press = command("press", cmd_press, "press a key script, report the log")
     press.add_argument("keys", help="`a+b` together, `,` next step, `key:300` hold, `wait:500` pause")
