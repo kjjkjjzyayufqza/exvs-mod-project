@@ -566,6 +566,7 @@ Project skills (domain):
 - GPT one-command semantic gate: `.agents/skills/gpt-fast-verify/SKILL.md`
 - MSC research cluster index: `.cursor/skills/msc-research-index/SKILL.md`
 - MSC evidence grading + in-game audit: `.cursor/skills/msc-ingame-audit/SKILL.md`
+- AI-driven game test (launch, drive and read the game yourself, background by default): `.cursor/skills/ai-game-test/SKILL.md`; design note `docs/ai-game-test.md`
 - Mission script slots, map, BGM, and win flags: `.cursor/skills/mission-script-msc/SKILL.md`
 - FHM2D stage pack/extract: `.cursor/skills/fhm2d-format/SKILL.md`
 - Stage numatb color-only materials: `.cursor/skills/exvs-stage-numatb/SKILL.md`

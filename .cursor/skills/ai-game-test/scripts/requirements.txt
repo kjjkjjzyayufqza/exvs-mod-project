@@ -1,0 +1,5 @@
+pefile
+pillow
+psutil
+pywin32
+windows-capture
