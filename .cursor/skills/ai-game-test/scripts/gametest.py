@@ -6,6 +6,7 @@ map and traps: ../SKILL.md. Run `python gametest.py <command> --help` for a comm
 from __future__ import annotations
 
 import argparse
+import math
 import re
 import struct
 import sys
@@ -25,7 +26,8 @@ from gt_remote import GameMemory, RemoteInput, connect, find_pid
 
 DEFAULT_TILE = 480
 LARGE_TILE = 960
-# Task fields shared by every battle object: position vec4.
+# Task fields shared by every battle object: forward and position vec4.
+TASK_FORWARD_OFFSET = 0x4B0
 TASK_POSITION_OFFSET = 0x4C0
 TRACE_TASK = re.compile(r"CUnitManipulator(\w+?) fill: row (0x[0-9A-F]+) task=([0-9A-F]+)")
 
@@ -175,13 +177,16 @@ def follow_tasks(memory: GameMemory, cursor: gt_logs.LogCursor, seconds: float, 
             if match := TRACE_TASK.search(line):
                 tasks[int(match[3], 16)] = (match[1], match[2])
         for task, (name, row) in tasks.items():
-            raw = memory.read(task + TASK_POSITION_OFFSET, 16)
+            raw = memory.read(task + TASK_FORWARD_OFFSET, 32)
             if raw is None:
                 continue
-            place = tuple(round(value, 1) for value in struct.unpack("<3f", raw[:12]))
-            if last.get(task) != place:
-                last[task] = place
-                print(f"{time.perf_counter() - started:5.2f}s {name:40} {row} {task:#x} pos {place}")
+            forward_x, _, forward_z, _, *position = struct.unpack("<8f", raw)
+            place = tuple(round(value, 1) for value in position[:3])
+            # Yaw as the game measures it: atan2(forward x, forward z), degrees.
+            yaw = round(math.degrees(math.atan2(forward_x, forward_z)))
+            if last.get(task) != (*place, yaw):
+                last[task] = (*place, yaw)
+                print(f"{time.perf_counter() - started:5.2f}s {name:40} {row} {task:#x} pos {place} yaw {yaw}")
         time.sleep(sample_ms / 1000)
     return len(tasks)
 

@@ -136,7 +136,7 @@ reader. For one move at your own timing:
 ```powershell
 python gametest.py burst --keys "shoot+jump" --frames 9 --gap 160 --tile 640
 python gametest.py press "up+melee,wait:400,melee"
-python gametest.py trace "shoot+melee" --seconds 5     # positions of hook tasks over time
+python gametest.py trace "shoot+melee" --seconds 5     # positions and yaw of hook tasks over time
 ```
 
 Key script: `a+b` together, `,` next step, `key:300` hold 300 ms, `wait:500` pause. Names: `up down
@@ -154,7 +154,7 @@ Every key command ends with the new event lines of the log and `game: running` o
 |---|---|
 | Did it fire, which class, which bullet row | event lines `[ProjectileHook] <class> fill: row 0x<hash> task=<addr>` |
 | Did it look right | the contact sheet |
-| Does it move and live | `trace`: positions per sample; a task that stops changing has ended |
+| Does it move and live | `trace`: position and yaw (atan2 of forward x, z, degrees) per sample; a task that stops changing has ended or stands still; yaw shows where it faces (shots that miss) |
 | Field values of a live object | `peek <addr> 4C0:16`; read while it lives, freed tasks hold garbage |
 | Battle unit tasks | `status` prints slot, class and task address |
 | More log | `log --last 40`, `log --grep "<regex>"`, `log --skip <lines>` |
