@@ -68,8 +68,10 @@ carry on untouched fields, measured over the OB corpus, §7), then takes the map
 - every curve resampled to at most 16 keys over 0..100 (EFX resamples to 16 texels);
 - constants written as size-1 key arrays, as the shipped files do for all 18 arrays.
 
-Colour: ALE 0..255 ÷ 255, × 2 for `w76 & 0x8000`, and × 2 for the OB pixel shaders' halving
-of effect colour (`DRAW_SCHEME_FULL_BRIGHTNESS` clear; the MB shaders do not halve).
+Colour: ALE 0..255 ÷ 255, × 2 for `w76 & 0x8000`. The OB pixel shaders' halving of effect
+colour (`DRAW_SCHEME_FULL_BRIGHTNESS` clear) is not compensated: VSTG's own OB versions of MB
+effects do not compensate it (research log session 10), and the earlier × 2 drew the PG mortar
+shell white (user in-game test 2026-10-27).
 
 ## 6. Resources (`ale_port::resources`)
 
@@ -83,6 +85,12 @@ of effect colour (`DRAW_SCHEME_FULL_BRIGHTNESS` clear; the MB shaders do not hal
   code). Meshes come from `mbon::stage_port::model::nud_meshes`. NUD byte colours are read as
   byte / 255 (the reader's / 127 rescaled; the ALE vertex program does not double): 3,566 of
   the 3,574 MB effect models reach 255, so the art uses the full byte range.
+  Every NUD polygon of a model is merged into **one mesh object** (`resources::write_model`):
+  ALE draws every polygon, OB draws only the first mesh object of an effect model (no EFX field
+  selects a mesh). In-game evidence (user in-game test 2026-10-30, `research-log.md` "Extreme
+  Gundam Mk-II sword turns green"): `sword_011` kept only its yellow-green outer shell (mesh 0)
+  until both polygons were merged; 11 of 497 vanilla effect models have 2, 3 or 6 mesh entries
+  whose later meshes are never drawn. The OB code that picks mesh 0 is not traced.
 - Common names: through `mb_common_map.json` (OB hash + size + corner transform, or
   shared-pack stem).
 
@@ -167,7 +175,7 @@ scheduler), `aleo-to-efxbn.md` §8a (OB stage effect folder, EFFECT rows, timing
 ```
 ale_port stage <stage.fhm> --profile mb --common <FABAA98C.fhm> --effect-names <names.json>
                --staging <new folder> --stage-dir <OB stage editing folder> [--replace]
-mbon_stage_port workspace <stage editing folder> --output <new folder>
+mbon_tool stage-port workspace <stage editing folder> --output <new folder>
 node compression.js <workspace>\0x<HASH>_structure.json -com-path <workspace>
 ```
 

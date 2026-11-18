@@ -13,7 +13,9 @@ use serde_json::{json, Map, Value};
 
 use super::character_id_table::{inspect_character_id_table, CHARACTER_ID_TABLE_MAGIC};
 use super::chrsysparam::inspect_chrsysparam;
-use super::ssbh::{detect_ssbh_type, inspect_numdlb, inspect_numshb, inspect_nusktb, SSBH_MAGIC};
+use super::ssbh::{
+    detect_ssbh_type, inspect_nuanmb, inspect_numdlb, inspect_numshb, inspect_nusktb, SSBH_MAGIC,
+};
 use super::types::{InspectOptions, InspectType};
 use super::util::{
     format_hex_u32, format_hex_usize, hash_json, insert_object_field, insert_roundtrip, le_bytes4,
@@ -45,9 +47,13 @@ use crate::format::projectile_depiction_table::{
     build_projectile_depiction_table, parse_projectile_depiction_table,
     PROJECTILE_DEPICTION_TABLE_COMMAND_POOL,
 };
+use crate::format::serieslist::{
+    build_serieslist_data, parse_serieslist, parse_serieslist_data, SERIESLIST_COMMAND_POOL,
+};
 use crate::format::speedparam::{build_speedparam, parse_speedparam, SPEEDPARAM_COMMAND_POOL};
 use crate::format::vernier_table::{
-    build_vernier_table, parse_vernier_table, VernierTableData, VERNIER_TABLE_COMMAND_POOL,
+    build_vernier_table, parse_vernier_table, vernier_row_groups, VernierTableData,
+    VERNIER_TABLE_COMMAND_POOL,
 };
 use crate::jnttbl_format::{bytes_to_hex_upper_spaced, parse_jnttbl_bytes, serialize_jnttbl};
 
@@ -81,10 +87,13 @@ pub fn inspect_bytes(
         InspectType::GrapParam => inspect_grapparam(bytes, &options)?,
         InspectType::NaviList => inspect_navi_list(bytes, &options)?,
         InspectType::PilotList => inspect_pilot_list(bytes, &options)?,
+        InspectType::SeriesList => inspect_series_list(bytes, &options)?,
         InspectType::ChrSysParam => inspect_chrsysparam(bytes, &options)?,
         InspectType::Nusktb => inspect_nusktb(bytes, &options, &mut warnings)?,
         InspectType::Numshb => inspect_numshb(bytes, &options, &mut warnings)?,
         InspectType::Numdlb => inspect_numdlb(bytes, &options, &mut warnings)?,
+        InspectType::Nuanmb => inspect_nuanmb(bytes, &options)?,
+        InspectType::Vot => inspect_vot(bytes)?,
     };
 
     Ok(json!({
@@ -100,6 +109,18 @@ pub fn inspect_bytes(
         "warnings": warnings,
         "data": data
     }))
+}
+
+/// `.vot` pilot voice order table as its readable JSON (`format/voice_order_json.rs`);
+/// cue ids print as hex because the table alone carries no bank names.
+fn inspect_vot(bytes: &[u8]) -> Result<Value, String> {
+    let table = crate::format::voice_order_table::parse_bytes(bytes)?;
+    let readable = crate::format::voice_order_json::to_readable(
+        &table,
+        &crate::format::voice_order_json::CueNameBook::default(),
+        None,
+    )?;
+    serde_json::to_value(&readable).map_err(|e| format!("Serialize .vot failed: {e}"))
 }
 
 pub(crate) fn detect_type(
@@ -162,11 +183,20 @@ pub(crate) fn detect_type(
     {
         return Ok(InspectType::NaviList);
     }
+    if lower.contains("series_list")
+        || lower.ends_with("series_list.bin")
+        || lower.ends_with("series_list.vgsht2")
+    {
+        return Ok(InspectType::SeriesList);
+    }
     if lower.contains("pilot_list")
         || lower.ends_with("pilot_list.bin")
         || lower.ends_with("pilot_list.vgsht2")
     {
         return Ok(InspectType::PilotList);
+    }
+    if lower.ends_with(".vot") {
+        return Ok(InspectType::Vot);
     }
     if let Some(kind) = detect_ssbh_type(bytes, source_path) {
         return Ok(kind);
@@ -281,16 +311,17 @@ fn inspect_jnttbl(
 
 fn inspect_vernier_table(bytes: &[u8], options: &InspectOptions) -> Result<Value, String> {
     let parsed = parse_vernier_table(bytes)?;
-    let summary = vernier_summary(&parsed);
+    let rows = vernier_rows(&parsed);
     let mut data = if options.summary {
         json!({
             "header": parsed.header,
-            "enabledFollowBoneRows": summary
+            "vernierRows": rows
         })
     } else {
         let mut value = serde_json::to_value(&parsed)
             .map_err(|e| format!("Serialize vernier_table failed: {e}"))?;
-        insert_object_field(&mut value, "enabledFollowBoneRows", summary)?;
+        attach_vernier_groups(&mut value, &parsed)?;
+        insert_object_field(&mut value, "vernierRows", rows)?;
         value
     };
 
@@ -634,6 +665,34 @@ fn inspect_pilot_list(bytes: &[u8], options: &InspectOptions) -> Result<Value, S
     )
 }
 
+fn inspect_series_list(bytes: &[u8], options: &InspectOptions) -> Result<Value, String> {
+    let parsed = parse_serieslist_data(bytes)?;
+    let mut data = parse_serieslist(bytes)?;
+    insert_object_field(
+        &mut data,
+        "fieldNotes",
+        json!({
+            "role": "Series rows of the character select screen.",
+            "recordLookupId": "Match key of the record lookup.",
+            "characterListPosition": "Orders the series in the character list.",
+            "name": "Series display name, decoded by the param_bin string pool."
+        }),
+    )?;
+    insert_raw_fields_and_roundtrip(
+        &mut data,
+        bytes,
+        options,
+        &parsed
+            .entries
+            .iter()
+            .map(|entry| (entry.entry_id, &entry.commands))
+            .collect::<Vec<_>>(),
+        &parsed.field_specs,
+        SERIESLIST_COMMAND_POOL,
+        || build_serieslist_data(&parsed),
+    )
+}
+
 fn navi_list_summary(parsed: &ListData) -> Value {
     let mut unique_navi = std::collections::BTreeSet::new();
     let mut costume_rows = 0u32;
@@ -742,27 +801,43 @@ fn typed_param_data(file_type: &str, parsed: Value, summary: bool) -> Value {
     })
 }
 
-fn vernier_summary(parsed: &VernierTableData) -> Value {
+fn vernier_rows(parsed: &VernierTableData) -> Value {
     let rows = parsed
         .entries
         .iter()
-        .filter(|entry| {
-            entry.commands.get(&0xFA45_A15F).copied().unwrap_or(0) != 0
-                && entry.commands.get(&0x2DB5_26FD).copied().unwrap_or(0) != 0
-        })
         .map(|entry| {
             json!({
+                "entryId": entry.entry_id,
                 "entryIdHex": format_hex_u32(entry.entry_id),
                 "hitgroupRef": optional_hash_hex(entry.commands.get(&0xEDD1_C108).copied()),
                 "boneHash": optional_hash_hex(entry.commands.get(&0xD32D_39ED).copied()),
                 "effectId": optional_hash_hex(entry.commands.get(&0x4967_2094).copied()),
                 "effectModelHash": optional_hash_hex(entry.commands.get(&0x0FDB_D536).copied()),
-                "isEnabled": true,
-                "isFollowBone": true
+                "vernierGroups": vernier_row_groups(&entry.commands)
             })
         })
         .collect::<Vec<_>>();
     Value::Array(rows)
+}
+
+fn attach_vernier_groups(value: &mut Value, parsed: &VernierTableData) -> Result<(), String> {
+    let entries = value
+        .get_mut("entries")
+        .and_then(Value::as_array_mut)
+        .ok_or("vernier_table JSON is missing entries")?;
+    if entries.len() != parsed.entries.len() {
+        return Err("vernier_table JSON entry count does not match parsed rows".to_string());
+    }
+    for (entry, row) in entries.iter_mut().zip(parsed.entries.iter()) {
+        let obj = entry
+            .as_object_mut()
+            .ok_or("vernier_table entry JSON is not an object")?;
+        obj.insert(
+            "vernierGroups".to_string(),
+            json!(vernier_row_groups(&row.commands)),
+        );
+    }
+    Ok(())
 }
 
 fn raw_entry_fields(

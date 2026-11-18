@@ -100,7 +100,7 @@ fn param_label_in_slice(param: &Param, items: &[Work]) -> bool {
     })
 }
 
-fn pull_out_loops(commands: &[Work]) -> Vec<Work> {
+fn pull_out_loops(commands: &[Work], preserve_shared_branch_tails: bool) -> Vec<Work> {
     let mut commands = commands.to_vec();
     let mut new_cmds = Vec::new();
     let mut i = commands.len() as i32 - 1;
@@ -149,7 +149,13 @@ fn pull_out_loops(commands: &[Work]) -> Vec<Work> {
                         }
                     }
                 }
-                let inner = pull_out_groups(&pull_out_loops(&commands[label_pos..i as usize]));
+                let inner = pull_out_groups(
+                    &pull_out_loops(
+                        &commands[label_pos..i as usize],
+                        preserve_shared_branch_tails,
+                    ),
+                    preserve_shared_branch_tails,
+                );
                 new_cmds.push(Work::While {
                     is_do,
                     is_if_not,
@@ -176,7 +182,7 @@ fn label_index(commands: &[Work], target: &Param) -> Option<usize> {
     })
 }
 
-fn pull_out_groups(commands: &[Work]) -> Vec<Work> {
+fn pull_out_groups(commands: &[Work], preserve_shared_branch_tails: bool) -> Vec<Work> {
     let mut out = Vec::new();
     let mut i = 0usize;
     while i < commands.len() {
@@ -187,7 +193,7 @@ fn pull_out_groups(commands: &[Work]) -> Vec<Work> {
                 {
                     let mut group = commands[i + 1..=end].to_vec();
                     i = end;
-                    group = pull_out_groups(&group);
+                    group = pull_out_groups(&group, preserve_shared_branch_tails);
                     out.push(Work::Group {
                         items: group,
                         push: c.push,
@@ -237,10 +243,16 @@ fn pull_out_groups(commands: &[Work]) -> Vec<Work> {
                                         commands,
                                         bp.params.first().unwrap_or(&Param::U32(0)),
                                     ) {
-                                        let yes = pull_out_groups(&commands[i + 1..=bad_else_pos]);
+                                        let yes = pull_out_groups(
+                                            &commands[i + 1..=bad_else_pos],
+                                            preserve_shared_branch_tails,
+                                        );
                                         let no_end = bad_if_lp.saturating_sub(1);
                                         let no = if lp + 1 < no_end {
-                                            pull_out_groups(&commands[lp + 1..no_end])
+                                            pull_out_groups(
+                                                &commands[lp + 1..no_end],
+                                                preserve_shared_branch_tails,
+                                            )
                                         } else {
                                             Vec::new()
                                         };
@@ -252,7 +264,10 @@ fn pull_out_groups(commands: &[Work]) -> Vec<Work> {
                                         i = bad_else_pos;
                                     }
                                 } else if lp == bad_if_lp {
-                                    let yes = pull_out_groups(&commands[i + 1..=lp]);
+                                    let yes = pull_out_groups(
+                                        &commands[i + 1..=lp],
+                                        preserve_shared_branch_tails,
+                                    );
                                     let inter = Work::IfElse {
                                         is_not,
                                         yes,
@@ -262,7 +277,10 @@ fn pull_out_groups(commands: &[Work]) -> Vec<Work> {
                                     out.push(inter);
                                     i = lp;
                                 } else {
-                                    let yes = pull_out_groups(&commands[i + 1..=lp]);
+                                    let yes = pull_out_groups(
+                                        &commands[i + 1..=lp],
+                                        preserve_shared_branch_tails,
+                                    );
                                     out.push(Work::IfElse {
                                         is_not,
                                         yes,
@@ -271,7 +289,10 @@ fn pull_out_groups(commands: &[Work]) -> Vec<Work> {
                                     i = lp;
                                 }
                             } else if lp == bad_if_lp {
-                                let yes = pull_out_groups(&commands[i + 1..=lp]);
+                                let yes = pull_out_groups(
+                                    &commands[i + 1..=lp],
+                                    preserve_shared_branch_tails,
+                                );
                                 let inter = Work::IfElse {
                                     is_not,
                                     yes,
@@ -304,20 +325,41 @@ fn pull_out_groups(commands: &[Work]) -> Vec<Work> {
                                     }
                                 }
                                 let yes = if copy_else {
-                                    pull_out_groups(&commands[i + 1..=else_pos])
+                                    pull_out_groups(
+                                        &commands[i + 1..=else_pos],
+                                        preserve_shared_branch_tails,
+                                    )
                                 } else {
-                                    pull_out_groups(&commands[i + 1..lp - 1])
+                                    pull_out_groups(
+                                        &commands[i + 1..lp - 1],
+                                        preserve_shared_branch_tails,
+                                    )
                                 };
-                                let no = pull_out_groups(&commands[lp + 1..=else_pos]);
-                                out.push(Work::IfElse {
-                                    is_not,
-                                    yes,
-                                    no: Some(no),
-                                });
+                                // GVS can end an outer if at the same label as
+                                // an inner if and its empty else. That single
+                                // ELSE belongs to the inner if; adding an outer
+                                // empty else would emit another five-byte jump.
+                                // Keep explicitly encoded outer ELSE commands,
+                                // whose inner conditional targets differ.
+                                let no = if preserve_shared_branch_tails
+                                    && copy_else
+                                    && else_pos == lp
+                                {
+                                    None
+                                } else {
+                                    Some(pull_out_groups(
+                                        &commands[lp + 1..=else_pos],
+                                        preserve_shared_branch_tails,
+                                    ))
+                                };
+                                out.push(Work::IfElse { is_not, yes, no });
                                 i = else_pos;
                             }
                         } else {
-                            let yes = pull_out_groups(&commands[i + 1..=lp]);
+                            let yes = pull_out_groups(
+                                &commands[i + 1..=lp],
+                                preserve_shared_branch_tails,
+                            );
                             out.push(Work::IfElse {
                                 is_not,
                                 yes,
@@ -326,7 +368,8 @@ fn pull_out_groups(commands: &[Work]) -> Vec<Work> {
                             i = lp;
                         }
                     } else {
-                        let yes = pull_out_groups(&commands[i + 1..=lp]);
+                        let yes =
+                            pull_out_groups(&commands[i + 1..=lp], preserve_shared_branch_tails);
                         out.push(Work::IfElse {
                             is_not,
                             yes,
@@ -897,6 +940,13 @@ fn var_types_for_script(script_items: &[Item], var_count: usize, global: bool) -
 }
 
 pub fn decompile_file_ast(file: &MscFile) -> Result<(Vec<(String, String)>, Vec<CFunc>), String> {
+    decompile_file_ast_with_branch_layout(file, false)
+}
+
+fn decompile_file_ast_with_branch_layout(
+    file: &MscFile,
+    preserve_shared_branch_tails: bool,
+) -> Result<(Vec<(String, String)>, Vec<CFunc>), String> {
     let mut max_global = 0usize;
     for s in &file.scripts {
         for c in s.commands() {
@@ -965,7 +1015,10 @@ pub fn decompile_file_ast(file: &MscFile) -> Result<(Vec<(String, String)>, Vec<
             });
             locals.push(CExpr::Ident(format!("var{i}")));
         }
-        let work = pull_out_groups(&pull_out_loops(&from_items(&script.items)));
+        let work = pull_out_groups(
+            &pull_out_loops(&from_items(&script.items), preserve_shared_branch_tails),
+            preserve_shared_branch_tails,
+        );
         // Python getFuncTypes runs after pullOutGroups, so only top-level Command 0x06/0x08 count.
         let has_ret = work
             .iter()
@@ -1059,5 +1112,10 @@ pub fn decompile_file_ast(file: &MscFile) -> Result<(Vec<(String, String)>, Vec<
 
 pub fn decompile_to_c(file: &MscFile) -> Result<String, String> {
     let (g, f) = decompile_file_ast(file)?;
+    Ok(print_c(&g, &f))
+}
+
+pub(super) fn decompile_gvs_to_c(file: &MscFile) -> Result<String, String> {
+    let (g, f) = decompile_file_ast_with_branch_layout(file, true)?;
     Ok(print_c(&g, &f))
 }

@@ -22,8 +22,10 @@ import re
 DOCS_DIR = Path("docs/msc-research")
 BASELINE = DOCS_DIR / ".evidence-baseline.txt"
 
-# INDEX.md is generated; README.md is the folder entry point, not a claim note.
-EXEMPT = {"INDEX.md", "README.md"}
+# Index/entry pages and autoload instruction contracts are not research claims.
+# Keep the contracts intact; do not invent evidence grades or baseline entries
+# for them just to make a research-note check pass.
+EXEMPT = {"INDEX.md", "README.md", "AGENTS.md", "CLAUDE.md", "GEMINI.md"}
 
 STATUS_RE = re.compile(r"^\*\*Status:\*\*(.*)$", re.MULTILINE)
 GRADE_RE = re.compile(r"\bE(?:0|1|2|3-|3)\b")

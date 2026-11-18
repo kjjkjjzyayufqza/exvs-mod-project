@@ -80,6 +80,25 @@ function plan(effectBlocks: EfxbnEffectSummary[], controlLookupEntries: EfxbnCon
 }
 
 describe("EFXBN frame simulation", () => {
+  it("spawns form 7 on its sector radius while independent direction curves control travel", () => {
+    const controls = directControls({ spawnForm0: 0, spawnForm1: 0, spawnForm2: Math.PI / 2,
+      spawnForm3: Math.PI / 2, speedBaseY: 1 });
+    const emitter = block({ index: 0, effectType: 9, lifeTimeBase: 1, intervalBase: 1, numEmit: 1,
+      childIndexSize: 1, childIndexArray: [1, -1, -1, -1, -1, -1, -1, -1],
+      referencedEffectIndex: 1, spawnFormType: 7, spawnFormLength: [12, 0, 0, 0],
+      controlReferences: controls.references.slice(0, 4) });
+    const target = block({ index: 1, lifeTimeBase: 20, controlReferences: controls.references.slice(4) });
+    const source = plan([emitter, target], controls.entries);
+    const pair = { emitter, target };
+    const born = simulateEfxbnEmitterPair(pair, source, 0)[0]!;
+    const moved = simulateEfxbnEmitterPair(pair, source, 1)[0]!;
+    expect(Math.hypot(...born.position)).toBeCloseTo(12, 8);
+    expect(born.position[0]).toBeCloseTo(0, 8);
+    expect(moved.position[0] - born.position[0]).toBeCloseTo(1, 8);
+    expect(moved.position[1] - born.position[1]).toBeCloseTo(0, 8);
+    expect(moved.position[2] - born.position[2]).toBeCloseTo(0, 8);
+  });
+
   it("uses wrapper topology and reaches the expected steady particle count for the 167 pattern", () => {
     const wrapper = block({
       index: 0,

@@ -97,11 +97,13 @@ const CULLING_TYPE_OPTIONS: readonly EfxbnFieldOption[] = [
 
 const SPAWN_FORM_OPTIONS: readonly EfxbnFieldOption[] = [
   { value: 0, label: "0 — point / sphere" },
+  { value: 1, label: "1 — line" },
   { value: 2, label: "2 — ring" },
   { value: 3, label: "3 — cylinder" },
   { value: 4, label: "4 — box" },
   { value: 5, label: "5 — sphere" },
-  { value: 7, label: "7 — curve-driven (undecoded)" },
+  { value: 6, label: "6 — line / independent direction" },
+  { value: 7, label: "7 — spherical sector / independent direction" },
   { value: 8, label: "8 — box" },
   { value: 9, label: "9 — mesh surface" },
   { value: 10, label: "10 — mesh surface" },
@@ -124,6 +126,8 @@ const BOOL_OPTIONS: readonly EfxbnFieldOption[] = [
 const ACTION_FLAG_BITS = [
   { mask: 0x1, label: "loop", note: "wraps the particle's curve phase instead of expiring it" },
   { mask: 0x10, label: "uniform size", note: "copies the randomised X size into Y and Z" },
+  { mask: 0x200, label: "keep emission delay", note: "does not restart the emitter delay on a loop" },
+  { mask: 0x0040_0000, label: "camera fade", note: "also requires extraFlags 0x1000 and a nonzero camera fade range" },
   { mask: 0x0080_0000, label: "clears loop", note: "normalizer drops bit 0 and deleteSettings bit 1" },
   { mask: 0x0200_0000, label: "view-angle ramp",
     note: "billboard and model shaders lerp the colour between the two ramp colours by view angle" },
@@ -170,7 +174,7 @@ export const EFXBN_FIELD_SCHEMA: readonly EfxbnFieldDescriptor[] = [
   { key: "deleteSettings", label: "Delete settings", group: "emission", kind: "int", offset: 0x168 },
   { key: "emitInterpolateType", label: "Emit interpolate type", group: "emission", kind: "int", offset: 0x2f0 },
   { key: "emitInterpolateDistance", label: "Emit interpolate distance", group: "emission", kind: "float", offset: 0x264 },
-  { key: "emitterLodType", label: "Emitter LOD type", group: "emission", kind: "int", offset: 0x28c },
+  { key: "emitterLodType", label: "Emitter LOD type", group: "emission", kind: "int", offset: 0x298 },
 
   // ---- Spawn shape --------------------------------------------------------------------------
   { key: "spawnFormType", label: "Spawn form", group: "shape", kind: "enum", offset: 0x44,
@@ -191,12 +195,12 @@ export const EFXBN_FIELD_SCHEMA: readonly EfxbnFieldDescriptor[] = [
   ...vector("rotationSpeedRandom", "Rotation speed random", "transform", 0x240, XYZW),
   ...vector("speedRandom", "Speed random", "transform", 0xe0, XYZW),
   ...vector("centerPivot", "Centre pivot", "transform", 0x160, ["x", "y"]),
-  ...vector("deleteEndScale", "Delete end scale", "transform", 0x1ac, XYZW),
+  ...vector("deleteEndScale", "Delete end scale", "transform", 0x1b0, XYZW),
 
   // ---- Material -----------------------------------------------------------------------------
   { key: "nudHandle", label: "Model handle", group: "material", kind: "hash", offset: 0x140,
     hint: "Rebind with the model picker; a raw edit here must match a resolvable model hash." },
-  { key: "textureHandle", label: "Texture handle", group: "material", kind: "hash", offset: 0x148 },
+  { key: "textureHandle", label: "Texture handle", group: "material", kind: "hash", offset: 0x144 },
   { key: "colorTextureParameterIndex", component: 0, label: "Colour map slot", group: "material",
     kind: "int", offset: 0x150 },
   { key: "colorTextureParameterIndex", component: 1, label: "Pass-2 colour slot", group: "material",
@@ -211,7 +215,7 @@ export const EFXBN_FIELD_SCHEMA: readonly EfxbnFieldDescriptor[] = [
   { key: "lightBaseRadius", label: "Light base radius", group: "material", kind: "float", offset: 0x23c },
   { key: "lightAttenuationRadius", label: "Light attenuation radius", group: "material", kind: "float", offset: 0x1c0 },
   { key: "reflectionPower", label: "Reflection power", group: "material", kind: "float", offset: 0x274 },
-  { key: "highlightPower", label: "Highlight power", group: "material", kind: "float", offset: 0x2ec },
+  { key: "highlightPower", label: "Highlight power", group: "material", kind: "float", offset: 0x2c4 },
 
   // ---- Render state -------------------------------------------------------------------------
   { key: "blendState", label: "Blend state", group: "render", kind: "enum", offset: 0x17c,
@@ -234,6 +238,7 @@ export const EFXBN_FIELD_SCHEMA: readonly EfxbnFieldDescriptor[] = [
   { key: "zSortOffset", label: "Depth sort offset", group: "render", kind: "float", offset: 0x26c },
   { key: "extraFlags", label: "Extra flags", group: "render", kind: "flags", offset: 0x204,
     bits: [
+      { mask: 0x1000, label: "camera fade", note: "also requires actionFlags 0x00400000 and a nonzero camera fade range" },
       { mask: 0x2000, label: "full brightness", note: "skips the rgb * 0.5 the base pixel shader applies" },
       { mask: 0x40000, label: "soft colour term", note: "draw-scheme 0x10000; its constants are undecoded" },
     ] },
@@ -243,8 +248,8 @@ export const EFXBN_FIELD_SCHEMA: readonly EfxbnFieldDescriptor[] = [
   { key: "instanceAmountType", label: "Instance amount type", group: "render", kind: "int", offset: 0x184 },
   { key: "pass2BlendType", label: "Pass-2 blend type", group: "render", kind: "int", offset: 0x278 },
   { key: "specialShaderType", label: "Special shader type", group: "render", kind: "int", offset: 0x270 },
-  { key: "depthEmissionRange", label: "Depth emission range", group: "render", kind: "float", offset: 0x2e4 },
-  { key: "depthEmissionPower", label: "Depth emission power", group: "render", kind: "float", offset: 0x2e8 },
+  { key: "depthEmissionRange", label: "Depth emission range", group: "render", kind: "float", offset: 0x2bc },
+  { key: "depthEmissionPower", label: "Depth emission power", group: "render", kind: "float", offset: 0x2c0 },
 
   // ---- Strip --------------------------------------------------------------------------------
   { key: "stripSegmentInterval", label: "Segment interval", group: "strip", kind: "float", offset: 0x1e0 },
@@ -262,13 +267,13 @@ export const EFXBN_FIELD_SCHEMA: readonly EfxbnFieldDescriptor[] = [
 
   // ---- Model animation ----------------------------------------------------------------------
   { key: "animationId", label: "Animation handle", group: "animation", kind: "hash", offset: 0x290 },
-  { key: "animationStartFrame", label: "Start frame", group: "animation", kind: "float", offset: 0x2a8 },
+  { key: "animationStartFrame", label: "Start frame", group: "animation", kind: "float", offset: 0x29c },
   { key: "animationDelayFrame", label: "Delay frame", group: "animation", kind: "float", offset: 0x27c },
   { key: "animationLoopStartFrame", label: "Loop start", group: "animation", kind: "float", offset: 0x280 },
   { key: "animationLoopEndFrame", label: "Loop end", group: "animation", kind: "float", offset: 0x284 },
   { key: "animationDeleteFrame", label: "Delete frame", group: "animation", kind: "float", offset: 0x288 },
-  { key: "animationSpeedRate", label: "Speed rate", group: "animation", kind: "float", offset: 0x294 },
-  { key: "animationBlendDeleteFrame", label: "Blend delete frame", group: "animation", kind: "float", offset: 0x298 },
+  { key: "animationSpeedRate", label: "Speed rate", group: "animation", kind: "float", offset: 0x28c },
+  { key: "animationBlendDeleteFrame", label: "Blend delete frame", group: "animation", kind: "int", offset: 0x294 },
 
   // ---- Rarely authored ----------------------------------------------------------------------
   { key: "fieldEffectType", label: "Field effect type", group: "rare", kind: "int", offset: 0x2d0,
@@ -278,9 +283,9 @@ export const EFXBN_FIELD_SCHEMA: readonly EfxbnFieldDescriptor[] = [
   { key: "fieldEffectInterval", label: "Field effect interval", group: "rare", kind: "float", offset: 0x2d8, rarelyAuthored: true },
   { key: "fieldEffectAngle", label: "Field effect angle", group: "rare", kind: "float", offset: 0x2dc, rarelyAuthored: true },
   { key: "fieldEffectFrequency", label: "Field effect frequency", group: "rare", kind: "float", offset: 0x2e0, rarelyAuthored: true },
-  { key: "fieldEffectOffset", label: "Field effect offset", group: "rare", kind: "float", offset: 0x2f4, rarelyAuthored: true },
-  { key: "fieldEffectRecieveRate", label: "Field effect receive rate", group: "rare", kind: "float", offset: 0x2f8, rarelyAuthored: true },
-  { key: "fieldEffectExtraValue1", label: "Field effect extra 1", group: "rare", kind: "float", offset: 0x2fc, rarelyAuthored: true },
+  { key: "fieldEffectOffset", label: "Field effect offset", group: "rare", kind: "float", offset: 0x2e4, rarelyAuthored: true },
+  { key: "fieldEffectRecieveRate", label: "Field effect receive rate", group: "rare", kind: "float", offset: 0x2e8, rarelyAuthored: true },
+  { key: "fieldEffectExtraValue1", label: "Field effect extra 1", group: "rare", kind: "float", offset: 0x2ec, rarelyAuthored: true },
   { key: "worldWindApplyRate", label: "World wind rate", group: "rare", kind: "float", offset: 0x1d8 + 0x4, rarelyAuthored: true },
   { key: "worldWindApplyRateRandom", label: "World wind rate random", group: "rare", kind: "float", offset: 0x1f8, rarelyAuthored: true },
   { key: "worldWaterApplyRate", label: "World water rate", group: "rare", kind: "float", offset: 0x2b4, rarelyAuthored: true },
@@ -291,8 +296,8 @@ export const EFXBN_FIELD_SCHEMA: readonly EfxbnFieldDescriptor[] = [
   { key: "postEffectType", label: "Post effect type", group: "rare", kind: "int", offset: 0x254, rarelyAuthored: true },
   { key: "postEffectBlendRate", label: "Post effect blend rate", group: "rare", kind: "float", offset: 0x258, rarelyAuthored: true },
   { key: "postEffectShapeRadius", label: "Post effect shape radius", group: "rare", kind: "float", offset: 0x2b0, rarelyAuthored: true },
-  { key: "enableDataFlag", label: "Enable data flag", group: "rare", kind: "int", offset: 0x13c, rarelyAuthored: true },
-  { key: "deleteEffectId", label: "Delete effect id", group: "rare", kind: "int", offset: 0x1bc, rarelyAuthored: true },
+  { key: "enableDataFlag", label: "Enable data flag", group: "rare", kind: "int", offset: 0xdc, rarelyAuthored: true },
+  { key: "deleteEffectId", label: "Delete effect id", group: "rare", kind: "int", offset: 0x1ac, rarelyAuthored: true },
   { key: "stripSegmentLengthNotUse", label: "Segment length (unused)", group: "rare", kind: "float",
     offset: 0x1e4, rarelyAuthored: true, hint: "Declared by the engine and never read." },
   { key: "stripSegmentNumNotUse", label: "Segment count (unused)", group: "rare", kind: "int",

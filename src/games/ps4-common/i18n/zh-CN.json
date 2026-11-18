@@ -29,6 +29,10 @@
     "verifyModified": "重建结果与原始文件不同（已修改）",
     "unverified": "自上次修改后尚未校验",
     "repack": "重新打包",
+    "repackConfirm": "打包：{{pack}}\n改动：{{changes}}\n输出：{{output}}",
+    "repackCreate": "新建 Mod 包。游戏文件不会改。",
+    "repackReplace": "覆盖已有 Mod 包。游戏文件不会改。",
+    "repackBatch": "重打包 {{count}} 个包。游戏文件不会改。",
     "repackHint": "以 archives/XX/HASH.bin 写入 Mod 输出文件夹",
     "repackAs": "另存为封包",
     "repacking": "重新打包工作包",
@@ -472,5 +476,15 @@
       "boost-studio": "BoostStudio",
       "scharacterlist": "SCharacterList"
     }
+  },
+  "context": {
+    "openFolder": "在文件管理器中打开",
+    "revealFile": "在文件夹中显示",
+    "copyPath": "复制完整路径",
+    "copyName": "复制名称",
+    "openPackage": "打开包",
+    "expand": "展开文件夹",
+    "collapse": "收起文件夹",
+    "emptyEditor": "请选择编辑器标签，或打开一个包。"
   }
 }

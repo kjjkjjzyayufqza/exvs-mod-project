@@ -10,7 +10,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import type { NumatbProfileKind, NumatbTemplateDefinition, NumatbTemplateLibrary } from "./daeSsbhTypes";
+import type { NumatbProfileKind, NumatbTemplateDefinition, NumatbTemplateLibrary, NumdlbMappingRow } from "./daeSsbhTypes";
 import { NumatbMaterialEntryEditor } from "./components/NumatbMaterialEntryEditor";
 import { ssbhTemplateReadNumatb } from "./ssbhDaeIoService";
 import {
@@ -43,6 +43,11 @@ type NumatbTemplateEditorModalBodyProps = {
   defaultActiveProfile?: NumatbProfileKind;
   /** Copies Maya/Nust profile JSON for AI troubleshooting. */
   onCopyProfilesJson?: () => void | Promise<void>;
+  /**
+   * Applies the template's single numdlb. Returns how many open numdlb editors were updated.
+   * Omit when this surface has no numdlb document.
+   */
+  onImportNumdlbRows?: (rows: readonly NumdlbMappingRow[]) => number | Promise<number>;
 };
 
 export function NumatbTemplateEditorModalBody({
@@ -51,6 +56,7 @@ export function NumatbTemplateEditorModalBody({
   disabled,
   defaultActiveProfile,
   onCopyProfilesJson,
+  onImportNumdlbRows,
 }: NumatbTemplateEditorModalBodyProps) {
   const materialListScrollRef = useRef<HTMLDivElement>(null);
   const [activeProfile, setActiveProfile] = useState<NumatbProfileKind>(() => defaultActiveProfile ?? "maya");
@@ -177,7 +183,7 @@ export function NumatbTemplateEditorModalBody({
       directory: false,
       multiple: false,
       filters: [{ name: "JSON", extensions: ["json"] }],
-      title: "Import Maya + Nust profiles from JSON",
+      title: "Import Maya, Nust, and numdlb template JSON",
     });
     if (typeof selected !== "string" || !selected.trim()) {
       return;
@@ -195,10 +201,17 @@ export function NumatbTemplateEditorModalBody({
       );
       setSelectedMaterialByProfile({ maya: 0, nust: 0 });
       setMaterialQuery("");
+      const mappingCount = payload.numdlbMaterialMappings?.length ?? 0;
+      const updatedNumdlb = mappingCount > 0
+        ? await (onImportNumdlbRows?.(payload.numdlbMaterialMappings ?? []) ?? 0)
+        : 0;
+      const numdlbNote = mappingCount === 0
+        ? ""
+        : ` Updated ${updatedNumdlb} numdlb editor${updatedNumdlb === 1 ? "" : "s"}.`;
       toast.success(
         payload.modelName
-          ? `Imported NUMATB profiles for "${payload.modelName}"`
-          : "Imported NUMATB profiles from JSON",
+          ? `Imported template for "${payload.modelName}".${numdlbNote}`
+          : `Imported NUMATB template.${numdlbNote}`,
       );
     } catch (error) {
       toast.error(String(error));
@@ -220,6 +233,12 @@ export function NumatbTemplateEditorModalBody({
     setSelectedTemplateId(templateId);
     setSelectedMaterialByProfile({ maya: 0, nust: 0 });
     setMaterialQuery("");
+    const mappings = template.numdlbEntries;
+    if (mappings && mappings.length > 0 && onImportNumdlbRows) {
+      void Promise.resolve(onImportNumdlbRows(mappings)).catch((error: unknown) => {
+        toast.error(String(error));
+      });
+    }
     toast.success(`Applied template "${template.name}"`);
   };
 

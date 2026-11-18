@@ -26,6 +26,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { runOperation } from "../activity";
+import { confirmRepack } from "../repackConfirm";
 import type { Ps4GameAdapter } from "../gameAdapter";
 import { errorText } from "../ipc";
 import type { PackageStatus } from "../types";
@@ -105,6 +106,15 @@ export function RepackChangesDialog({
   const busy = running !== null;
 
   const repackChosen = async () => {
+    const names = chosen.map((entry) => entry.sourceName || entry.relative);
+    const shown = names.slice(0, 8).join(", ");
+    const pack = names.length > 8 ? `${shown} +${names.length - 8}` : shown;
+    const accepted = await confirmRepack(t, t("package.repack"), {
+      pack: pack || String(chosen.length),
+      changes: t("package.repackBatch", { count: chosen.length }),
+      output: target,
+    });
+    if (!accepted) return;
     const work = async () => {
       let done = 0;
       const failures: string[] = [];

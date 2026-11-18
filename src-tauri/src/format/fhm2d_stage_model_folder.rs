@@ -6,7 +6,8 @@
 //! vanilla OB stage packs (127 model folders): every folder holds exactly one
 //! skeleton (0x10), one mesh (0x30), one model (0x40) and one joint table
 //! (0x50), optionally two material containers (folder 0x20 + numatb 0x21 each)
-//! and up to one animation per role (0x60 / 0x61). 111 skeletons have no bones;
+//! and up to one animation per role (0x60 / 0x61; the loader keys 0x61 clips 1..N,
+//! so converted stages may add up to six). 111 skeletons have no bones;
 //! 16 animated props do. Every joint table is 0 bytes with fileType `.bin`, so
 //! the extractor writes it as `<index>.bin`.
 //!

@@ -273,7 +273,8 @@ fn data_init_names_the_list_pack_and_the_vs2_tables() {
         let repacked = package::repack_package(&package_dir, Path::new(&targets.beside)).unwrap();
         assert_eq!(repacked.identical_to_source, Some(true), "{}", item.hash);
     }
-    assert!(workspace.join("common/list_info/0000.fhm").is_dir());
+    assert!(!workspace.join("common/list_info/0000.fhm").exists());
+    assert_eq!(package::load_manifest(&workspace.join("common/list_info")).unwrap().payloads[0].path, "");
     let again = exvs_mbon::init_catalog(Some(&game), Some(&workspace));
     assert_eq!(again.extracted, placed.len());
     assert!(package::workspace_status(&workspace).iter().all(|entry| !entry.dirty));

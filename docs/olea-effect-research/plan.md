@@ -76,7 +76,7 @@ results: `converter-design.md` §8.
       (2026-10-19): boots, effects play; owner rates the likeness about 10%, "looks random".
       Loading passes, appearance fails (`in-game-tests.md`).
       Session 9 (2026-10-19): stage objects fixed (object pack alias, `docs/mbon-gvs/stage-port.md`
-      9.2c); all 63 MB stages delivered, 24 with effects, packed with `mbon_stage_port rehearse`.
+      9.2c); all 63 MB stages delivered, 24 with effects, packed with `mbon_tool stage-port rehearse`.
       Test 3 (African Desert): ~80%, two tanks missing (open). Test 4 (all MB): placements and
       effects ~70% right, some still slightly off; open items listed in `in-game-tests.md`.
 - [ ] B8 Visual fidelity. Get an MB reference of the test spots and the owner's description of

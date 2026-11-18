@@ -20,7 +20,7 @@
 //!   Path B  Traditional       : extract_fhm2d_to_folder_impl (flat layout)
 //!                               then repack_fhm2d_from_structure
 //!
-//! Usage: cargo run --bin unit_model_repack_roundtrip -- <input.fhm2d> [workdir]
+//! Usage: cargo run --bin asset_check -- unit-model <input.fhm2d> [workdir]
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -187,18 +187,20 @@ fn count_ext(dir: &Path, ext: &str) -> usize {
     n
 }
 
-fn main() {
-    let preview: Vec<String> = std::env::args().skip(1).collect();
+pub fn run_with_args(arguments: &[String]) {
+    let preview: Vec<String> = arguments.iter().cloned().collect();
     if app_lib::cli_attribution::is_help_request(&preview) {
         app_lib::cli_attribution::print_help(
-            "Usage: unit_model_repack_roundtrip <input.fhm2d> [workdir]",
+            "Usage: asset_check unit-model <input.fhm2d> <new_work_dir>",
         );
     }
-    let input = std::env::args()
-        .nth(1)
+    let input = arguments
+        .get(0)
+        .cloned()
         .unwrap_or_else(|| r"e:\OBHK0.3_v27\data\x64\0xEE39E2DD.fhm2d".to_string());
-    let workdir = std::env::args()
-        .nth(2)
+    let workdir = arguments
+        .get(1)
+        .cloned()
         .unwrap_or_else(|| r"target\_unit_repack_roundtrip".to_string());
 
     let stem = Path::new(&input)
@@ -215,7 +217,8 @@ fn main() {
     println!("original: {} bytes\n", original.len());
 
     if Path::new(&workdir).exists() {
-        fs::remove_dir_all(&workdir).expect("failed to clear workdir");
+        eprintln!("Work directory already exists; select a new work directory: {workdir}");
+        std::process::exit(1);
     }
     fs::create_dir_all(&workdir).expect("failed to create workdir");
 

@@ -30,6 +30,7 @@ import { useTranslation } from "react-i18next";
 import type { UnitModelWorkspaceBusy } from "../hooks/useUnitModelWorkspace";
 
 type UnitModelToolbarProps = {
+  type?: "exvs2" | "gvs";
   folderName: string;
   statusLabel: string;
   hasErrors: boolean;
@@ -41,8 +42,7 @@ type UnitModelToolbarProps = {
   canExportModels: boolean;
   onOpenFolder: () => void;
   onExtractFhm2d: () => void;
-  onOpenExvsCommon: () => void;
-  onOpenGvs: () => void;
+  onOpenExvsCommon?: () => void;
   onUseLoadedRoot: () => void;
   onValidate: () => void;
   onRepack: () => void;
@@ -60,6 +60,7 @@ type UnitModelToolbarProps = {
 };
 
 export function UnitModelToolbar({
+  type = "exvs2",
   folderName,
   statusLabel,
   hasErrors,
@@ -72,7 +73,6 @@ export function UnitModelToolbar({
   onOpenFolder,
   onExtractFhm2d,
   onOpenExvsCommon,
-  onOpenGvs,
   onUseLoadedRoot,
   onValidate,
   onRepack,
@@ -89,6 +89,7 @@ export function UnitModelToolbar({
   onResetCamera,
 }: UnitModelToolbarProps) {
   const { t } = useTranslation("unit-toolbar");
+  const isGvs = type === "gvs";
   const isBusy = busy !== null;
   const translatedStatusLabel = statusLabel.startsWith("EXVS Common · ")
     ? String(t("status.exvsCommon")).replace("{{status}}", translateStatus(statusLabel.slice("EXVS Common · ".length)))
@@ -124,16 +125,12 @@ export function UnitModelToolbar({
           </DropdownMenuItem>
           <DropdownMenuItem onClick={onExtractFhm2d}>
             <PackageOpen className="mr-2 h-3.5 w-3.5" />
-            {t("file.extractFhm2d")}
+            {t(isGvs ? "file.extractBin" : "file.extractFhm2d")}
           </DropdownMenuItem>
-          <DropdownMenuItem onClick={onOpenExvsCommon}>
+          {!isGvs && onOpenExvsCommon ? <DropdownMenuItem onClick={onOpenExvsCommon}>
             <ArchiveRestore className="mr-2 h-3.5 w-3.5" />
             {t("file.openExvsCommon")}
-          </DropdownMenuItem>
-          <DropdownMenuItem onClick={onOpenGvs} data-testid="open-gvs-character">
-            <Boxes className="mr-2 h-3.5 w-3.5" />
-            {t("file.openGvs")}
-          </DropdownMenuItem>
+          </DropdownMenuItem> : null}
           <DropdownMenuSeparator />
           <DropdownMenuItem onClick={onUseLoadedRoot} disabled={!canUseLoadedRoot}>
             <Boxes className="mr-2 h-3.5 w-3.5" />
@@ -175,7 +172,7 @@ export function UnitModelToolbar({
             <PackageCheck className="h-3.5 w-3.5" />
           </Button>
         </TooltipTrigger>
-        <TooltipContent side="bottom">{t("repack.tooltip")}</TooltipContent>
+        <TooltipContent side="bottom">{t(isGvs ? "repack.gvsTooltip" : "repack.tooltip")}</TooltipContent>
       </Tooltip>
 
       <Separator orientation="vertical" className="mx-0.5 h-4" />

@@ -1,4 +1,58 @@
 {
+  "textureFields": {
+    "inputSourceType": "输入来源",
+    "addressingMode": "寻址模式",
+    "reverseU": "反转 U",
+    "reverseV": "反转 V",
+    "textureWidth": "贴图宽度",
+    "textureHeight": "贴图高度",
+    "uvPatternType": "UV 模式",
+    "uvU": "U 顶点（像素）",
+    "uvV": "V 顶点（像素）",
+    "uvScrollSpeed": "面片／拖尾滚动速度",
+    "uvScrollLimit": "面片／拖尾滚动阈值",
+    "uvScrollDirection": "滚动方向（弧度）",
+    "uvAnimationRandom": "动画随机值",
+    "uvAnimationFrameNum": "图集帧数",
+    "uvAnimationFrameWidth": "图集帧宽",
+    "uvAnimationFrameHeight": "图集帧高",
+    "uvAnimationFrameNumByLine": "每行帧数",
+    "uvAnimationFrameTime": "每帧持续 tick",
+    "uvAnimation3dTexture": "3D 贴图动画",
+    "uvScrollModelSpeedU": "模型 U 滚动速度",
+    "uvScrollModelSpeedV": "模型 V 滚动速度",
+    "uvDistortionPowerU": "U 扰动强度",
+    "uvDistortionPowerV": "V 扰动强度",
+    "textureSettingFlags": "贴图标志（1=循环，2=随机起始）",
+    "uvAnimationStartFrame": "起始帧（从 1 开始）",
+    "uvRandomOffsetU": "U 随机偏移",
+    "uvRandomOffsetV": "V 随机偏移"
+  },
+  "textureOptions": {
+    "addressingMode": {
+      "0": "重复",
+      "1": "镜像重复",
+      "2": "边缘夹取",
+      "3": "透明边界",
+      "4": "单次镜像"
+    },
+    "reverseU": {
+      "0": "关闭",
+      "1": "开启",
+      "2": "随机"
+    },
+    "reverseV": {
+      "0": "关闭",
+      "1": "开启",
+      "2": "随机"
+    },
+    "uvPatternType": {
+      "0": "静态",
+      "1": "滚动",
+      "2": "图集动画",
+      "3": "随机图集帧"
+    }
+  },
   "actions": {
     "browse": "浏览",
     "load": "加载",
@@ -146,6 +200,7 @@
     "shortcuts": "点左侧通道即可检查它。Ctrl+Z 撤销 · Ctrl+Y 重做 · I 插入 · [ ] 上一/下一关键帧 · Ctrl+A 选中该通道关键帧 · 双击通道可单独显示。"
   },
   "block": {
+    "parameterSettings": "UV、图集动画与采样设置",
     "unknownEnum": "{{value}} — not in the decoded table",
     "unnamedBits": "{{hex}} in bits with no derived name — preserved, editable through the hex box.",
     "insertKey": "在第 {{frame}} 帧为 {{name}} 插入关键帧",

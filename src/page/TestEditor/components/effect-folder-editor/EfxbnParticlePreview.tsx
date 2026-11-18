@@ -31,6 +31,7 @@ import type { EfxbnControlLookupEntry } from "@/services/effectFolder/effectFold
 import { loadNutexbPreview } from "./EffectNutexbPreview";
 import {
   evaluateEfxbnUvTransform,
+  efxbnUvQuad,
   resolveEfxbnColorMapBinding,
   resolveEfxbnUvOffsetMapBinding,
   EFXBN_ADDRESS_MODE,
@@ -311,21 +312,21 @@ function createGeometry() {
     new InstancedBufferAttribute(new Float32Array(MAX_PARTICLES_PER_EMITTER * 3), 3),
   );
   geometry.setAttribute(
-    "particleUvScale",
-    new InstancedBufferAttribute(new Float32Array(MAX_PARTICLES_PER_EMITTER * 2), 2),
+    "particleUvCorners01",
+    new InstancedBufferAttribute(new Float32Array(MAX_PARTICLES_PER_EMITTER * 4), 4),
   );
   geometry.setAttribute(
-    "particleUvOffset",
-    new InstancedBufferAttribute(new Float32Array(MAX_PARTICLES_PER_EMITTER * 2), 2),
+    "particleUvCorners23",
+    new InstancedBufferAttribute(new Float32Array(MAX_PARTICLES_PER_EMITTER * 4), 4),
   );
   // The UV-offset map has its own scroll/atlas animation, so it needs a second UV set.
   geometry.setAttribute(
-    "particleOffsetUvScale",
-    new InstancedBufferAttribute(new Float32Array(MAX_PARTICLES_PER_EMITTER * 2), 2),
+    "particleOffsetUvCorners01",
+    new InstancedBufferAttribute(new Float32Array(MAX_PARTICLES_PER_EMITTER * 4), 4),
   );
   geometry.setAttribute(
-    "particleOffsetUvOffset",
-    new InstancedBufferAttribute(new Float32Array(MAX_PARTICLES_PER_EMITTER * 2), 2),
+    "particleOffsetUvCorners23",
+    new InstancedBufferAttribute(new Float32Array(MAX_PARTICLES_PER_EMITTER * 4), 4),
   );
   geometry.instanceCount = 0;
   return geometry;
@@ -382,10 +383,10 @@ function createMaterial(pair: EfxbnEmitterPair, externalModelProxy: boolean) {
       attribute vec4 particleColor;
       attribute float particleRotation;
       attribute vec3 particleRotationEuler;
-      attribute vec2 particleUvScale;
-      attribute vec2 particleUvOffset;
-      attribute vec2 particleOffsetUvScale;
-      attribute vec2 particleOffsetUvOffset;
+      attribute vec4 particleUvCorners01;
+      attribute vec4 particleUvCorners23;
+      attribute vec4 particleOffsetUvCorners01;
+      attribute vec4 particleOffsetUvCorners23;
       uniform float basisMode;
       uniform vec2 centerPivot;
       uniform vec3 cameraLocalPosition;
@@ -447,8 +448,12 @@ function createMaterial(pair: EfxbnEmitterPair, externalModelProxy: boolean) {
           gl_Position = projectionMatrix * viewCenter;
         }
         vClipPosition = gl_Position;
-        vUv = uv * particleUvScale + particleUvOffset;
-        vOffsetUv = uv * particleOffsetUvScale + particleOffsetUvOffset;
+        vUv = uv.x < 0.5
+          ? (uv.y < 0.5 ? particleUvCorners01.xy : particleUvCorners23.zw)
+          : (uv.y < 0.5 ? particleUvCorners01.zw : particleUvCorners23.xy);
+        vOffsetUv = uv.x < 0.5
+          ? (uv.y < 0.5 ? particleOffsetUvCorners01.xy : particleOffsetUvCorners23.zw)
+          : (uv.y < 0.5 ? particleOffsetUvCorners01.zw : particleOffsetUvCorners23.xy);
         vQuadUv = uv;
 
         // efxConstructDrawBufferBillboard3rd folds two view-dependent terms into the vertex
@@ -710,10 +715,10 @@ function EfxbnParticleLayer({
     const color = geometry.getAttribute("particleColor") as InstancedBufferAttribute;
     const rotation = geometry.getAttribute("particleRotation") as InstancedBufferAttribute;
     const rotationEuler = geometry.getAttribute("particleRotationEuler") as InstancedBufferAttribute;
-    const uvScale = geometry.getAttribute("particleUvScale") as InstancedBufferAttribute;
-    const uvOffset = geometry.getAttribute("particleUvOffset") as InstancedBufferAttribute;
-    const offsetUvScale = geometry.getAttribute("particleOffsetUvScale") as InstancedBufferAttribute;
-    const offsetUvOffset = geometry.getAttribute("particleOffsetUvOffset") as InstancedBufferAttribute;
+    const uvScale = geometry.getAttribute("particleUvCorners01") as InstancedBufferAttribute;
+    const uvOffset = geometry.getAttribute("particleUvCorners23") as InstancedBufferAttribute;
+    const offsetUvScale = geometry.getAttribute("particleOffsetUvCorners01") as InstancedBufferAttribute;
+    const offsetUvOffset = geometry.getAttribute("particleOffsetUvCorners23") as InstancedBufferAttribute;
     particles.forEach((_unsorted, index) => {
       const particle = particles[drawOrder ? drawOrder[index]! : index]!;
       const uvTransform = evaluateEfxbnUvTransform(textureBinding?.parameter, particle.age, {
@@ -727,10 +732,12 @@ function EfxbnParticleLayer({
       color.setXYZW(index, ...particle.color);
       rotation.setX(index, particle.rotation);
       rotationEuler.setXYZ(index, ...particle.rotationEuler);
-      uvScale.setXY(index, ...uvTransform.scale);
-      uvOffset.setXY(index, ...uvTransform.offset);
-      offsetUvScale.setXY(index, ...offsetUvTransform.scale);
-      offsetUvOffset.setXY(index, ...offsetUvTransform.offset);
+      const quad = efxbnUvQuad(uvTransform);
+      const offsetQuad = efxbnUvQuad(offsetUvTransform);
+      uvScale.setXYZW(index, quad[0], quad[1], quad[2], quad[3]);
+      uvOffset.setXYZW(index, quad[4], quad[5], quad[6], quad[7]);
+      offsetUvScale.setXYZW(index, offsetQuad[0], offsetQuad[1], offsetQuad[2], offsetQuad[3]);
+      offsetUvOffset.setXYZW(index, offsetQuad[4], offsetQuad[5], offsetQuad[6], offsetQuad[7]);
     });
     center.needsUpdate = true;
     size.needsUpdate = true;

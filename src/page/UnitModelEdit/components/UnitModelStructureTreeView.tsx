@@ -32,6 +32,7 @@ import { ContextMenu, ContextMenuSeparator, ContextMenuTrigger } from "@/compone
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from "@/lib/utils";
+import { UnitModelResourceTreeLabel, unitModelResourceTreeRowClassName } from "@/components/unit-model-editor/UnitModelResourceTreeRow";
 import { ssbhEditorKindForPath } from "@/components/ssbh-model-preview/useSsbhFileEditorSessions";
 
 import {
@@ -147,11 +148,7 @@ function TreeRow({
 
   const rowInner = (
     <div
-      className={cn(
-        "group flex items-center gap-1.5 rounded-md py-1 pr-1.5 transition-colors",
-        "cursor-pointer hover:bg-muted/60",
-        isSelected && "bg-primary/10 text-primary",
-      )}
+      className={unitModelResourceTreeRowClassName(isSelected)}
       style={{ paddingLeft: `${depth * 14 + 4}px` }}
       onContextMenu={stopEditorContextMenuBubble}
     >
@@ -166,20 +163,7 @@ function TreeRow({
           if (editableKind) onOpenEditor?.(node);
         }}
       >
-        {isFolder ? (
-          isOpen ? (
-            <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden />
-          ) : (
-            <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden />
-          )
-        ) : (
-          <span className="w-3.5 shrink-0" aria-hidden />
-        )}
-        <Icon
-          className={cn("h-3.5 w-3.5 shrink-0", isSelected ? "text-primary" : "text-muted-foreground")}
-          aria-hidden
-        />
-        <span className="truncate text-[13px] leading-5">{node.label}</span>
+        <UnitModelResourceTreeLabel folder={isFolder} open={isOpen} icon={Icon} label={node.label} selected={isSelected} />
         {hasUnsaved ? (
           <span
             className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500"

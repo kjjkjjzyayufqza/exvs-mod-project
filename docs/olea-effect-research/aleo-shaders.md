@@ -36,17 +36,41 @@ The uniform cache `sub_D27A0` binds `ale_*` uniforms per id from fixed id tables
 | `0x0040` | UV distortion of texture A by a scrolled distortion map | `ale_uvofs_texture_A`, `ale_uvscr_dist` |
 | `0x0080` | UV distortion of texture B | `ale_uvofs_texture_B` |
 | `0x0100` | output ×2 | fragment `MADH_m2` on the final colour |
-| `0x0200`, `0x0300`, `0x0400`, `0x0500` | specular lighting variants (models) | `ale_specular_param` |
+| `0x0200`, `0x0300`, `0x0400`, `0x0500` | view-angle alpha fade (models), see below; the name `ale_specular_param` is misleading, nothing is added to the colour | `ale_specular_param` |
 | `0x0800`, `0x0900` | environment map | `efx_envmap` |
 | `0x1000` | alpha blend done in the shader in decoded HDR space (reads the framebuffer, writes alpha 1) | `ale_framebuffer`, no distortion |
 
 Every fragment program ends with the same two-section HDR encode into the 8-bit target:
 `out = sat((c − 0.1)/(1.3 − 0.1))·0.85 + sat((c − 1.3)/(3 − 1.3))·0.15`
 (`cutValue_*`, `encodeValue_*` defaults). OB renders HDR natively, so a port drops this
-step and keeps the linear colour (colour values above 1.0 are intentional brightness).
+step and keeps the linear colour (colour values above 1.0 are intentional brightness). The
+OB effect shaders' ×0.5 is not compensated either (`aleo-to-efxbn.md` §5, research log
+session 10): VSTG's OB versions of MB effects never carry it, and with it a ×2 element whose
+keys are all above 127 saturates to white.
 
 Strip family (kinds 6, 8): `0x31000001` base, `0x31000101` (×2), `0x31000002`
 (refraction), `0x31000005` / `0x31000105` (soft), `0x31000006` (refraction + soft).
+
+Vertex programs of the model family (disassembly `3F000110`, `3F000310`, `3F000410`, `3F000510`,
+`3F000218`; `c[35]` = `ale_specular_param` = (power, eye), `c[42]` = `ale_color`):
+
+```text
+c      = |dot(normalize(worldPos - eye), normalize(worldNormal))|
+fade   = 1                  ; base programs
+       = c ^ power          ; 0x200, 0x300 (w76 & 0x10000)
+       = saturate(1 - c ^ power) ; 0x400, 0x500 (w76 & 0x100000)
+r0.a   = vertex.a * fade * ale_color.a
+out    = (vertex.rgb, r0.a) * ale_color        ; ale_color.a applies twice
+```
+
+So a model draws its alpha key squared, and the "specular" bits fade the silhouette (`0x10000`) or
+the part facing the camera (`0x100000`) instead of adding a highlight. Corpus (MB packs + Extreme
+Gundam Mk-II + MBON common): the bits appear only on models, 1,152 and 16 elements, never together;
+the power is 1..10. OB counterpart: `actionFlags & 0x2000000` with `blurFadePower`
+(`aleo-to-efxbn.md` §5). MBON's PS4 programs were not disassembled; the two games share the ALE
+data and the VSTG pairs below agree. Evidence for OB: the six MB packs paired by name with VSTG's OB
+packs use that bit on these elements (Gyan `shield_001`, `muzzle_002`; Unicorn `aura_001`; Wing
+Zero `wing_001`; God Gundam `slash_001`, `exp_001`), with `blurFadePower` 0.2..2.
 
 ## 3. Render flags → shader id (code: material builder `sub_A54F0`)
 

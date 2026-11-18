@@ -1,0 +1,20 @@
+---
+description: Repack clicks must confirm with a short summary of the pack, the change, and the output path
+alwaysApply: true
+---
+
+# Repack confirm
+
+A Repack control that writes an archive must ask for confirmation before the write.
+
+The dialog is a short summary. When the mod folder is already set, do not also ask for a save path.
+
+## Required lines
+
+- **Pack:** which archive, or how many packages.
+- **Changes:** create or replace the mod file. Say that game archives stay unchanged. When the unit editor already validated the package, add one count line (files, models, params, motions, scripts).
+- **Output:** the destination path.
+
+Cancel writes nothing. Do not add a second overwrite dialog when this summary already says the file will be replaced.
+
+This applies to GVS, MBON, and VS2 / Over Boost repack buttons.

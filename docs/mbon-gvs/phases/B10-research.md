@@ -49,7 +49,7 @@ Errors stay on the existing `main` path: one JSON object on stderr (`tool`, `err
 - Decision: build. Four subcommands, no section C move.
 - Reuse: call the four functions above. Do not reimplement `partition`, `patch_v12_end_frame`, `write_anim`, or `write_member`. Do not add `ssbh_write`. Do not edit the `ssbh_lib` git checkout.
 - Subcommand names (clap): `model-bundle-replace-model`, `model-bundle-save-param`, `model-bundle-write-motion`, `model-bundle-replace-other`.
-- Files to change: `src-tauri/crates/gvs/src/bin/gvs_tool.rs`. `src-tauri/crates/gvs/Cargo.toml` only if `[[bin]] test` must be enabled so `cargo test --bin gvs_tool` compiles a `#[cfg(test)]` module in that file. This note. `B10-implementation.md` after the test passes.
+- CLI parser implementation: `src-tauri/crates/gvs/src/cli.rs`. Its focused parser tests run with `cargo test -p exvs_gvs --lib cli::tests`; the executable entry belongs to the root app package. Update this note and `B10-implementation.md` when the relevant tests change.
 - Files that stay untouched: frontend, `GvsUnitModelEditor.tsx`, `session.ts`, i18n, `gvsMode.test.tsx`, `model_bundle.rs`, the Tauri adapter, the `ssbh` checkout.
 - Invariants:
   - A write touches one member. The other groups stay byte-identical.
@@ -65,7 +65,7 @@ Errors stay on the existing `main` path: one JSON object on stderr (`tool`, `err
 - Command, from `E:\TAURI_PROJECT\src-tauri`:
 
 ```text
-cargo test -p exvs_gvs --bin gvs_tool --offline model_bundle_cli_writes_one_member_and_rejects_other_on_model
+cargo test -p exvs_gvs --lib cli::tests --offline model_bundle_cli_writes_one_member_and_rejects_other_on_model
 ```
 
-`cargo test -p exvs_gvs --bin gvs_tool` does not link `app.exe`. Do not run `cargo test -p app`. Do not build `--release`.
+`cargo test -p exvs_gvs --lib cli::tests` does not link `app.exe`. Do not run `cargo test -p app`. Do not build `--release`.

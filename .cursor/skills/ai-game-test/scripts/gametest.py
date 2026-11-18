@@ -9,13 +9,16 @@ import argparse
 import math
 import re
 import struct
+import subprocess
 import sys
 import time
 from collections.abc import Iterable
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import gt_deploy
 import gt_ida
+import gt_lab
 import gt_logs
 import gt_mode
 import gt_moves
@@ -25,6 +28,8 @@ from gt_paths import CLIENT_LAUNCHER, GAME_EXE, LM_EXE, LM_LAUNCHER, SHOTS
 from gt_remote import GameMemory, RemoteInput, connect, find_pid
 
 DEFAULT_TILE = 480
+# Windows audio session peak meter of one process (Core Audio); prints "measuring", then the result.
+AUDIO_METER = Path(__file__).resolve().parent / "audio_meter.ps1"
 LARGE_TILE = 960
 # Task fields shared by every battle object: forward and position vec4.
 TASK_FORWARD_OFFSET = 0x4B0
@@ -72,8 +77,8 @@ def cmd_status(_: argparse.Namespace) -> None:
         print(f"slot {slot}: {name} task {task:#x}")
 
 
-def cmd_up(_: argparse.Namespace) -> None:
-    print_lines(gt_session.boot())
+def cmd_up(args: argparse.Namespace) -> None:
+    print_lines(gt_session.boot(card=args.card, mode_select=args.mode_select))
 
 
 def cmd_down(args: argparse.Namespace) -> None:
@@ -95,6 +100,11 @@ def cmd_reload(args: argparse.Namespace) -> None:
     if args.ex_full and args.settings:
         raise SystemExit("--ex-full and --settings both edit the page; give one")
     print(gt_session.reload_battle(settings))
+
+
+def cmd_end_training(_: argparse.Namespace) -> None:
+    require_battle(False)
+    print(gt_session.end_training())
 
 
 def cmd_press(args: argparse.Namespace) -> None:
@@ -123,9 +133,16 @@ def cmd_burst(args: argparse.Namespace) -> None:
     cursor = gt_logs.LogCursor()
     remote = RemoteInput(memory)
     with gt_window.frame_source(gt_window.game_window(memory.pid), is_background()) as grab:
-        if args.keys:
+        if args.keys and args.concurrent:
+            with ThreadPoolExecutor(max_workers=1) as executor:
+                input_run = executor.submit(remote.play, args.keys, hold_ms=args.hold)
+                shots = gt_window.grab_burst(grab, args.frames, args.gap)
+                input_run.result()
+        elif args.keys:
             remote.play(args.keys, hold_ms=args.hold)
-        shots = gt_window.grab_burst(grab, args.frames, args.gap)
+            shots = gt_window.grab_burst(grab, args.frames, args.gap)
+        else:
+            shots = gt_window.grab_burst(grab, args.frames, args.gap)
     path = shot_path(args.out)
     print("saved", path, gt_window.save_sheet(shots, path, args.tile))
     report_events(cursor, args.grep)
@@ -225,12 +242,65 @@ def cmd_peek(args: argparse.Namespace) -> None:
         print(f"+{offset:#x}: " + (raw.hex() if raw else "unreadable"))
 
 
+def cmd_audio(args: argparse.Namespace) -> None:
+    """Peak level of the game's own audio session (Windows audio meter, after every in-game volume),
+    optionally while a key script plays."""
+    pid = find_pid()
+    if pid is None:
+        raise SystemExit("the game is not running")
+    meter = subprocess.Popen(
+        ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(AUDIO_METER),
+         "-ProcessId", str(pid), "-Seconds", str(args.seconds)],
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    started = meter.stdout.readline().strip()
+    if started != "measuring":
+        meter.wait()
+        raise SystemExit(f"audio meter did not start: {started} {meter.stderr.read().strip()}")
+    if args.keys:
+        RemoteInput(connect()).play(args.keys)
+    result, errors = meter.communicate()
+    if meter.returncode != 0:
+        raise SystemExit(f"audio meter failed: {errors.strip()}")
+    print(result.strip())
+
+
 def cmd_config_set(args: argparse.Namespace) -> None:
     print_lines(gt_deploy.set_config(args.items))
 
 
 def cmd_config_restore(_: argparse.Namespace) -> None:
     print(gt_deploy.restore_config())
+
+
+# Named views of `camera`, as AzimuthDeg of the plugin's [follow_camera]: degrees around the unit
+# from its facing, 0 = in front of the unit looking at it, 180 = behind it, +90 = its left side
+# (the free camera's left key moves along (cos yaw, 0, -sin yaw); AI run 2026-11-06: walking
+# forward under +90 carries the unit to the screen's left).
+CAMERA_VIEWS = {"front": 0.0, "back": 180.0, "left": 90.0, "right": -90.0}
+
+
+def cmd_camera(args: argparse.Namespace) -> None:
+    """[follow_camera] of the EXVS2-POC plugin: a view fixed around one unit, reloaded live on save."""
+    if args.view == "off":
+        values = {"Enabled": "false"}
+    else:
+        missing = [name for name in ("distance", "height", "elevation") if getattr(args, name) is None]
+        if missing:
+            raise SystemExit(f"camera {args.view}: give --{' --'.join(missing)} (the view has no built-in numbers)")
+        azimuth = CAMERA_VIEWS.get(args.view)
+        if azimuth is None:
+            try:
+                azimuth = float(args.view)
+            except ValueError:
+                raise SystemExit(f"camera view {args.view!r}: one of off, {', '.join(CAMERA_VIEWS)} or degrees") from None
+        values = {"Enabled": "true", "UnitSlot": str(args.slot), "AzimuthDeg": f"{azimuth:g}",
+                  "ElevationDeg": f"{args.elevation:g}", "Distance": f"{args.distance:g}",
+                  "TargetHeight": f"{args.height:g}", "FovDeg": f"{args.fov:g}",
+                  "FollowFacing": "false" if args.world else "true"}
+    cursor = gt_logs.LogCursor()
+    print_lines(gt_deploy.set_section("follow_camera", values))
+    # The plugin's config monitor republishes the section and logs what it applied or rejected.
+    print(gt_logs.wait_for_regex(cursor, re.compile(r"\[FollowCamera\][^\r\n]*"), 3.0)[0])
 
 
 def cmd_deploy_packs(args: argparse.Namespace) -> None:
@@ -259,6 +329,38 @@ def cmd_hotkey(args: argparse.Namespace) -> None:
     report_events(cursor, r"GamePause|SlowMotion|CameraDebug|BattleGuiHider")
 
 
+def cmd_lab_setup(args: argparse.Namespace) -> None:
+    print_lines(gt_lab.setup(args.clients, args.reset, args.controller))
+
+
+def cmd_lab_server(args: argparse.Namespace) -> None:
+    print_lines([gt_lab.server_up()] if args.action == "start" else gt_lab.server_down() or ["HomeHost not running"])
+
+
+def cmd_lab_up(args: argparse.Namespace) -> None:
+    print_lines(gt_lab.up(gt_lab.parse_clients(args.clients), args.card, not args.no_server))
+
+
+def cmd_lab_down(args: argparse.Namespace) -> None:
+    print_lines(gt_lab.down(args.keep_server))
+
+
+def cmd_lab_status(_: argparse.Namespace) -> None:
+    print_lines(gt_lab.status())
+
+
+def cmd_lab_press(args: argparse.Namespace) -> None:
+    print_lines(gt_lab.press(args.client, args.keys, args.hold, args.grep))
+
+
+def cmd_lab_shot(args: argparse.Namespace) -> None:
+    print(gt_lab.shot(args.client, shot_path(args.out), args.tile))
+
+
+def cmd_lab_log(args: argparse.Namespace) -> None:
+    print_lines(gt_lab.log_lines(args.client, args.last, args.grep))
+
+
 def cmd_ida(_: argparse.Namespace) -> None:
     print_lines(gt_ida.bring_up())
 
@@ -279,7 +381,10 @@ def build_parser() -> argparse.ArgumentParser:
         return sub
 
     command("status", cmd_status, "processes, current log, battle unit, crash count")
-    command("up", cmd_up, "start the LM if needed, restart the client, wait for machine select")
+    up = command("up", cmd_up, "start the LM if needed, restart the client, pick training, wait for machine select")
+    up.add_argument("--card", action="store_true", help="enter with the card reader key (card.ini) instead of as a guest")
+    up.add_argument("--mode-select", action="store_true",
+                    help="stop on the mode select once it takes input (for menu and page tests)")
     command("down", cmd_down, "stop the client").add_argument("--all", action="store_true", help="also stop the LM")
 
     battle = command("battle", cmd_battle, "walk from machine select into a training battle")
@@ -288,13 +393,15 @@ def build_parser() -> argparse.ArgumentParser:
     battle.add_argument("--burst", default="", help="key script on the burst screen")
     battle.add_argument("--stage", default=gt_session.STAGE_GVS_TUTORIAL,
                         help="key script on the stage grid, which opens on Side 7 (default: to GVS tutorial)")
-    battle.add_argument("--settings", default="", help="key script on Training Setting, from the CPU machine row")
+    battle.add_argument("--settings", default="", help="key script on Training Setting, from the PARTNER card")
     battle.add_argument("--expect-unit", type=int, help="stop with an error if the battle runs another unit id")
 
     reload = command("reload", cmd_reload, "rebuild the running battle, which re-reads the packs; no client restart")
     reload.add_argument("--settings", default="", help="key script on the pause Training Setting, from the 1P unit row")
     reload.add_argument("--ex-full", action="store_true",
                         help="set the EX burst gauge to 100 %% (from 0 %%; the page keeps the value across reloads)")
+
+    command("end-training", cmd_end_training, "end the running training battle and wait for the play-over line")
 
     press = command("press", cmd_press, "press a key script, report the log")
     press.add_argument("keys", help="`a+b` together, `,` next step, `key:300` hold, `wait:500` pause")
@@ -306,6 +413,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     burst = command("burst", cmd_burst, "press keys, contact sheet of frames, report the log")
     burst.add_argument("--keys", default="")
+    burst.add_argument("--concurrent", action="store_true", help="capture while the key script is running")
     burst.add_argument("--frames", type=int, default=6)
     burst.add_argument("--gap", type=int, default=300, help="ms between frames (one grab takes about 100 ms)")
     burst.add_argument("--tile", type=int, default=DEFAULT_TILE)
@@ -337,9 +445,23 @@ def build_parser() -> argparse.ArgumentParser:
     peek.add_argument("address", help="hex address")
     peek.add_argument("fields", nargs="+", help="hex offset[:size], e.g. 4C0:16")
 
+    audio = command("audio", cmd_audio, "peak level of the game's audio session, optionally while keys play")
+    audio.add_argument("--seconds", type=float, default=5.0, help="how long to sample (longer than --keys)")
+    audio.add_argument("--keys", default="", help="key script played once sampling started")
+
     config = command("config-set", cmd_config_set, "set config.ini keys, the first call snapshots the file")
     config.add_argument("items", nargs="+", help="section.key=value")
     command("config-restore", cmd_config_restore, "put the snapshotted config.ini back")
+
+    camera = command("camera", cmd_camera, "plugin follow camera around a unit: off, front, back, left, right "
+                                           "or an azimuth in degrees (live, no focus, input untouched)")
+    camera.add_argument("view", help="off | front | back | left | right | degrees from the unit's facing (0 = front)")
+    camera.add_argument("--distance", type=float, help="camera to look-at point, world units")
+    camera.add_argument("--height", type=float, help="look-at point above the unit's position")
+    camera.add_argument("--elevation", type=float, help="camera height angle in degrees (-89..89)")
+    camera.add_argument("--fov", type=float, default=0.0, help="vertical FOV 10..120, 0 = the game's (default)")
+    camera.add_argument("--slot", type=int, default=0, help="character depot slot (0 = 1P in training, the trace's slot 0)")
+    camera.add_argument("--world", action="store_true", help="azimuth from world +Z instead of the unit's facing")
 
     packs = command("deploy-packs", cmd_deploy_packs, "copy changed packs into the game mod folder, with backup")
     packs.add_argument("folder")
@@ -347,6 +469,35 @@ def build_parser() -> argparse.ArgumentParser:
 
     command("deploy-plugin", cmd_deploy_plugin, "copy a plugin build next to the game, with backup").add_argument("dll")
     command("ida", cmd_ida, "start the IDA broker, open the OB database, connect the plugin")
+
+    # Local multi-client lab (gt_lab.py, references/lab.md): lab clients p1..p4 + the local HomeHost server.
+    lab_setup = command("lab-setup", cmd_lab_setup, "write the lab instance folders from the user's config.ini")
+    lab_setup.add_argument("--clients", type=int, default=gt_lab.MAX_CLIENTS, help="how many (1..4)")
+    lab_setup.add_argument("--reset", action="store_true", help="delete the folders first (new cards, empty saves)")
+    lab_setup.add_argument("--controller", type=int, help="the one lab client that reads the controllers")
+    command("lab-server", cmd_lab_server, "start or stop the local HomeHost server").add_argument(
+        "action", choices=["start", "stop"])
+    lab_up = command("lab-up", cmd_lab_up, "start HomeHost and lab clients, press each to the mode select")
+    lab_up.add_argument("--clients", default="2", help="`4` = p1..p4, `1,3` = p1 and p3")
+    lab_up.add_argument("--card", action="store_true", help="enter with each client's card.ini instead of as guests")
+    lab_up.add_argument("--no-server", action="store_true",
+                        help="leave HomeHost stopped (LAN play without a game server)")
+    command("lab-down", cmd_lab_down, "stop every lab client and HomeHost").add_argument(
+        "--keep-server", action="store_true")
+    command("lab-status", cmd_lab_status, "lab clients, their logs, HomeHost")
+    lab_press = command("lab-press", cmd_lab_press, "press a key script on one lab client, report its log")
+    lab_press.add_argument("client", type=int)
+    lab_press.add_argument("keys")
+    lab_press.add_argument("--hold", type=int, default=120, help="default hold of a key step, ms")
+    lab_press.add_argument("--grep", help="extra regex of log lines to report")
+    lab_shot = command("lab-shot", cmd_lab_shot, "one screenshot of one lab client")
+    lab_shot.add_argument("client", type=int)
+    lab_shot.add_argument("--out")
+    lab_shot.add_argument("--tile", type=int, default=LARGE_TILE)
+    lab_log = command("lab-log", cmd_lab_log, "event lines of one lab client's run")
+    lab_log.add_argument("client", type=int)
+    lab_log.add_argument("--last", type=int, default=30)
+    lab_log.add_argument("--grep", help="extra regex of log lines to report")
 
     mode = command("mode", cmd_mode, "show or switch background / foreground operation")
     mode.add_argument("mode", nargs="?", choices=[gt_mode.BACKGROUND, gt_mode.FOREGROUND])

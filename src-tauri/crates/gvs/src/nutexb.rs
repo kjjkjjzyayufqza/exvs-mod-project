@@ -27,6 +27,7 @@
 use exvs_ps4_common::binio::{c_string, slice, u16_le, u32_le, ByteWriter};
 use exvs_ps4_common::error::{Error, Result};
 use exvs_ps4_common::texture::{self, PixelLayout};
+use ddsfile::{AlphaMode, Caps2, D3D10ResourceDimension, Dds, DxgiFormat, NewDxgiParams};
 use serde::{Deserialize, Serialize};
 
 pub const FOOTER_LEN: usize = 0x70;
@@ -146,8 +147,12 @@ impl Nutexb {
             )));
         }
         let table = slice(bytes, footer + V11_TABLE_AT, V11_TABLE_LEN)?.to_vec();
-        let mips = (0..mip_count as usize)
-            .map(|mip| u32_le(&table, mip * 4))
+        let mip_sizes = (0..layer_count as usize)
+            .map(|layer| {
+                (0..mip_count as usize)
+                    .map(|mip| u32_le(&table, layer * LAYER_MIPMAPS_LEN + mip * 4))
+                    .collect::<Result<Vec<_>>>()
+            })
             .collect::<Result<Vec<_>>>()?;
         Ok(Self {
             name: c_string(bytes, footer + 4, 0x40)?,
@@ -162,7 +167,7 @@ impl Nutexb {
             layer_count,
             data_size: footer as u32,
             version: (1, 1),
-            mip_sizes: vec![mips],
+            mip_sizes,
             v11_table: Some(table),
             data: bytes[..footer].to_vec(),
         })
@@ -333,15 +338,100 @@ impl Nutexb {
         let layout = self
             .layout()
             .ok_or_else(|| Error::unsupported(format!("nutexb {} cannot be exported", self.format_label())))?;
-        if self.layer_count != 1 || self.depth > 1 {
-            return Err(Error::unsupported("only single-layer 2D nutexb files export to DDS"));
+        let cube = self.layer_count == 6;
+        if !matches!(self.layer_count, 1 | 6) || self.depth > 1 || (cube && self.width != self.height) {
+            return Err(Error::unsupported("DDS export requires a 2D texture or a complete square six-face cubemap"));
         }
-        let size = texture::surface_byte_len(layout, self.width, self.height, self.mip_count);
-        let data = self
-            .data
-            .get(..size)
-            .ok_or_else(|| Error::format("nutexb data is shorter than its mip chain"))?;
-        texture::to_dds(layout, self.width, self.height, self.mip_count, data)
+        if self.width == 0 || self.height == 0 || self.mip_count == 0 || self.mip_count > 16 || self.swizzle != 0 {
+            return Err(Error::unsupported("DDS export requires valid dimensions, 1-16 mips and linear GVS pixels"));
+        }
+        let format = match self.format {
+            0x0400 => DxgiFormat::R8G8B8A8_UNorm,
+            0x0405 => DxgiFormat::R8G8B8A8_UNorm_sRGB,
+            0x0450 => DxgiFormat::B8G8R8A8_UNorm,
+            0x0455 => DxgiFormat::B8G8R8A8_UNorm_sRGB,
+            0x0480 => DxgiFormat::BC1_UNorm,
+            0x0485 => DxgiFormat::BC1_UNorm_sRGB,
+            0x0490 => DxgiFormat::BC2_UNorm,
+            0x0495 => DxgiFormat::BC2_UNorm_sRGB,
+            0x04A0 => DxgiFormat::BC3_UNorm,
+            0x04A5 => DxgiFormat::BC3_UNorm_sRGB,
+            0x0180 => DxgiFormat::BC4_UNorm,
+            0x0280 => DxgiFormat::BC5_UNorm,
+            0x04D7 => DxgiFormat::BC6H_UF16,
+            0x04E0 => DxgiFormat::BC7_UNorm,
+            0x04E5 => DxgiFormat::BC7_UNorm_sRGB,
+            _ => return Err(Error::unsupported("NUTEXB format has no DDS mapping")),
+        };
+        let block_bytes = if layout.is_block_compressed() {
+            texture::mip_byte_len(layout, 4, 4, 0)
+        } else {
+            texture::mip_byte_len(layout, 1, 1, 0)
+        } as u64;
+        let mip_sizes: Vec<usize> = (0..self.mip_count)
+            .map(|mip| {
+                let width = u64::from((self.width >> mip).max(1));
+                let height = u64::from((self.height >> mip).max(1));
+                let (width, height) = if layout.is_block_compressed() { (width.div_ceil(4), height.div_ceil(4)) } else { (width, height) };
+                let size = width.checked_mul(height).and_then(|size| size.checked_mul(block_bytes))
+                    .ok_or_else(|| Error::format("DDS mip byte count overflow"))?;
+                usize::try_from(size).map_err(|_| Error::format("DDS mip is too large"))
+            })
+            .collect::<Result<_>>()?;
+        let surface_size = mip_sizes.iter().try_fold(0usize, |total, size| total.checked_add(*size))
+            .ok_or_else(|| Error::format("DDS surface byte count overflow"))?;
+        let total_size = surface_size.checked_mul(self.layer_count as usize)
+            .filter(|size| *size <= u32::MAX as usize)
+            .ok_or_else(|| Error::unsupported("DDS payload exceeds the format byte-count range"))?;
+        let data = if cube {
+            if self.mip_sizes.len() != 6 {
+                return Err(Error::format("Cubemap must list a mip-size row for every face"));
+            }
+            let source = self.data.get(..self.data_size as usize)
+                .ok_or_else(|| Error::format("Cubemap data-size word exceeds its payload"))?;
+            let mut packed = Vec::with_capacity(total_size.min(source.len()));
+            let mut cursor = 0usize;
+            for row in &self.mip_sizes {
+                if row.len() != self.mip_count as usize {
+                    return Err(Error::format("Cubemap face has an incomplete mip-size table"));
+                }
+                for (&stored_size, &size) in row.iter().zip(&mip_sizes) {
+                    let end = cursor.checked_add(stored_size as usize)
+                        .ok_or_else(|| Error::format("Cubemap mip offset overflow"))?;
+                    let stored = source.get(cursor..end)
+                        .ok_or_else(|| Error::format("Cubemap payload is shorter than its face/mip tables"))?;
+                    packed.extend_from_slice(stored.get(..size)
+                        .ok_or_else(|| Error::format("Cubemap mip is shorter than its DDS surface"))?);
+                    cursor = end;
+                }
+            }
+            if cursor != source.len() {
+                return Err(Error::format("Cubemap payload contains bytes outside its face/mip tables"));
+            }
+            packed
+        } else {
+            self.data.get(..surface_size)
+                .ok_or_else(|| Error::format("nutexb data is shorter than its mip chain"))?.to_vec()
+        };
+        let mut dds = Dds::new_dxgi(NewDxgiParams {
+            height: self.height,
+            width: self.width,
+            depth: None,
+            format,
+            mipmap_levels: Some(self.mip_count),
+            array_layers: Some(self.layer_count),
+            caps2: cube.then_some(Caps2::CUBEMAP | Caps2::CUBEMAP_ALLFACES),
+            is_cubemap: cube,
+            resource_dimension: D3D10ResourceDimension::Texture2D,
+            alpha_mode: AlphaMode::Unknown,
+        }).map_err(|error| Error::format(format!("DDS creation failed: {error}")))?;
+        if data.len() != total_size {
+            return Err(Error::format("DDS layout does not match the complete NUTEXB mip payload"));
+        }
+        dds.data = data;
+        let mut output = Vec::new();
+        dds.write(&mut output).map_err(|error| Error::format(format!("DDS write failed: {error}")))?;
+        Ok(output)
     }
 
     /// Build a new single-layer footer v1.2 nutexb.
@@ -440,6 +530,160 @@ impl Nutexb {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn dds_cube_fixture(version: (u16, u16), padded: bool) -> Nutexb {
+        let mut value = sample();
+        value.width = 8;
+        value.height = 8;
+        value.layer_count = 6;
+        value.mip_count = 4;
+        value.format = 0x04E5;
+        value.unk2 = 9;
+        value.version = version;
+        value.data.clear();
+        value.mip_sizes.clear();
+        for face in 0..6 {
+            let rgba: Vec<_> = (0..64).flat_map(|_| [face * 31, 255 - face * 23, face * 17, 255]).collect();
+            let encoded = texture::encode_rgba(PixelLayout::Bc7, 8, 8, &rgba, 4).unwrap();
+            let mut row = Vec::new();
+            let mut cursor = 0;
+            for mip in 0..4 {
+                let size = texture::mip_byte_len(PixelLayout::Bc7, 8, 8, mip);
+                value.data.extend_from_slice(&encoded[cursor..cursor + size]);
+                cursor += size;
+                let padding = usize::from(padded && face == 2 && mip == 1) * 16;
+                value.data.extend(std::iter::repeat(0xee).take(padding));
+                row.push((size + padding) as u32);
+            }
+            value.mip_sizes.push(row);
+        }
+        value.data_size = value.data.len() as u32;
+        if version == (1, 1) {
+            let mut table = vec![0; V11_TABLE_LEN];
+            for (face, row) in value.mip_sizes.iter().enumerate() {
+                for (mip, size) in row.iter().enumerate() {
+                    let at = face * LAYER_MIPMAPS_LEN + mip * 4;
+                    table[at..at + 4].copy_from_slice(&size.to_le_bytes());
+                }
+            }
+            value.v11_table = Some(table);
+        }
+        value
+    }
+
+    fn assert_complete_cube(texture: &Nutexb, encoded: &[u8]) -> ddsfile::Dds {
+        let dds = ddsfile::Dds::read(encoded).unwrap();
+        let header = dds.header10.as_ref().expect("typed DX10 cubemap header");
+        assert_eq!(header.dxgi_format, ddsfile::DxgiFormat::BC7_UNorm_sRGB);
+        assert_eq!(header.resource_dimension, ddsfile::D3D10ResourceDimension::Texture2D);
+        assert!(header.misc_flag.contains(ddsfile::MiscFlag::TEXTURECUBE));
+        assert_eq!(header.array_size, 1);
+        assert!(dds.header.caps2.contains(ddsfile::Caps2::CUBEMAP | ddsfile::Caps2::CUBEMAP_ALLFACES));
+        assert_eq!((dds.get_width(), dds.get_height(), dds.get_num_mipmap_levels()), (texture.width, texture.height, texture.mip_count));
+        assert_eq!(texture.mip_sizes.len(), 6);
+        let mut source_offset = 0;
+        let mut dds_offset = 0;
+        for face in 0..6 {
+            for mip in 0..texture.mip_count {
+                let size = texture::mip_byte_len(PixelLayout::Bc7, texture.width, texture.height, mip);
+                assert_eq!(&dds.data[dds_offset..dds_offset + size], &texture.data[source_offset..source_offset + size], "face {face} mip {mip}");
+                source_offset += texture.mip_sizes[face][mip as usize] as usize;
+                dds_offset += size;
+            }
+        }
+        assert_eq!(dds.data.len(), dds_offset);
+        assert_eq!(dds.get_array_stride().unwrap() as usize * 6, dds_offset);
+        dds
+    }
+
+    #[test]
+    fn dds_exports_all_cubemap_faces_mips_and_srgb_for_both_footer_versions() {
+        for version in [(1, 1), (1, 2)] {
+            let source = dds_cube_fixture(version, false).to_bytes().unwrap();
+            let parsed = Nutexb::parse(&source).unwrap();
+            let dds = parsed.to_dds().unwrap();
+            assert_complete_cube(&parsed, &dds);
+            assert_eq!(parsed.to_bytes().unwrap(), source);
+        }
+    }
+
+    #[test]
+    fn dds_cube_preserves_pixels_while_removing_only_declared_mip_padding() {
+        for version in [(1, 1), (1, 2)] {
+            let parsed = Nutexb::parse(&dds_cube_fixture(version, true).to_bytes().unwrap()).unwrap();
+            let encoded = parsed.to_dds().unwrap();
+            let dds = assert_complete_cube(&parsed, &encoded);
+            assert_eq!(dds.data.len() + 16, parsed.data.len());
+        }
+    }
+
+    #[test]
+    fn dds_export_rejects_incomplete_layers_and_unsupported_cube_shapes() {
+        let mut bad = dds_cube_fixture((1, 2), false);
+        bad.data.pop();
+        assert!(bad.to_dds().is_err());
+        let mut bad = dds_cube_fixture((1, 2), false);
+        bad.mip_sizes[5][3] = 1;
+        assert!(bad.to_dds().is_err());
+        let mut bad = dds_cube_fixture((1, 2), false);
+        bad.height = 4;
+        assert!(bad.to_dds().is_err());
+        let mut bad = dds_cube_fixture((1, 2), false);
+        bad.layer_count = 2;
+        assert!(bad.to_dds().is_err());
+        let mut bad = dds_cube_fixture((1, 2), false);
+        bad.swizzle = 0x1000;
+        assert!(bad.to_dds().is_err());
+    }
+
+    #[test]
+    fn dds_single_layer_preserves_srgb_metadata_and_payload() {
+        let mut source = sample();
+        source.format = 0x0405;
+        let dds = ddsfile::Dds::read(source.to_dds().unwrap().as_slice()).unwrap();
+        assert_eq!(dds.get_dxgi_format(), Some(ddsfile::DxgiFormat::R8G8B8A8_UNorm_sRGB));
+        assert_eq!(dds.data, source.data);
+        assert!(!dds.header.caps2.contains(ddsfile::Caps2::CUBEMAP));
+    }
+
+    #[test]
+    fn dds_single_layer_npot_preserves_the_exact_mip_payload() {
+        let mut source = Nutexb::parse(&Nutexb::new_from_rgba("npot", 10, 6, &[127; 240], PixelLayout::Rgba8, true).unwrap()).unwrap();
+        source.replace_from_rgba(10, 6, &[127; 240], None, Some(4)).unwrap();
+        let encoded = source.to_dds().unwrap();
+        let dds = ddsfile::Dds::read(encoded.as_slice()).unwrap();
+        assert_eq!((dds.get_width(), dds.get_height(), dds.get_num_mipmap_levels()), (10, 6, 4));
+        assert_eq!(dds.data.len(), 312);
+        assert_eq!(dds.data, source.data);
+        assert_eq!(dds.get_dxgi_format(), Some(ddsfile::DxgiFormat::R8G8B8A8_UNorm_sRGB));
+    }
+
+    #[test]
+    fn dds_real_gvs_cube_keeps_six_faces_and_all_ten_mips() {
+        let Ok(path) = std::env::var("GVS_DDS_CUBEMAP_FIXTURE") else { return; };
+        let original = std::fs::read(&path).unwrap();
+        let parsed = Nutexb::parse(&original).unwrap();
+        assert_eq!((parsed.width, parsed.height, parsed.layer_count, parsed.mip_count, parsed.version), (512, 512, 6, 10, (1, 1)));
+        let encoded = parsed.to_dds().unwrap();
+        let dds = assert_complete_cube(&parsed, &encoded);
+        assert_eq!(dds.data, parsed.data);
+        assert_eq!(dds.data.len(), 2_097_312);
+        let output = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../tmp/gvs-texture-export");
+        std::fs::create_dir_all(&output).unwrap();
+        std::fs::write(output.join("cubemap-native-full.dds"), &encoded).unwrap();
+        let mut checks = Vec::new();
+        let mut cursor = 0;
+        for face in 0..6 {
+            for mip in 0..10 {
+                let size = texture::mip_byte_len(PixelLayout::Bc7, 512, 512, mip);
+                checks.push(serde_json::json!({"face":face,"mip":mip,"bytes":size,"sha256":exvs_ps4_common::digest::sha256_hex(&dds.data[cursor..cursor + size])}));
+                cursor += size;
+            }
+        }
+        let report = serde_json::json!({"source":path,"sourceSha256":exvs_ps4_common::digest::sha256_hex(&original),"ddsSha256":exvs_ps4_common::digest::sha256_hex(&encoded),"format":"BC7_UNorm_sRGB","faces":6,"mips":10,"payloadBytes":dds.data.len(),"subresources":checks});
+        std::fs::write(output.join("cubemap-native-proof.json"), serde_json::to_vec_pretty(&report).unwrap()).unwrap();
+        assert_eq!(std::fs::read(path).unwrap(), original);
+    }
 
     fn sample() -> Nutexb {
         let mut texture = Nutexb {

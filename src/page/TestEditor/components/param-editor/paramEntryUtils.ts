@@ -83,7 +83,7 @@ function normalizeSearchText(value: string): string {
   return value.toLowerCase().replace(/^0x/, "").replace(/[^a-z0-9.-]/g, "");
 }
 
-const TYPED_ENTRY_META_KEYS = new Set(["entryId", "extraCommands", "entrySize"]);
+const TYPED_ENTRY_META_KEYS = new Set(["entryId", "extraCommands", "entrySize", "_gvsSourceRow"]);
 
 export function isTypedEntryFieldKey(key: string): boolean {
   return !TYPED_ENTRY_META_KEYS.has(key);
@@ -192,12 +192,16 @@ export function createCopyAsNewTypedParamEntry(entries: TypedParamEntry[], sourc
   return created;
 }
 
-export function createBlankTypedParamEntry(entries: TypedParamEntry[], sourceIndex: number): TypedParamEntry | null {
-  const source = entries[sourceIndex] ?? entries[0];
+export function createBlankTypedParamEntry(entries: TypedParamEntry[], sourceIndex: number, emptyTemplate?: TypedParamEntry): TypedParamEntry | null {
+  const source = entries[sourceIndex] ?? entries[0] ?? (entries.length === 0 ? emptyTemplate : undefined);
   if (!source) return null;
   const nextId = nextTypedEntryId(entries);
   const created: TypedParamEntry = {};
   Object.entries(source).forEach(([key, value]) => {
+    if (key === "_gvsSourceRow") {
+      created[key] = null;
+      return;
+    }
     if (key === "entryId") {
       created[key] = nextId;
       return;

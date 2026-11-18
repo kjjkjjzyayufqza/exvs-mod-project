@@ -189,10 +189,18 @@ pub fn classify(bytes: &[u8]) -> GvsKind {
     }
 }
 
+/// OB `chrsysparam.csyspm`: magic `0xB4ACACAF`, version `0x00010000`.
+pub fn is_chrsysparam(bytes: &[u8]) -> bool {
+    bytes.get(..4) == Some(&0xB4AC_ACAFu32.to_le_bytes()) && bytes.get(4..8) == Some(&0x0001_0000u32.to_le_bytes())
+}
+
 /// File extension for a member, preferring content over the container type id.
 pub fn extension_for(type_id: u32, bytes: &[u8]) -> &'static str {
     if type_id != 0 {
         return extension_for_type(type_id);
+    }
+    if is_chrsysparam(bytes) {
+        return "csyspm";
     }
     match classify(bytes) {
         // Header word 0x08 == 0x2FD is the mission script profile (OB .mismsexc).
@@ -264,7 +272,7 @@ fn group_folder_for_kind(kind: GvsKind, bytes: &[u8]) -> &'static str {
         GvsKind::Lmb => "lmb",
         GvsKind::Text => "text",
         GvsKind::Empty => "empty",
-        GvsKind::Binary if crate::table::is_table(bytes) => "table",
+        GvsKind::Binary if is_chrsysparam(bytes) || crate::table::is_table(bytes) => "table",
         GvsKind::Binary => "binary",
     }
 }

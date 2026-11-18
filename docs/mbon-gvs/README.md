@@ -23,6 +23,15 @@ Every path input and dialog remembers its last choice in the app config
 (`settings.json`, the same store and `dialogDefaultPath` map the EXVS2
 Workspace uses), one entry per input, so it reopens where you left it.
 
+RX-78 body replace crashes (`std::out_of_range` on `resourceSub`, and the
+earlier access violation) are recorded in
+[`docs/agent-sessions/2026-11-11-gvs-rx78-body-load-crash.md`](../agent-sessions/2026-11-11-gvs-rx78-body-load-crash.md).
+
+Thruster flames on custom bones (`vernier_table` fields, effect ids, loader
+limits, bone +X rule): [`gvs-vernier-table.md`](gvs-vernier-table.md); worked
+example on the RX-78 backpack in
+[`docs/agent-sessions/2026-11-11-gvs-rx78-backpack-vernier.md`](../agent-sessions/2026-11-11-gvs-rx78-backpack-vernier.md).
+
 With the patched eboot of each game (GVS: [`mission-scripts.md`](mission-scripts.md)
 section 9; MBON: [`mbon-mod-folder.md`](mbon-mod-folder.md)) set the mod output
 folder to `<game>/mod`: the game opens `mod/XX/HASH.bin` first and the stock
@@ -45,6 +54,12 @@ grouped EXVS2 editor tabs fill the rest (no right info panel).
 | Repack changes dialog | **Repack changes**: packages edited since their last extract / repack, written into the mod folder; untracked (older) packages listed separately; mark clean | Toolbar "Repack changes" |
 
 ## GVS editors
+
+The dedicated **GVS Unit Model Editor** opens directly into the shared Three.js
+editor and reads one extracted character package without global workspace setup.
+See [the editor contract](gvs-unit-model-editor.md) and
+[the EXVS2 workflow comparison and redesign](gvs-unit-model-editor-workflow-parity.md)
+for model collection loading, resource navigation, motion selection, and whole-package repack.
 
 GVS has every EXVS2 Workspace tab (the outdated param editors excepted). Each
 editor names its data by archive hash; when the archive is not in the
@@ -94,11 +109,23 @@ Nothing enumerates the game folder. Everything known comes from lists:
   missing file is reported as missing instead of being searched for.
 * The single page opens one file the user picks.
 
-An MBON package folder holds its manifest (`mbon_package.json`) and change
-baseline (`mbon_package.state.json`). A GVS package folder holds only archive
-members; its manifest sits beside the folder as `<name>_structure.json`, and
-GVS does not keep a change baseline. The manifest, not the file names, drives
-the rebuild; untouched packages rebuild byte for byte.
+MBON and GVS package folders hold archive members; structural metadata sits
+beside each folder as `<name>_structure.json`. MBON embeds its change baseline
+inside that same file; GVS does not keep a baseline. The first MBON FHM is
+expanded directly into the package root (`001.bin`, `002/001.nud`, ...), without
+an extra `0000.fhm` directory. Additional FHM payloads use numeric directories
+when separation is necessary. The structure, including aliases and original
+container fields, drives the rebuild; untouched packages rebuild byte for byte.
+Existing MBON packages remain readable. Convert one explicitly without
+re-extracting or discarding edited sources:
+
+```powershell
+mbon_tool migrate-layout <package folder>
+```
+
+Migration preserves unlisted files (such as `0.c` and decompiler logs), moves
+the baseline into the external structure, and rejects conflicting destination
+paths before moving files. Workspace discovery and repacking support both layouts.
 
 ## Names
 
@@ -127,7 +154,7 @@ Artifacts go under `tmp/` (see `.cursor/rules/fhm2d-extract-artifacts.mdc`).
 
 ```bash
 # from src-tauri/, debug builds only
-cargo build -p exvs_mbon -p exvs_gvs --bins
+cargo build --bin mbon_tool --bin gvs_tool
 T=target/debug/gvs_tool        # or target/debug/mbon_tool
 $T init-list <game folder> --workspace <workspace>
 $T init <game folder> <workspace> --group lists 0x036B9E67   # or --all
@@ -146,13 +173,24 @@ gvs_tool units <workspace> --source-root <game folder>         # Character ID ta
 ## Stage port to Over Boost
 
 MBON stages (the `stage_list` archive `CE74091E` names one stage archive per
-row) convert into Over Boost stage folders with `mbon_stage_port`: NUD models
+row) convert into Over Boost stage folders with `mbon_tool stage-port`: NUD models
 to SSBH, NTP3 to nutexb, VCL collision to Havok `map_hit` / `border_hit`,
 objects and placements, the `STPP` spawn plan to `plan_param.spbin`, plus a
 `stage_list.bin` row. Formats, decisions, verification and the in-game test
 plan: [`stage-port.md`](stage-port.md). This is the only MBON code that
 imports Over Boost modules; it lives in the adapter (`src-tauri/src/mbon/`),
 the `exvs_mbon` crate stays independent.
+
+## Unit port to Over Boost
+
+A playable MBON unit (model, motion, effects, action table, nine Param
+tables, sound, camera, generated `2.dscex`, registration rows, packs and the
+in-game test pack) is ported with the research tools in
+`local-note/mbon-unit-port/tools/` on an OB template unit. Pipeline, the rules
+that came from in-game failures, evidence practice and what an MB (arcade)
+port still lacks: the local skill and guide `local-note/skills/mbon-unit-port/`
+(`SKILL.md`, `guide.md`; local only, never committed). First port: Perfect Gundam
+(1131 → 1013001), about 90 % done per the user in-game test of 2026-10-27.
 
 ## Pilot voice port to Over Boost
 
@@ -161,7 +199,7 @@ stems: the `090sound` voice resource table (member 4), the encoded `NTXL`
 text that names pilots and voice actors, the vot / bank / stream chain,
 naming, conversion rules, the task list and the full inventory are in
 [`pilot-voice-port.md`](pilot-voice-port.md). Implemented in
-`src-tauri/src/gvs/voice_port/` (CLI `gvs_voice_port`, GVS tab Sound → Voice
+`src-tauri/src/gvs/voice_port/` (CLI `gvs_tool voice-port`, GVS tab Sound → Voice
 port); deployed and tested in game on 2026-10-17. The development log, the
 run results and the current status are in
 [`pilot-voice-port-process.md`](pilot-voice-port-process.md).

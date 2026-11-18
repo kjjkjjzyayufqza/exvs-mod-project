@@ -43,6 +43,8 @@ interface TexturePreviewModalProps {
   onClose: () => void;
   onFormatApply?: (ddsFormat: DdsFormat) => void;
   isReencoding?: boolean;
+  detectFormat?: (path: string) => Promise<string>;
+  onDirtyChange?: (dirty: boolean) => void;
 }
 
 export function TexturePreviewModal({
@@ -52,6 +54,8 @@ export function TexturePreviewModal({
   onClose,
   onFormatApply,
   isReencoding = false,
+  detectFormat,
+  onDirtyChange,
 }: TexturePreviewModalProps) {
   const { t } = useTranslation("scene-texture-dialogs");
   const [previewDataUrl, setPreviewDataUrl] = useState<string | null>(null);
@@ -114,7 +118,7 @@ export function TexturePreviewModal({
     let cancelled = false;
     setFormatLoading(true);
 
-    invoke<string>("card_icon_detect_dds_format", { nutexbPath: entry.nutexbPath })
+    (detectFormat ? detectFormat(entry.nutexbPath) : invoke<string>("card_icon_detect_dds_format", { nutexbPath: entry.nutexbPath }))
       .then((rustFormat) => {
         if (cancelled) return;
         setDetectedFormat(rustFormat);
@@ -135,11 +139,13 @@ export function TexturePreviewModal({
     return () => {
       cancelled = true;
     };
-  }, [entry.nutexbPath, entry.format]);
+  }, [entry.nutexbPath, entry.format, detectFormat]);
 
   const formatDirty =
     detectedFormat !== null &&
     !formatMatchesDetected(ddsFormat, detectedFormat);
+  useEffect(() => { onDirtyChange?.(Boolean(onFormatApply && formatDirty)); }, [formatDirty, onFormatApply, onDirtyChange]);
+  useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
 
   const handleApplyFormat = useCallback(() => {
     if (!formatDirty || !onFormatApply) return;

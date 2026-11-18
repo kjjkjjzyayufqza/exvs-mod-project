@@ -1,4 +1,5 @@
 import type { EfxbnEffectSummary } from "@/services/effectFolder/effectFolderService";
+import { sampleEfxbnUv, type EfxbnUvTransform } from "./effectFolderPreviewPlan";
 import {
   efxbnRuntime,
   type EfxbnPreviewParticle,
@@ -24,6 +25,7 @@ export type EfxbnStripMeshData = {
 export type EfxbnStripUvTransform = {
   scale: readonly [number, number];
   offset: readonly [number, number];
+  corners?: EfxbnUvTransform["corners"];
 };
 
 function finiteOr(value: number, fallback: number): number {
@@ -107,14 +109,6 @@ export function buildEfxbnStripMeshData(
       offset: [0, 0] as const,
     };
     const offsetUvTransform = offsetUvTransformForParticle?.(particle) ?? uvTransform;
-    const uvScaleX = finiteOr(uvTransform.scale[0], 1);
-    const uvScaleY = finiteOr(uvTransform.scale[1], 1);
-    const uvOffsetX = finiteOr(uvTransform.offset[0], 0);
-    const uvOffsetY = finiteOr(uvTransform.offset[1], 0);
-    const offsetScaleX = finiteOr(offsetUvTransform.scale[0], 1);
-    const offsetScaleY = finiteOr(offsetUvTransform.scale[1], 1);
-    const offsetOffsetX = finiteOr(offsetUvTransform.offset[0], 0);
-    const offsetOffsetY = finiteOr(offsetUvTransform.offset[1], 0);
     const baseVertex = data.sides.length;
     const runtime = efxbnRuntime(target);
     // `efxExtractDrawInfoStrip3rd` places the two ribbon edges at
@@ -143,14 +137,8 @@ export function buildEfxbnStripMeshData(
         data.widths.push(node.width);
         // `efxConstructDrawBufferStrip3rd` writes the per-node `uv_*_u` into the vertex's U and
         // the two ribbon edges into V, so U runs along the length and V across the width.
-        data.uvs.push(
-          t * uvScaleX + uvOffsetX,
-          edge * uvScaleY + uvOffsetY,
-        );
-        data.offsetUvs.push(
-          t * offsetScaleX + offsetOffsetX,
-          edge * offsetScaleY + offsetOffsetY,
-        );
+        data.uvs.push(...sampleEfxbnUv(uvTransform, t, edge));
+        data.offsetUvs.push(...sampleEfxbnUv(offsetUvTransform, t, edge));
         data.colors.push(
           node.color[0], node.color[1], node.color[2],
           node.color[3] * alphaRate,

@@ -17,6 +17,7 @@ import {
 import { flattenEntryToAttributes } from "./matlEntryFlat";
 import { normalizeMatlDataJson } from "./numatbProfileMigration";
 import type { SsbhDaeAnalysisReport, SsbhDaeUpAxis } from "../ssbhDaeIoService";
+import { mergeImportedNumdlbRows } from "../copyNumatbProfilesJson";
 import { getExvsDefaultMayaProfileTemplate, getExvsDefaultNustProfileTemplate } from "../exvsEmbeddedProfileTemplates";
 import {
   deleteNumatbTemplate,
@@ -77,6 +78,12 @@ type DaeSsbhSessionActions = {
   addProfileMaterialEntry: (profile: NumatbProfileKind, materialLabel: string) => void;
   removeProfileMaterialEntry: (profile: NumatbProfileKind, materialIndex: number) => void;
   setProfileFile: (profile: NumatbProfileKind, file: MatlDataJson) => void;
+  applyImportedNumatbTemplate: (payload: {
+    mayaFile: MatlDataJson;
+    nustFile: MatlDataJson;
+    mirrorTexturePathsAcrossProfiles?: boolean;
+    numdlbEntries?: readonly NumdlbMappingRow[];
+  }) => void;
   setLastResult: (result: DaeSsbhConvertExtendedResult | null) => void;
   loadTemplateLibrary: () => Promise<void>;
   saveCurrentAsTemplate: (payload: { name: string; description: string; sourceFileName?: string | null }) => Promise<void>;
@@ -207,6 +214,7 @@ function createTemplateFromState(
     updatedAt: new Date().toISOString(),
     mayaFile: cloneProfile(state.mayaFile),
     nustFile: cloneProfile(state.nustFile),
+    numdlbEntries: state.numdlbEntries.map((row) => ({ ...row })),
   };
 }
 
@@ -476,6 +484,27 @@ export const useDaeSsbhSessionStore = create<DaeSsbhSessionStoreState>()(
         });
       },
 
+      applyImportedNumatbTemplate: (payload) => {
+        set((state) => {
+          const maya = normalizeMatlDataJson(payload.mayaFile);
+          const nust = normalizeMatlDataJson(payload.nustFile);
+          const numdlbEntries = payload.numdlbEntries
+            ? mergeImportedNumdlbRows(state.numdlbEntries, payload.numdlbEntries)
+            : state.numdlbEntries;
+          const ensured = ensureMissingMappingLabelsInProfiles(maya, nust, numdlbEntries);
+          return {
+            mayaFile: ensured.mayaFile,
+            nustFile: ensured.nustFile,
+            numdlbEntries,
+            mirrorTexturePathsAcrossProfiles:
+              payload.mirrorTexturePathsAcrossProfiles ?? state.mirrorTexturePathsAcrossProfiles,
+            selectedTemplateId: null,
+            numatbProfileReplacementRevision:
+              (state.numatbProfileReplacementRevision ?? 0) + 1,
+          };
+        });
+      },
+
       setLastResult: (lastResult) => set({ lastResult }),
 
       loadTemplateLibrary: async () => {
@@ -530,11 +559,15 @@ export const useDaeSsbhSessionStore = create<DaeSsbhSessionStoreState>()(
         }
         const mayaFile = cloneProfile(template.mayaFile);
         const nustFile = cloneProfile(template.nustFile);
-        const ensured = ensureMissingMappingLabelsInProfiles(mayaFile, nustFile, state.numdlbEntries);
+        const numdlbEntries = template.numdlbEntries
+          ? mergeImportedNumdlbRows(state.numdlbEntries, template.numdlbEntries)
+          : state.numdlbEntries;
+        const ensured = ensureMissingMappingLabelsInProfiles(mayaFile, nustFile, numdlbEntries);
         set({
           selectedTemplateId: templateId,
           mayaFile: ensured.mayaFile,
           nustFile: ensured.nustFile,
+          numdlbEntries,
           numatbProfileReplacementRevision:
             (state.numatbProfileReplacementRevision ?? 0) + 1,
         });

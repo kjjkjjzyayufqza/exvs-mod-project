@@ -232,17 +232,34 @@ pub fn decompile_bytes(data: &[u8]) -> Result<(String, String), String> {
 
 /// In-process decompile for Tauri backend callers. Does not spawn `mscdec.exe`.
 pub fn decompile_in_process(data: &[u8]) -> Result<DecompileOutput, String> {
+    decompile_with_branch_layout(data, false)
+}
+
+fn decompile_with_branch_layout(
+    data: &[u8],
+    preserve_shared_branch_tails: bool,
+) -> Result<DecompileOutput, String> {
     let mut file = binary::parse_msc(data)?;
     cfg::resolve_and_label(&mut file);
     let mut log = String::from("Analyzing...\n");
     log.push_str(&file.log);
     log.push_str("Decompiling...\n");
-    let c = decompile::decompile_to_c(&file)?;
+    let c = if preserve_shared_branch_tails {
+        decompile::decompile_gvs_to_c(&file)?
+    } else {
+        decompile::decompile_to_c(&file)?
+    };
     let c = postprocess::postprocess_c(&c, &log)?;
     Ok(DecompileOutput {
         c_source: platform_text(&c),
         log_text: platform_text(&log),
     })
+}
+
+/// Decompile GVS unit scripts while preserving their shared branch-tail layout.
+/// The EXVS2 entry point retains the legacy Python-compatible structure.
+pub fn decompile_gvs_in_process(data: &[u8]) -> Result<DecompileOutput, String> {
+    decompile_with_branch_layout(data, true)
 }
 
 /// Sidecar disassembly log next to the C output (`0.c` -> `0.txt`).

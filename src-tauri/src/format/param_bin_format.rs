@@ -44,6 +44,11 @@ pub struct ParamBinaryFile {
     pub trailing_data: Vec<u8>,
 }
 
+/// Absolute file offset of the trailing data (the kind-7 string pool) for a layout.
+pub fn trailing_data_offset(field_spec_count: usize, entry_count: usize, entry_size: usize) -> usize {
+    HEADER_SIZE + field_spec_count * 16 + entry_count * (4 + entry_size)
+}
+
 pub fn read_param_binary(data: &[u8]) -> Result<ParamBinaryFile, String> {
     if data.len() < HEADER_SIZE {
         return Err("File too small for param binary header".to_string());

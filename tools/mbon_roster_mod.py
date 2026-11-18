@@ -192,6 +192,9 @@ def is_dummy_unit(game: Path, columns: tuple[int, ...]) -> bool:
 
 def archive_path(game: Path, archive_hash: int) -> Path:
     name = f"{archive_hash:08X}"
+    mod = game / "mod" / name[:2] / f"{name}.bin"
+    if mod.is_file():
+        return mod
     return game / "archives" / name[:2] / f"{name}.bin"
 
 
@@ -295,7 +298,7 @@ def art_donors(ws: Workspace) -> dict[str, int]:
 
 
 def plan(game: Path, ws: Workspace) -> tuple[list[Unit], list[int]]:
-    """Units to add, and the units left out because their battle load crashes."""
+    """All 146 real units to add, with non-voice-table battle-load warnings."""
     text = read_text_segment(game)
     assets = read_asset_table(text)
     flags = read_chara_id_util(text)
@@ -312,7 +315,6 @@ def plan(game: Path, ws: Workspace) -> tuple[list[Unit], list[int]]:
             continue
         if voice_table_version(game, assets[unit_id]) not in VOICE_TABLE_VERSIONS:
             no_voice_table.append(unit_id)
-            continue
         kind = classify(flags, unit_id)
         unit = Unit(unit_id, kind, unit_name(ws, unit_id), stem_of(unit_id))
         own_row = (kind == "zako" and unit_id in ws.zako.rows) or (kind == "boss" and unit_id in ws.boss.rows)
@@ -350,6 +352,8 @@ def plan(game: Path, ws: Workspace) -> tuple[list[Unit], list[int]]:
                 unit.new_texts.append((path.name, name_key, name))
             if short_key not in lookup:
                 unit.new_texts.append((path.name, short_key, name))
+    import mbon_roster_group
+    mbon_roster_group.prepare_roster_plan(ws, units)
     return units, no_voice_table
 
 
@@ -422,6 +426,8 @@ def build_character_row(ws: Workspace, table: FieldTable, unit: Unit) -> None:
 
 
 def build(ws: Workspace, units: list[Unit]) -> list[Path]:
+    import mbon_roster_group
+    mbon_roster_group.prepare_roster_plan(ws, units)
     for table in ws.character_lists.values():
         for unit in units:
             if unit.unit_id in table.rows:
@@ -443,6 +449,11 @@ def build(ws: Workspace, units: list[Unit]) -> list[Path]:
             else:
                 unknown_images(ws.zako, unit.unit_id)
 
+    for table in (ws.zako, ws.boss):
+        for unit in units:
+            if unit.unit_id in table.rows:
+                table.set(unit.unit_id, SERIES_ID, unit.series_id)
+
     written = []
     for path, table in ws.character_lists.items():
         path.write_bytes(table.build())
@@ -450,6 +461,9 @@ def build(ws: Workspace, units: list[Unit]) -> list[Path]:
     for path, table in ((ws.zako_path, ws.zako), (ws.boss_path, ws.boss)):
         path.write_bytes(table.build())
         written.append(path)
+    series_path = members(ws.root / "012list" / "series_list")[0]
+    series_path.write_bytes(ws.series.build())
+    written.append(series_path)
     for path, (language, entries, _) in ws.texts.items():
         extra = [(key, text) for member, key, text in (t for u in units for t in u.new_texts) if member == path.name]
         if extra:
@@ -463,7 +477,7 @@ def report(units: list[Unit], no_voice_table: list[int], path: Path | None) -> N
     for unit in units:
         counts[unit.kind] = counts.get(unit.kind, 0) + 1
     print(f"{len(units)} units: {counts}")
-    print(f"left out, member {VOICE_TABLE_MEMBER} of the data archive is not a voice table: {no_voice_table}")
+    print(f"retained with battle-load warning: member {VOICE_TABLE_MEMBER} is not a voice table: {no_voice_table}")
     for unit in units:
         texts = ", ".join(sorted({key for _, key, _ in unit.new_texts}))
         print(f"  {unit.unit_id:>6} {unit.kind:<7} series {unit.series_id:>10} row {unit.select_order:>3}.{unit.select_minor} "

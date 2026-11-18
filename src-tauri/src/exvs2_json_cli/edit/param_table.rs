@@ -99,7 +99,6 @@ macro_rules! impl_param_access {
 
 impl_param_access!(VernierTableData, VernierTableEntry);
 impl_param_access!(BulletParamData, BulletParamEntry);
-impl_param_access!(CharacterParamData, CharacterParamEntry);
 impl_param_access!(ProjectileDepictionTableData, ProjectileDepictionTableEntry);
 impl_param_access!(HitGroupIdDefData, HitGroupIdDefEntry);
 impl_param_access!(InteractionIdData, InteractionIdEntry);
@@ -161,6 +160,7 @@ macro_rules! impl_string_param_access {
 }
 
 impl_string_param_access!(ArmsParamData, ArmsParamEntry);
+impl_string_param_access!(CharacterParamData, CharacterParamEntry);
 impl_string_param_access!(SpeedParamData, SpeedParamEntry);
 
 impl ParamEntryAccess for ListEntry {

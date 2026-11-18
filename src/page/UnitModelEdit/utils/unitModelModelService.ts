@@ -395,6 +395,7 @@ export interface UnitModelStaticMeshStageResult {
 export async function stageUnitModelStaticMesh(
   params: {
     modelRoot: string;
+    modelType?: "exvs2" | "gvs";
     outputDir: string;
     sourcePath: string;
     config: ImportConfig;
@@ -407,6 +408,7 @@ export async function stageUnitModelStaticMesh(
   return await invoke<UnitModelStaticMeshStageResult>("unit_model_stage_static_mesh", {
     options: {
       modelRoot: toWindowsPath(params.modelRoot),
+      ...(params.modelType ? { modelType: params.modelType } : {}),
       outputDir: toWindowsPath(params.outputDir),
       sourcePath: toWindowsPath(params.sourcePath),
       config: params.config,

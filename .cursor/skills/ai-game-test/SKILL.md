@@ -54,12 +54,20 @@ python gametest.py crash
 python gametest.py deploy-packs <folder of the next build>
 python gametest.py reload
 python gametest.py sweep --only melee_n
+python gametest.py end-training
 python gametest.py down --all
 python gametest.py config-restore
 ```
 
-A boot takes about 35 s for the client (plus about 30 s when the LM has to start), the walk into a
-battle about 40 s. `battle --restart` keeps a running LM.
+A boot takes about 50 s: the client runs alone (`[home] Standalone`, the default) and `up` presses
+through the title and the game data page itself (as a guest; `up --card` enters with the card in `card.ini`, whose
+data comes from the configured server). With `[home] Standalone = false` the LM starts first
+(about 30 s more) and `battle --restart` keeps it running. The walk into a battle takes about 40 s;
+`end-training` ends the battle and waits for the mode select.
+
+**Save tokens: drive menus from `references/game-flow.md`.** It lists every screen from boot to the end
+of a play with its key script, the wait it needs and the log line that proves it, plus the known stalls.
+Prove steps with log lines; take a `shot` only when a step times out.
 
 **Do not restart the game to see a new pack.** While a battle runs, `reload` rebuilds it in about 10 s
 (Start, Start, confirm on `設定反映`) and the new battle reads the packs again. Use `battle --restart`
@@ -88,6 +96,21 @@ python gametest.py hotkey slow         # slow motion, cycles normal / slow 1 / s
 python gametest.py mode background     # game behind everything, focus back to the user's window
 ```
 
+Follow camera (plugin `[follow_camera]`, any mode, no focus, game input untouched): a view held
+around one unit, reloaded live when config.ini is saved. Every number comes from the command; the
+plugin has no built-in view and logs `[FollowCamera]` with what it applied or rejected.
+
+```powershell
+python gametest.py camera front --distance 1400 --height 300 --elevation 12   # NZ-999 size
+python gametest.py camera left  --distance 400 --height 60 --elevation 10     # an MS
+python gametest.py camera 135 --distance 600 --height 80 --elevation 20 --fov 40
+python gametest.py camera off                                                 # game camera again
+```
+
+Views: `front` 0, `back` 180, `left` 90, `right` -90 or any azimuth in degrees from the unit's
+facing (`--world`: from world +Z); `--slot` picks the depot slot (default 0 = 1P). The free camera
+(`hotkey freecam`) wins while it is on. `config-restore` removes the section with the rest.
+
 The switch works at any time; a running game keeps running. Go foreground for: slow motion or pause
 to inspect a frame, free camera, or when the user asks to watch. Never minimize the game window in
 background mode: Windows.Graphics.Capture delivers no frames for it. The game keeps its sound and
@@ -99,7 +122,7 @@ background mode: Windows.Graphics.Capture delivers no frames for it. The game ke
 |---|---|---|
 | Test packs | `deploy-packs <folder> [--dry-run]` | Copies `*.fhm2d` that differ into `data\x64\mod` and `game_data_x64\` into `data\x64\`, backing up what it replaces |
 | Hook plugin | `deploy-plugin <dll>` | The running game reloads it, but a new build **goes live after the current battle**: run `reload`, check the log for the new generation, `battle --restart` if it does not appear |
-| Config keys | `config-set section.key=value ...` | First call snapshots `config.ini`; undo with `config-restore` |
+| Config keys | `config-set section.key=value ...` | First call snapshots `config.ini`; undo with `config-restore`. A missing key (the `[home]` keys are often absent = default) or section is added |
 
 Useful keys, all optional: `training.InfiniteHealth=true`, `training.InfiniteBoost=true`.
 `Player1UnitId` does **not** choose the 1P unit: use `--ring`. Never set `lmemu.Enabled=true`.
@@ -119,6 +142,13 @@ After it returns, **open `tmp/ai-game-test/shots/training_setting.jpg`** and che
 how to find a unit's ring path: `references/screens-and-input.md`.
 
 Paths in use: Extreme Gundam Mk-II 900000006 = `--ring left,left,down` (RESHAPE series).
+Gundam AGE-2 33002001 = `right` ×51 then `down` (AGE series: AGE-3 on top, AGE-2 second).
+On 2026-11-14 `left,left,down` reached 900000007 (NZ-999 Neo Zeong (Force)): check the Mk-II path with `shot`
+before relying on it.
+
+Paths count from the default grid start. The hook DLL opens the grid on `[home] FavoriteUnit` or on the unit
+decided last (`[home] LastUnit`, saved by the game while `RememberLastUnit` is on), so `up` sets both to 0
+for the test session; `config-restore` puts the user's values back.
 
 ## 6. Exercising moves
 
@@ -157,6 +187,7 @@ Every key command ends with the new event lines of the log and `game: running` o
 | Does it move and live | `trace`: position and yaw (atan2 of forward x, z, degrees) per sample; a task that stops changing has ended or stands still; yaw shows where it faces (shots that miss) |
 | Field values of a live object | `peek <addr> 4C0:16`; read while it lives, freed tasks hold garbage |
 | Battle unit tasks | `status` prints slot, class and task address |
+| Did a sound play, how loud | `audio --seconds 5 [--keys "<script>"]`: mean / max peak of the game's own Windows audio session (after every in-game volume), 0.0000 = silent; compare a before and an after run of the same screen |
 | More log | `log --last 40`, `log --grep "<regex>"`, `log --skip <lines>` |
 
 The run log is `E:\OBHK0.3_v27\EXVS2-debug-<start time>.log`; the tool finds the newest by name. It is
@@ -175,6 +206,11 @@ python gametest.py crash               # this run's failures, then the fault log
 python gametest.py ida                 # broker, OB database, plugin connection
 ```
 
+`ida` matches the exact OB database path, so other open IDA databases are left alone. A new GUI
+opens minimized without activation. The helper waits up to 45 seconds for the OB plugin and
+does not focus a window or send reconnect hotkeys; an unpacked-base confirmation is reported
+for the user to resolve.
+
 Then in ida-pro-mcp: `instance_list` for the `instance_id` (required on every call), `decompile` the
 faulting address, walk the callers. `crash` converts the logged RVAs to IDA addresses (base
 `0x140000000`). Known signatures are in `references/crash-triage.md`: check there first, and add the
@@ -192,17 +228,31 @@ python gametest.py config-restore
 python gametest.py mode background
 ```
 
+`up` snapshots `config.ini` before it boots: the hook DLL writes it during a run (`[home] LastUnit` on every
+decided machine, settings page saves), so `config-restore` is needed after every run, not only after `config-set`.
+
 Report what was run: unit, stage, log file name, moves, what was seen, what was not tested. An AI run
 is real in-game evidence for "it loads, fires, does not crash, this is on screen". Feel, balance
 and timing remain the user's call: say "AI in-game run" or "user in-game test", whichever happened.
 For MSC claims follow `.cursor/skills/msc-ingame-audit/SKILL.md` (H / P / F before the build).
 
+## 9b. Several clients on one PC (online, team, room tests)
+
+`references/lab.md`: up to four lab clients `lab\p1..p4` of the same install (no game copy) plus the local HomeHost
+server, each driven by its own pid: `lab-setup`, `lab-up --clients 4`, `lab-press N KEYS`, `lab-shot N`,
+`lab-log N`, `lab-status`, `lab-down`. Lab clients never touch the user's client or `config.ini`, and the
+single-client commands (`up`, `press`, `log`, `down`, ...) never pick a lab client.
+
 ## 10. When something goes wrong
 
 `references/traps.md` lists every failure met while building this flow, with its fix. Most common:
 
-- Black screen, then red `21-01 LIVEMONITOR DISCONNECT`: the LM is not up. `up` starts it. Do not
-  start the client exe directly, do not enable `lmemu`.
+- Black screen, then red `21-01 LIVEMONITOR DISCONNECT`: only with `[home] Standalone = false`, the LM
+  is not up. `up` starts it. Do not start the client exe directly, do not enable `lmemu`.
+- `up` times out at the title: `[config] Enable30MinMode` must stay false (the hook DLL stops on it);
+  take a `shot`, then `press start --menu`.
+- Purple background after `COURSE SELECT`: the deployed hook DLL predates the 2026-11-14 course fix
+  (`references/game-flow.md` section 6); a current build starts CPU courses offline.
 - `TimeoutError` from `battle`: take a `shot`, then `python gametest.py press <keys> --menu` if the
   screen needs a nudge, or `battle --restart`. Do not press on.
 - `no battle in this run`: the previous step failed. Do not add `--menu` to get past it.

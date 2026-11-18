@@ -348,7 +348,7 @@ The owner asked for a first in-game test on an MB map whose port had left the ef
 
 - `convert::convert_repeating` (looping root emitter → null particle carrying the converted
   roots; null life = longest subtree), `ale_port stage`, the stage packer's converted-effect
-  folder, `prepare_stage_repack_workspace` + `mbon_stage_port workspace` (Scene Editor repack
+  folder, `prepare_stage_repack_workspace` + `mbon_tool stage-port workspace` (Scene Editor repack
   now shares it). `.efxbn` joined the stage packable extensions.
 - Delivered MB African Desert (`0x260A3F80`, 25 placements) and `0x1587139A` with the shared
   pack, packed with `compression.js`, re-read byte-identical (`converter-design.md` §9).
@@ -392,3 +392,289 @@ originals and seem random. Nothing in the converter has ever been compared with 
 so this is the first measurement of the visual conversion. State, verified / unverified items,
 the converter notes of the placed effects and ranked hypotheses: `in-game-tests.md`; next work:
 `plan.md` B8.
+
+## 2026-10-26 — session 9: burst particles loop until stopped
+
+User in-game test of the Perfect Gundam port: the back special shot (mortar, MBON
+`EFF_PDAM_BEAM_021`) flew as a flat ribbon. The effect is a kind-8 strip (width 5, 30-frame
+history) plus a 3D shell model (kind 5, life 1, `w16 0xA1`).
+
+- Not the strip: kind 8 differs from kind 6 only by the constructor flag `+384` (`0x7233C`),
+  which `sub_68DC8` uses to take the edge offsets through the emitter matrix; none of the strip
+  functions read (`0x704DC`, `sub_68DC8`, `sub_69048`) uses the camera (`aleo-to-efxbn.md` §5).
+- The shell: `AleParticleBase_Update` (`0x6C020`, run by every class update) resets the age when
+  the life runs out and the element has `w16 & 0x20`, so the 1-frame model lives until the stop
+  request (`sub_9C004` is the only writer of the emitter stop state `+348`). The converter mapped
+  `0x20` to "spawn once" only; the EFX particle died after one frame and the ribbon was all that
+  stayed.
+- Corpus: 7,167 of 18,497 MB elements set `0x20`, every one with end mode 2 and no emitter loop;
+  5,539 live 1 frame. OB uses the same shape: about 1,300 particle blocks loop
+  (`actionFlags 0x1`), 116 of them 1-frame models fading on stop (`delete_settings 0xD0002`),
+  including OB's own beam body (common item 768). EFX ends a particle on the root stop request
+  only (`delete_settings`, §7.2), not when its emitter dies.
+- Fix: `convert.rs` `particle_block` sets `ACTION_LOOP` for `w16 & 0x20`; `subtree_frames`
+  treats a looping particle like a looping emitter (the repeat wrapper refuses it). PG re-port:
+  28 particle blocks of 14 effects gain the bit, nothing else changes; all 155 stages rebuild and
+  pass, the MB stage effects that change are Extreme Fatality's galaxy backdrop and the three
+  Conquest snow bases' `light_001` (1-frame models); the other differing stage effects differ by
+  the earlier pivot-Y fix only (delivered before it).
+
+## 2026-10-27 — session 10: emitter rotation carrier, colour halving not compensated
+
+### Emitter rotation (user in-game test 2026-10-26: PG nozzle flames 90° off)
+
+- MB: the emitter matrix built from `w97..w102` (`sub_9ED34`, rotation `v·Rz·Rx·Ry`,
+  `sub_D79338`) transforms the particles. EFX: an emitter's `rotationBase` only turns the
+  emission frame (`efxSpawnParticleCommon3rd`); the particles keep their own orientation. The
+  Euler order is the same on both sides, so the order was not the cause.
+- A Null particle's rotation is inherited by its children (`efxKineticParticleNull3rd`).
+- Fix (`convert.rs` `rotation_carrier`): an element with a non-zero emitter rotation becomes
+  one-shot outer emitter (the element's delay and `positionOffset`) → Null (type 6,
+  `rotationBase` = the rotation, life 1, loop + follow position / rotation / scale,
+  `delete_settings 0x1`) → the element's emitter (rotation, delay and offset cleared) →
+  particles. The Null takes the subtree's life when the subtree is finite and stops looping.
+  PG: nozzle_001/002/003, blast_021, sensor_011 change. User in-game test of that pack: only
+  the BD melee and the mortar remained ("其他已经没问题了"), so the nozzle flames are correct.
+  Stages were not rebuilt with this change.
+
+### Colour: the OB ×0.5 is not compensated (user in-game test 2026-10-27: mortar shell white)
+
+- PG `EFF_PDAM_BEAM_021` element 1 (model, `w76 = 0xC018`, ×2 bit, keys 255,180,135, white
+  `color_001`, white vertex colours): the converter wrote (4.0, 2.82, 2.12); the OB model PS
+  halves it to (2.0, 1.41, 1.06), all channels above 1 → white in game; MBON shows yellow.
+- Ground truth from VSTG: six MB unit packs (Gyan `E317611E`, Hambrabi `09139A04`, Unicorn
+  `8590012D`, Wing Zero `E2506149`, God Gundam `BF72026D`, Taurus II `99915DF3`) converted with
+  the compensating converter, matched by name to the vanilla OB packs in the dplcache (EFXBN item
+  `unk3` = CRC-32 of `eff_<pack>_<name>`): 69 effects. Constant colours, same-type blocks paired
+  in order, ratio compensated port / VSTG: models 233 channel pairs, brighter in 200 (≥ 2× in
+  148; exactly 2× 38, exactly 4× 25), equal 6; billboards 75 pairs, brighter 62 (≥ 2× 46),
+  equal 7. Examples: Gyan `hyakuretsu_001` model (4.0, 3.53, 2.12) vs VSTG (1.5, 0.8, 0.5);
+  `nozzle_001` (2.35, 4, 4) vs (0.5, 1, 1). VSTG re-tuned by eye (values such as (5, 5, 100)), so
+  there is no single formula, but VSTG never carries the halving compensation.
+- §5 of `aleo-to-efxbn.md` already said "no further scale"; `converter-design.md` said the
+  opposite and the code followed it. Earlier sign: PG's converted laser-hit and mine explosions
+  also drew white (replaced by OB common explosions before this session).
+- Fix: `OB_COLOR_HALVING_COMPENSATION` removed; colour = key / 255 × (2 for `w76 & 0x8000`).
+  PG re-port: 20 of 28 effects change in the key region only, 8 unchanged; the shell is now
+  (2.0, 1.41, 1.06), drawn (1.0, 0.71, 0.53). Every stage converted by `ale_port` halves its
+  colours at its next rebuild (none rebuilt in this session).
+- Tools (session scratchpad): `vstg_colour_pairs.py` (pairing), `ob_model_colour_census.py`
+  (OB constant colours per block type: model blocks 1,930, all channels ≥ 2.0 in 179 — white
+  cores are authored on purpose in OB too).
+
+### Extreme Gundam Mk-II sword turns green (user in-game test 2026-10-30)
+
+User report: the melee blade is green instead of the original blue-white long saber.
+
+Effects in play (MBON pack `FF6C324C.bin`, script `2.c`):
+
+| Source effect | OB hash | Elements | Call |
+|---|---|---|---|
+| `EFF_LBEX_SWORD_001` `0x8308CEDB` | `0x7532AB35` | 0-3 models `sword_001..004` (blend 2, 0, 0, 1), 4-5 aura billboards (1, 2), 6-8 `sunder_002` strips (1) | line 32241, attached by arguments |
+| `EFF_LBEX_SWORD_002` `0x1A019F61` | `0xEC3BFA8F` | 0-1 model `sword_011` (blend 1), 2 `common_lightning_002` (blend 0) | lines 32816-7, bones `0xA2A821BC`, `0x0F814850` |
+| `EFF_LBEX_SWORDSTRIP_002` `0x616267B9` | `0xE333CC10` | strip, blue texture | lines 31966-75 |
+| `EFF_LBEX_SWORDSTRIP_001` `0xF86B3603` | `0x7A3A9DAA` | strip, magenta texture | lines 31979-88 |
+
+`sword_011` data (measured on the converted files):
+
+- Texture 256×256, two cells. Left cell RGB (16,89,255), plume core (198,215,255) alpha 251.
+  Right cell RGB (228,255,0), plume core (231,255,33) alpha 86.
+- Mesh `O_OBJ_0`: outer, cross section ±1.8, u 0.5..1 (right cell), vertex alpha 0.298.
+  Mesh `O_OBJ_1`: inner, cross section ±1.0, u 0..0.5 (left cell), vertex alpha 1.0.
+  Both 14 long, white vertex RGB, 88 vertices.
+- Colours (`w76 & 0x8000` ×2): element 0 (0.78, 1.57, 2.0), element 1 (1.02, 1.79, 2.0); the OB
+  model PS halves them.
+
+Expected from that data: the inner mesh gives the blue-white core; the outer mesh is about 10 %
+as strong at the centre (0.34 × 0.298) and its right cell × the blue colour is green. So green is
+what the outer shell alone would look like. In game the blade is green with no visible blue
+(`tmp/ai-game-test/shots/saber_hi.jpg`).
+
+**Root cause: OB draws only the first mesh object of an effect model.** ALE draws every polygon of
+the NUD, and `write_model` wrote one mesh object per polygon, so mesh 1 and later never appeared.
+
+Experiments (only `sword_011.nutexb` changed, alpha blocks kept, BC3 colour endpoints flooded by
+cell; `effect_variant.py` in the session scratchpad):
+
+| Left cell | Right cell | Blade in game | Reading |
+|---|---|---|---|
+| red | green | pure green, no red | visible layer samples the right cell |
+| white | black | gone | left cell is not drawn at all |
+| original, meshes merged | | blue-white core, faint green rim | fixed |
+
+Fix: `write_model` merges all polygons of a NUD into one mesh object (polygon order kept, name of
+the first polygon, `ModelReport.meshes` now counts source polygons). A one-polygon model keeps its
+bytes. Vertex count 176, 88 triangles for `sword_011`.
+
+Vanilla has the same two-layer design (`beam_001`: outer ±2.07 white, inner ±0.61 vertex colour
+0.6), and 11 of 497 vanilla effect models carry 2, 3 or 6 mesh entries, so VSTG's second layers are
+not drawn either. EFX has no mesh selection field. Which code picks mesh 0 was not traced: the
+evidence is the in-game table above.
+
+Causes ruled out:
+
+- Colour channel order at parse: colours are three separate u32 arrays.
+- Texture channel order: BC1 / BC3 blocks are copied unchanged by `ntp3_to_nutexb`, and the same
+  path produces correct stage and unit effect colours in game.
+- UV rectangle: `uv_u/uv_v` (0..64 of 256 here) apply to pattern 0 only.
+  `efxSpawnParticleCommon3rd` starts other patterns at (0, 0, 1, 1) and
+  `efxKineticParticleModel3rd` forces the scale to (1, 1) for pattern 1, so model UVs reach the
+  sampler unscaled. The `reverse_u` / `reverse_v` of both records are 0.
+
+MBON blend trace: `CAleParticleStrip::vptr_write0` (`0x6AF840`) maps definition `+0x168` 2 / 1 / 0
+to `0xB003 / 0xB002 / 0xB001` in particle `+0x148`; `sub_6ACC50` passes that word into the draw
+record. The GCM-side consumer is still not traced, so "subtractive" for `w75 = 2` stays a label
+from data. `SWORD_002` does not depend on it: its model elements are additive.
+
+## 2026-10-31 — session 11: MBON common pack against the OB common pack; tracing rule
+
+User rule for MBON ports (same day): an effect is chosen by tracing its data chain — bullet row →
+projectile depiction row → effect id → the exact effect of the unit pack or of the MBON common pack
+— never by name, kind or look. A look described in a defect report is a description only.
+
+MBON common pack `FABAA98C.bin`: 124 effects, 442 elements, 86 textures, 46 models
+(`ale_port inspect --profile mbon`). `ale_port port --profile mbon --role shared` converts it in
+0.33 s.
+
+- The owner's mod tree of the OB common pack (`E:\XB\mod\006effect\000common_001`) holds a file of
+  the same stem (`eff_common_<name>.efxbn`, same id) for 123 of the 124 effects. **These are not
+  vanilla**: the vanilla pack in the dplcache (`0x1587139A`, extracted) has 508 items and none of the
+  124 ids; the mod tree has 172 more items, dated 2026-10-19 13:17 — the MB shared pack imported in
+  session 7. The pack built from it (`E:\XB\mbon_test\0x1587139A.fhm2d`) is not in the game's mod
+  folder, so the game runs the vanilla common pack.
+- So every unit depiction that names an MBON common effect by CRC-32 of `eff_common_<name>`
+  (`build_bullets.py`, checked against that mod tree) names an effect the game does not have:
+  Extreme Gundam Mk-II's Strike Freedom assist beam (`eff_common_beam_003`, muzzle
+  `eff_common_muzzle_003`) draws nothing in game.
+- The unnamed `0xE1E8A52D` (elements: model `eff_common_plane_002` with `grow_001`; two `ring_002`
+  billboards; `dust_003`) is not in the mod tree either.
+
+Decision (owner, same day): port the MBON common pack into the OB common pack under new ids and keep
+the allocation in a permanent registry (json + md). `ale_port port --shared-prefix <p>` publishes
+every common effect, texture and model as `eff_<p>_<rest of the stem>` and swaps no texture for an
+OB one; unit packs ported with the same prefix reference those stems. With `mbon`: 124 effects,
+86 textures, 46 models, no stem or id collides with the owner's common pack (vanilla + MB shared).
+A stem shared by an effect, a texture and a model is normal (22 such stems in the pack already,
+e.g. `eff_common_bazooka_001`). Kind-based substitutes of a unit's own effects (the PG-era
+`effectSubstitutes`: unit beams and lasers replaced by OB common beams) are not traces and are being
+removed (Extreme Gundam Mk-II, LOG 2026-10-31).
+
+## 2026-10-31 — session 12: model face culling comes from the NUD material
+
+Question (Extreme Gundam Mk-II defects: pressure sphere seen from inside, boost glow too bright): what
+decides whether an ALE model element culls faces? The converter only read `w76 & 0x80`, which 34 of
+the corpus models set.
+
+- NUD materials carry a cull mode (`NudMaterial::cull_mode`, +0x12): 0, 0x404 or 0x405 (GL face
+  enums). MBON 80301's 31 effect NUDs: 25 two-sided, `nozzle_001..003`, `sword_004` and one polygon of
+  `sword_001` back-culled (0x405). `sphere_001` (pressure) and `sword_011` (saber) are two-sided, so
+  the inside of the pressure sphere is drawn in MBON as well.
+- VSTG's OB ports follow the NUD: over the six paired packs (Gyan, Hambrabi, Unicorn, Wing Zero, God
+  Gundam, Taurus II), 80 model elements match a NUD by vertex and polygon count; NUD cull 0 →
+  `cullingType` 0 in 55 of 63 (1 in 6, 2 in 2), NUD 0x405 → 1 in 14 of 17 (0 in 3). None of them sets
+  `w76 & 0x80`. Pairing is by element order, so part of the 11 mismatches can be pairing noise.
+  (Before this, VSTG's `cullingType` against `w76` alone gave 73 / 37 / 3 with no rule.)
+
+Rule (`resources::model_cull`, `convert.rs` render state): `w76 & 0x80` keeps back culling; otherwise
+a model element takes its NUD's cull mode, 0 → 0, 0x405 → 1, 0x404 → 2; a NUD whose polygons
+disagree becomes one merged mesh and is drawn two-sided with a note; any other value is an error.
+Black box on 80301 + the MBON common pack: of 165 efxbn files exactly 10 model blocks changed, the
+four nozzle effects, `sword_001` block 5 (`sword_004`) and the common `down_001`, `dummy_001` ×2,
+`step_002`, `step_003`; every other block is unchanged. Not yet seen in game.
+
+## 2026-11-04 — session 13: full audit of MB / MBON / Force stage and unit effects
+
+User report: many stage effects missing or oddly bright, smoke / gas / water wrong, units walk on
+water, Extreme Gundam Mk-II effects. Offline audit (no game run), evidence from the OB IDB, the EFX
+compute shaders, the MB Cg programs and VSTG's own OB remakes of MB stages.
+
+### Findings and fixes
+
+| # | Finding | Evidence | Fix |
+|---|---|---|---|
+| 1 | Delivered stage packs predate the 10-26..10-31 converter fixes (×2 colour compensation, loop, rotation carrier, merged meshes, cull) | stage batch results 2026-10-20 / 10-26, game packs dated 10-20 | every stage rebuilt with the current tools |
+| 2 | Converted effect textures were tagged sRGB | every shipped OB effect texture is UNORM: 1,766 in `006effect`, 199 in the boot common pack; stage textures are sRGB | `resources::write_texture` writes UNORM (same blocks) |
+| 3 | Sphere / ring emitters spawned at the emitter centre, boxes at half size | `efxSpawnParticleCommon3rd`: radius / height / extent from `spawnFormLength`, key arrays = azimuth range, box halved by the shader; VSTG `eff_209stage209_sand_001` | `convert::spawn_shape` rewritten (`aleo-to-efxbn.md` §4); undirected ring / box spread π |
+| 4 | MBON stages had no stage effects | `stage_batch` MBON source skipped `ale_port stage` | `ale_port stage --shared-prefix mbon`: MBON common effects resolve to their registered `eff_mbon_*` ids |
+| 5 | Subtractive blend: OB preset 3 is a real reverse subtract | `sub_140085A50` case 3: SrcAlpha, One, op 2 (RevSubtract), alpha Zero / One | kept on the alpha emulation (user in-game test 2026-10-31 saw nothing with preset 3; compositing not traced) |
+
+Stage materials, collision and the other stage-side findings are in `docs/mbon-gvs/stage-port.md`
+§12 (2026-11-04).
+
+### Unit packs
+
+Extreme Gundam Mk-II (`0x52146EC6`) and Perfect Gundam (`0xD6FF96C3`) carry hand calibrations, so
+they were not re-converted: `ale_port spawn-merge` copied the new spawn fields into the blocks
+still holding the old layout (Mk-II 107 blocks in 24 files, e.g. the sword's dark smoke rings
+now run along the 200-long blade, mock-up V4; deathball blocks 14 kept their calibrated radius;
+PG 22 blocks), and the converted textures were retagged UNORM (Mk-II 24, PG 10). Tool:
+`local-note/mbon-unit-port/tools/unit_effect_fix.py`.
+
+## 2026-11-13 — session 14: stage `eff` scale (Satellite Io sky-wide fire)
+
+Report: on MB / MBON Satellite Io (`mb_jupiter_i_io`, `mbon_satellite_io`) an explosion covers the
+whole sky. Analysis offline, IDA on MB `GAME_final.elf` and OB `vsac27_Release.exe`, no game run.
+
+- Io places 6 × `EFF_STAGE15_FIRE_001` with scale 200 (dly 0..210, int 0). The fire billboards are
+  275 × 175 units in the ALEO data (size curve up to × 4), header scale 1.
+- OB: `sub_1405CB930` keeps `VDK_SCALE_*` at record `+48`; `sub_1405C9FD0` builds the
+  `CStageObjectDriverStationaryEffect` matrix as diag(scale) × rotation + position, so the
+  instance scale reaches the effect. EFX `0x200000` (`efxKineticParticleBillboard3rd`: when
+  `0x80000` is clear the particle rows are normalized and multiplied back by the captured parent
+  row lengths only with `0x200000`) then multiplied size and speed by 200: 55,000-unit fire.
+- MB: the instance matrix is built the same way (`sub_6C7E10`), but every spawner normalizes the
+  emitter rows before taking the rotation and sizes particles by `emitter +0xD4` = definition
+  header `+0x1C` (`aleo-runtime.md` §5a). The scale only moves spawn positions.
+- Fix: `convert.rs` writes `0x100000` without `0x200000` for world-space particles. Rotation
+  carriers and the repeat-variant null keep the scale, so spawn positions still carry it.
+  Emitter-space particles (`w16 & 1`, follow live) are unchanged; MB's draw of those was not
+  traced.
+- Rebuilt and delivered the 8 stages with scale ≠ 1 (MB / MBON Io, Africa Tower, A Baoa Qu,
+  Absolute Defense Line). Only their `0/1` EFXBN changed, and only by that bit.
+- Open: `EFF_COMMON_ASSIST_001` (Africa Tower, scale 50; billboards 25 and 10) lives in the OB
+  common pack `0x1587139A` (MB shared / MBON common ports), still converted with `0x200000`.
+  Re-porting the common pack changes every unit that calls a common effect with a scale ≠ 1.
+- Force stage effects are OB effects picked by `force-effect-map.json` and placed with Force
+  scales 0.15..5; not checked against the Force engine in this session.
+
+## 2026-11-15 — session 15: the open items of session 14, placement transforms
+
+Offline, IDA on MB `GAME_final.elf`, MBON `CUSA15006_mapped.elf`, OB `vsac27_Release.exe` and Force
+`force_origin.elf`; no game run.
+
+- **MBON effect scale = MB.** MBON's emitter keeps the scaled parent matrix; the world-space
+  spawners normalize the rows for the particle rotation and size particles from the header scale;
+  emitter-space draws use the live, unnormalized emitter matrix (`aleo-runtime.md` §5a).
+- **MB emitter-space particles grow with the instance scale** (`0x7B35C` → class hooks `0x696B8`,
+  `0x73480` / `0x72B94`, `0x67C10`; corners `0x67234`). The converter's `0x80000` for them and
+  `0x100000` without `0x200000` for world-space particles both match MB and MBON.
+- **Common pack `0x1587139A` re-ported** with that rule: MB shared (`ale_port port --role shared`)
+  swapped into `E:\XB\mod\006effect\000common_001` (80 EFXBN, backup
+  `local-note/stage-effects-test/backup-20261115-mbshared`), then `mbon_common_effects.py`
+  (registry unchanged). Old against new pack: 1,829 files each, 157 EFXBN differ, and only in
+  `actionFlags 0x200000` (1,050 blocks); `ale_port check` ok. Delivered to the game mod folder and
+  `E:\XB\mbon_test` (MD5 `b52dd5fef00aebeec9575b597b86a511`; backup
+  `local-note/stage-effects-test/backup-20261115-deploy`). This fixes Africa Tower
+  `EFF_COMMON_ASSIST_001` / `EFF_MBON_COMMON_ASSIST_001` (scale 50) and every MBON common effect a
+  unit plays with a scale ≠ 1 (now MBON-sized). The unit packs (Perfect Gundam, Extreme Gundam
+  Mk-II) carry hand calibrations and keep their old flags.
+- **Force stage effects need no change.** Force bakes the placement scale into the instance world
+  matrix (`stage_effect_spawn_row` 0x811D8146, SetMatrix `0x8133616E`); every node of the six
+  placed effects inherits translation / rotation / scale live (mode words 0, 1, 1), and the default
+  draw callbacks multiply particle size by that scale (e.g. `0x81423B20`, `0x8143ECD0`,
+  `0x8143056C`). Every drawn block of the OB stand-ins has `0x80000`, so OB scales them the same
+  way; copying the Force scale is right. IBMB global params 8–10 (「スケールX/Y/Z」) only shrink an
+  axis during the fade-out (`0x813363C6`). Force composes rotation like OB but applies the
+  per-axis scale after it (v' = T + S·Rz·Ry·Rx·v); only `dublin_smoke_001_01` (scale 1 / 1.2 / 1
+  with a rotation) can differ slightly.
+- **Placement rotation**: OB (`0x14013DD10`, order 0), MB (`0xFC6210..0xFC6310`), MBON and Force all
+  compose Rz·Ry·Rx (X first); the converters copy the angles unchanged, correctly. The Scene Editor
+  previewed placements in three.js order XYZ; fixed to ZYX (`docs/mbon-gvs/stage-port.md` §5.6).
+- **`obj` scale**: MB ignores it (`0x6C7E10` obj branch builds rotation + position only) and OB
+  ignores `VDK_SCALE_*` on OBJECT rows; dropping it stays.
+- **Object programs (`pid`)**: `pps` effects are posted by the object programs on break events
+  (pid 2 / 3 after every hit part is destroyed, pid 6 on a part-break flag, pid 100 debris;
+  `Stage_PostObjectEffect` 0x986080, offset ppm × 0.01 in world axes), never at load or on a
+  timer, so they are not EFFECT rows. OB `VDK_PROGRAMID` on EFFECT rows must be 0 (`0x1405C9FD0`);
+  on objects, 1 plays a model animation and ≥ 0x10000000 is a procedural sway / scroll
+  (`0x1405F00B0`); no program id breaks objects or starts effects.

@@ -19,10 +19,10 @@ fn parse_format(value: &str) -> Result<Option<Fhm2dFormat>, String> {
     }
 }
 
-const USAGE: &str = "Usage: fhm2d_extract_folder <source.fhm2d> <out_dir> [format]";
+const USAGE: &str = "Usage: fhm2d_tool folder <source.fhm2d> <out_dir> [format]";
 
-fn main() -> Result<(), String> {
-    let mut args = std::env::args().skip(1);
+pub fn run_with_args(arguments: &[String]) -> Result<(), String> {
+    let mut args = arguments.iter().cloned();
     let source_path = match args.next() {
         Some(value) if matches!(value.as_str(), "-h" | "--help" | "help") => {
             println!("{}", app_lib::cli_attribution::with_banner(USAGE));

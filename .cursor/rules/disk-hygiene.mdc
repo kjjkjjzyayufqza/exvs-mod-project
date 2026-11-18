@@ -1,0 +1,44 @@
+---
+description: Keep disk use flat - small test subsets, no re-exported source copies, delete intermediates smartly but keep the reference outputs
+alwaysApply: true
+---
+
+# Disk Hygiene (Smart Deletion)
+
+**User preference (mandatory for all AI agents in this repo): the data drives are
+nearly full. Work must not grow disk use. Intermediates, parse-only dumps and
+redundant test outputs are garbage; the outputs later runs compare against are
+references and must survive.**
+
+## Testing
+
+- Verify a change on a small representative subset (one item per code path),
+  not on a full batch. Run a full batch only when the user asks for one or the
+  task is a mass conversion.
+- Put one-off probes in the session scratchpad and delete them when done.
+- Do not build extra test targets (for example a full `cargo test` build) only
+  to re-check what a black-box run of the real tool already proved.
+
+## Sources
+
+- Never re-export or copy source data that can be read on demand (game
+  archives, PSARCs, unpacked packs). If the user deleted a copy, assume it was
+  deliberate: read from the original instead of restoring the copy.
+
+## What a tool keeps
+
+- A tool that converts many items keeps, per item, only what delivery and the
+  record need (the output folder, the pack, a small result/manifest and the
+  command lines). Decoded dumps, request files, staging folders and tool
+  stdout of a passing step are deleted once the item passes.
+- A failed item keeps its logs, so the failure can be read.
+
+## Smart deletion, not blanket deletion
+
+- Do not wipe the previous good output at the start of every run. A rebuild
+  replaces the last passing output only after the new one passes; a failed
+  rebuild leaves the last passing output in place as the reference.
+- Delete a reference only when a newer passing output replaces it, or when the
+  user asks.
+- Never delete delivery backups (`local-note/stage-batch/work/backups/` and
+  similar) without asking the user.

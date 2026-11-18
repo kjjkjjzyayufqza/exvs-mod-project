@@ -566,47 +566,47 @@ _Different format: hash-keyed entries with 4 raw u32 values each (not command ta
 _No field hash mapping applicable — entries are keyed by their own hash, not by field descriptor hashes._
 
 ## vernier_table (006effect, cmd=36, entry_size=144)
-_Thruster/vernier visual effect fields. RTTI: CVernierTableAccessor@GAM@VDK_
-_IDA: sub_140678CD0 loads 9 core fields + 27 boolean flag fields per entry._
+_Thruster/vernier rows. RTTI: CVernierTableAccessor@GAM@VDK. Row size is 144 bytes._
+_Nine data fields plus 27 vernier groups. Group b is `VERNIER_GROUP_FIELD_HASHES[b]` in `vernier_table.rs`; a value greater than 0 puts the row in that group. JSON names are historical labels. `is_enabled` is group 1._
 
 | Hash | Offset | Kind | Field Name | Notes |
 |------|--------|------|------------|-------|
-| 0x01311D05 | 0x000 | u32 | effect_type | effect type enum |
-| 0x0887512E | 0x004 | u32 | color_index | color index |
-| 0x0FDBD536 | 0x008 | u32 | effect_model_hash | effect model resource ref |
-| 0x0FEA9537 | 0x00C | u32 | keep_active | {0,1} persist while action active |
-| 0x13EEB8F0 | 0x010 | float | aleo_1_size | particle size 1 |
-| 0x21FFCD00 | 0x014 | u32 | is_loop | {0,1} looping effect |
-| 0x2DB526FD | 0x018 | u32 | is_follow_bone | {0,1} attach to bone |
-| 0x35B5281F | 0x01C | u32 | bone_offset_type | bone offset type |
-| 0x3B6EA02D | 0x020 | u32 | rotation_type | rotation type |
-| 0x3C036434 | 0x024 | u32 | alignment_type | alignment type |
-| 0x42B21889 | 0x028 | u32 | blend_mode | blend mode |
-| 0x43298ECB | 0x02C | float | aleo_2_size | particle size 2 |
-| 0x49672094 | 0x030 | u32 | model_hash | shared model hash ref |
-| 0x4B0454A2 | 0x034 | u32 | texture_hash | texture resource hash |
-| 0x4C6990BB | 0x038 | u32 | animation_hash | animation resource hash |
-| 0x618D354C | 0x03C | u32 | material_hash | material resource hash |
-| 0x634CF0E5 | 0x040 | u32 | is_billboard | {0,1} billboard rendering |
-| 0x64E98866 | 0x044 | float | aleo_z_distance | Z distance for particles |
-| 0x6744C378 | 0x048 | u32 | fade_type | fade behavior type |
-| 0x72E23F39 | 0x04C | u32 | is_world_space | {0,1} world vs local space |
-| 0x76362D93 | 0x050 | u32 | cull_mode | cull mode |
-| 0x7F8061B8 | 0x054 | u32 | depth_test_type | depth test type |
-| 0x918E0094 | 0x058 | u32 | emit_count | particle emit count |
-| 0x96E3C48D | 0x05C | u32 | lifetime_type | lifetime type |
-| 0xA267F197 | 0x060 | u32 | velocity_type | velocity type |
-| 0xA50A358E | 0x064 | u32 | inherit_parent_type | parent inheritance type |
-| 0xB8F69CBA | 0x068 | u32 | render_order | {0,1} render priority |
-| 0xD20D0518 | 0x06C | u32 | sort_bias | sort bias value |
-| 0xD32D39ED | 0x070 | u32 | bone_hash | bone attachment hash (shared) |
-| 0xD560C101 | 0x074 | u32 | second_bone_hash | secondary bone hash |
-| 0xE1E4F41B | 0x078 | u32 | effect_flag_a | effect flag A |
-| 0xE6893002 | 0x07C | u32 | effect_flag_b | effect flag B |
-| 0xE694B5B6 | 0x080 | float | effect_scale | overall scale |
-| 0xEDD1C108 | 0x084 | u32 | hitgroup_ref | hitgroup hash ref (shared) |
-| 0xFA45A15F | 0x088 | u32 | is_enabled | {0,1} enable flag |
-| 0xFDE0D9DC | 0x08C | float | spawn_offset_y | Y spawn offset |
+| 0x01311D05 | 0x000 | u32 | effect_type | group 15 |
+| 0x0887512E | 0x004 | u32 | color_index | group 11 |
+| 0x0FDBD536 | 0x008 | u32 | effect_model_hash | slot 1 effect id |
+| 0x0FEA9537 | 0x00C | u32 | keep_active | group 7 |
+| 0x13EEB8F0 | 0x010 | float | particle_size_1 | slot 0 offset |
+| 0x21FFCD00 | 0x014 | u32 | is_loop | group 4 |
+| 0x2DB526FD | 0x018 | u32 | is_follow_bone | group 3 |
+| 0x35B5281F | 0x01C | u32 | bone_offset_type | group 25 |
+| 0x3B6EA02D | 0x020 | u32 | rotation_type | group 17 |
+| 0x3C036434 | 0x024 | u32 | alignment_type | group 21 |
+| 0x42B21889 | 0x028 | u32 | blend_mode | group 24 |
+| 0x43298ECB | 0x02C | float | particle_size_2 | slot 0 scale |
+| 0x49672094 | 0x030 | u32 | effect_id | slot 0 effect id |
+| 0x4B0454A2 | 0x034 | u32 | has_texture | group 20 |
+| 0x4C6990BB | 0x038 | u32 | has_animation | group 16 |
+| 0x618D354C | 0x03C | u32 | material_hash | group 6 |
+| 0x634CF0E5 | 0x040 | u32 | is_billboard | group 2 |
+| 0x64E98866 | 0x044 | float | z_distance | slot 0 offset |
+| 0x6744C378 | 0x048 | u32 | fade_type | group 26 |
+| 0x72E23F39 | 0x04C | u32 | is_world_space | group 0 |
+| 0x76362D93 | 0x050 | u32 | cull_mode | group 14 |
+| 0x7F8061B8 | 0x054 | u32 | depth_test_type | group 10 |
+| 0x918E0094 | 0x058 | u32 | emit_count | group 12 |
+| 0x96E3C48D | 0x05C | u32 | lifetime_type | group 8 |
+| 0xA267F197 | 0x060 | u32 | velocity_type | group 18 |
+| 0xA50A358E | 0x064 | u32 | inherit_parent_type | group 22 |
+| 0xB8F69CBA | 0x068 | u32 | render_order | group 5 |
+| 0xD20D0518 | 0x06C | u32 | sort_bias | group 23 |
+| 0xD32D39ED | 0x070 | u32 | bone_hash | joint key on the owning model |
+| 0xD560C101 | 0x074 | u32 | has_second_bone | group 19 |
+| 0xE1E4F41B | 0x078 | u32 | effect_flag_a | group 9 |
+| 0xE6893002 | 0x07C | u32 | effect_flag_b | group 13 |
+| 0xE694B5B6 | 0x080 | float | effect_scale | slot 1 scale |
+| 0xEDD1C108 | 0x084 | u32 | hitgroup_ref | owning model id |
+| 0xFA45A15F | 0x088 | u32 | is_enabled | group 1 |
+| 0xFDE0D9DC | 0x08C | float | spawn_offset_y | slot 0 offset |
 
 ## effect_project (006effect, cmd=240, entry_size=960)
 _Effect project parameter fields. RTTI: CEffectProjectAccessor@GAM@VDK_

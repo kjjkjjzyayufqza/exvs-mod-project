@@ -7,7 +7,8 @@ use crate::format::obf_string::{
     obf_decode_to_string, obf_encode_from_string, read_null_terminated,
 };
 use crate::format::param_bin_format::{
-    build_param_binary, read_param_binary, ParamBinaryFile, ParamBinaryHeader, ParamFieldSpec,
+    build_param_binary, read_param_binary, trailing_data_offset, ParamBinaryFile,
+    ParamBinaryHeader, ParamFieldSpec,
 };
 use crate::format::param_entry_schema::{
     entry_row_matches_command_map, hash_and_kind_for_camel_key, is_hash_in_pool,
@@ -459,18 +460,10 @@ fn resolve_entry_strings(
     strings
 }
 
-fn entries_base_offset(field_specs_len: usize, entry_count: usize) -> usize {
-    0x20 + field_specs_len * 4 + field_specs_len * 12 + entry_count * 4
-}
-
-fn string_pool_start(field_specs_len: usize, entry_count: usize, entry_size: usize) -> usize {
-    entries_base_offset(field_specs_len, entry_count) + entry_count * entry_size
-}
-
 /// True when decoded strings already match trailing pool at stored offsets (no rewrite needed).
 fn strings_match_existing_pool(b: &SpeedParamData, field_specs: &[ParamFieldSpec]) -> bool {
     let entry_size = b.header.entry_size as usize;
-    let pool_start = string_pool_start(field_specs.len(), b.entries.len(), entry_size);
+    let pool_start = trailing_data_offset(field_specs.len(), b.entries.len(), entry_size);
     let string_hashes = pool_string_hashes();
 
     // Rebuild a temporary full view only for string reads: zeros + trailing at pool_start.
@@ -584,7 +577,7 @@ fn build_with_string_rewrite(
     entry_size: usize,
 ) -> Result<Vec<u8>, String> {
     let string_hashes = pool_string_hashes();
-    let pool_start = string_pool_start(field_specs.len(), b.entries.len(), entry_size);
+    let pool_start = trailing_data_offset(field_specs.len(), b.entries.len(), entry_size);
 
     let mut string_pool: Vec<u8> = Vec::new();
     let mut entry_string_offsets: Vec<HashMap<u32, u32>> = Vec::with_capacity(b.entries.len());
@@ -599,7 +592,7 @@ fn build_with_string_rewrite(
             } else if let Some(&raw_offset) = entry.commands.get(&h) {
                 // Keep prior absolute offset only when it still points into old trailing;
                 // otherwise write empty string.
-                let old_pool_start = string_pool_start(
+                let old_pool_start = trailing_data_offset(
                     field_specs.len(),
                     b.source_entries_raw.len().max(1),
                     entry_size,

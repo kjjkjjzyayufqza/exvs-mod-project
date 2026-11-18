@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { readTextFile } from "@tauri-apps/plugin-fs";
+import { repackEffectFolderToModFolder } from "@/services/effectFolder/effectFolderService";
 import { normalizeFhm2dHashName } from "@/utils/fhm2dStructureMetadata";
 
 export interface RepackResult {
@@ -100,6 +101,12 @@ export async function repackFolderUsingStructureToDir({
  * Repack a workspace hash folder into the configured OB Mod directory
  * (e.g. data\x64\mod\0xCE74091E.fhm2d). Used by EXVS2 Workspace "Repack Changes".
  */
+async function structureUsesEffectFolderRepack(structurePath: string): Promise<boolean> {
+  return await invoke<boolean>("structure_should_use_effect_folder_repack", {
+    structureJsonPath: toWindowsPath(structurePath),
+  });
+}
+
 export async function repackFolderUsingStructureToModFolder({
   structurePath,
   inputFolderPath,
@@ -108,6 +115,9 @@ export async function repackFolderUsingStructureToModFolder({
   const trimmedMod = modFolderPath.trim();
   if (!trimmedMod) {
     throw new Error("OB Mod folder is not configured. Set it in Config before repacking.");
+  }
+  if (await structureUsesEffectFolderRepack(structurePath)) {
+    return await repackEffectFolderToModFolder(trimmedMod, structurePath);
   }
   return repackFolderUsingStructureToDir({
     structurePath,

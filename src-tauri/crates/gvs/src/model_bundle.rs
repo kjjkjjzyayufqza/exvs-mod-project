@@ -14,7 +14,7 @@
 //! package and are not moved into those groups.
 
 use std::fs;
-use std::io::Cursor;
+use std::io::{Cursor, Read};
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
@@ -136,7 +136,12 @@ fn member_path(package_dir: &Path, index: usize) -> Result<(String, PathBuf)> {
 pub fn partition(package_dir: &Path) -> Result<ModelBundle> {
     let manifest = load_manifest(package_dir)?;
     let mut members = Vec::with_capacity(manifest.files.len());
-    let mut counts = GroupCounts { model: 0, param: 0, motion: 0, other: 0 };
+    let mut counts = GroupCounts {
+        model: 0,
+        param: 0,
+        motion: 0,
+        other: 0,
+    };
     for (index, file) in manifest.files.iter().enumerate() {
         let extension = extension_of(&file.path);
         let bytes = if extension == "bin" {
@@ -158,8 +163,7 @@ pub fn partition(package_dir: &Path) -> Result<ModelBundle> {
             None
         };
         let motion_frame = if group == MemberGroup::Motion {
-            let file_bytes = fs::read(package_dir.join(&file.path)).map_err(|error| Error::io(file.path.clone(), error))?;
-            read_anim(&file_bytes).ok().map(|anim| anim.final_frame_index)
+            motion_end_frame(&package_dir.join(&file.path)).ok()
         } else {
             None
         };
@@ -178,6 +182,44 @@ pub fn partition(package_dir: &Path) -> Result<ModelBundle> {
         });
     }
     Ok(ModelBundle { members, counts })
+}
+
+/// The SSBH/ANIM fixed fields precede pointers to tracks and compressed buffers.
+/// Match ssbh_lib's Anim v1.2/v2 layout and ssbh_data's effective-frame policy;
+/// listing a package must not decode hundreds of complete animation tracks.
+fn motion_end_frame(path: &Path) -> Result<f32> {
+    let mut header = [0u8; 0x30];
+    fs::File::open(path)
+        .and_then(|mut file| file.read_exact(&mut header))
+        .map_err(|error| Error::io(path.display(), error))?;
+    if &header[..4] != b"HBSS" || &header[0x10..0x14] != b"MINA" {
+        return Err(Error::format("motion member is not an SSBH animation"));
+    }
+    let major = u16::from_le_bytes([header[0x14], header[0x15]]);
+    let minor = u16::from_le_bytes([header[0x16], header[0x17]]);
+    let float = |at: usize| f32::from_le_bytes(header[at..at + 4].try_into().expect("fixed ANIM header field"));
+    let frame = match (major, minor) {
+        (1, 2) => {
+            let duration = float(0x20);
+            let timebase = float(0x24);
+            let end = float(0x28);
+            if (timebase - 60.0).abs() > 1.0e-3 {
+                timebase
+            } else if end > 0.0 {
+                end
+            } else if duration.abs() <= 1.0e-3 {
+                0.0
+            } else {
+                timebase
+            }
+        }
+        (2, 0 | 1) => float(0x18),
+        _ => return Err(Error::unsupported(format!("ANIM {major}.{minor}"))),
+    };
+    if !frame.is_finite() || frame < 0.0 {
+        return Err(Error::format("invalid animation end frame"));
+    }
+    Ok(frame)
 }
 
 pub fn read_member(package_dir: &Path, index: usize) -> Result<Vec<u8>> {
@@ -286,7 +328,13 @@ pub fn replace_other_member(package_dir: &Path, index: usize, bytes: &[u8]) -> R
 }
 
 /// Change one cell of a typed field-table param in this package.
-pub fn save_param_field(package_dir: &Path, index: usize, row_id: u32, column: usize, value: &Value) -> Result<Vec<u8>> {
+pub fn save_param_field(
+    package_dir: &Path,
+    index: usize,
+    row_id: u32,
+    column: usize,
+    value: &Value,
+) -> Result<Vec<u8>> {
     require_group(package_dir, index, MemberGroup::Param)?;
     let original = read_member(package_dir, index)?;
     let mut document = table::read_table(&original, &[])?;
@@ -364,7 +412,13 @@ fn patch_v12_end_frame(original: &[u8], end_frame: f32) -> Result<Vec<u8>> {
     let ssbh_lib::Ssbh::Anim(anim) = file.data else {
         return Err(Error::format("motion member is not an animation"));
     };
-    let Anim::V12 { unk1, final_frame_index, unk2, .. } = anim.data else {
+    let Anim::V12 {
+        unk1,
+        final_frame_index,
+        unk2,
+        ..
+    } = anim.data
+    else {
         return Err(Error::unsupported("motion clip is not Anim v1.2"));
     };
     let (new_unk1, new_final, new_unk2) = if (final_frame_index - 60.0).abs() <= 1.0e-3 {
@@ -434,6 +488,9 @@ fn drop_unreferenced_v12_buffers(encoded: &mut Anim) {
 
 /// Write one `nuanmb` clip's final frame and return the member's new bytes.
 pub fn write_motion_clip(package_dir: &Path, index: usize, final_frame_index: f32) -> Result<Vec<u8>> {
+    if !final_frame_index.is_finite() || final_frame_index < 0.0 {
+        return Err(Error::invalid("motion end frame must be finite and non-negative"));
+    }
     require_group(package_dir, index, MemberGroup::Motion)?;
     let original = read_member(package_dir, index)?;
     let anim = read_anim(&original)?;
@@ -513,7 +570,10 @@ pub fn bound_previews(package_dir: &Path, bundle: &ModelBundle) -> Result<Vec<Bo
                     chosen.get_or_insert(meshes);
                 }
             }
-            if chosen.as_ref().is_some_and(|meshes| meshes.iter().any(|mesh| mesh.texture.is_some())) {
+            if chosen
+                .as_ref()
+                .is_some_and(|meshes| meshes.iter().any(|mesh| mesh.texture.is_some()))
+            {
                 break;
             }
         }
@@ -525,7 +585,10 @@ pub fn bound_previews(package_dir: &Path, bundle: &ModelBundle) -> Result<Vec<Bo
             },
         };
         for mesh in meshes {
-            let texture_member = mesh.texture.as_deref().and_then(|texture| resolve_texture(texture, &nutexb_names));
+            let texture_member = mesh
+                .texture
+                .as_deref()
+                .and_then(|texture| resolve_texture(texture, &nutexb_names));
             previews.push(BoundMeshPreview {
                 mesh: mesh_member.path.clone(),
                 name: mesh.name,
@@ -590,17 +653,65 @@ mod tests {
         write_anim(&anim).unwrap()
     }
 
+    #[test]
+    fn fixed_motion_header_agrees_with_track_decoder_for_both_supported_families() {
+        let dir = tempfile::tempdir().unwrap();
+        for (index, bytes) in [clip_bytes(12.5), rotate_only_v12()].into_iter().enumerate() {
+            let path = dir.path().join(format!("{index}.nuanmb"));
+            std::fs::write(&path, &bytes).unwrap();
+            assert_eq!(
+                motion_end_frame(&path).unwrap(),
+                read_anim(&bytes).unwrap().final_frame_index
+            );
+        }
+    }
+
+    #[test]
+    fn invalid_motion_end_frames_do_not_change_any_package_member() {
+        let dir = tempfile::tempdir().unwrap();
+        let (package, _) = extract_fixture(dir.path());
+        let motion = partition(&package)
+            .unwrap()
+            .group(MemberGroup::Motion)
+            .next()
+            .unwrap()
+            .index;
+        let before = snapshot(&package);
+        for value in [f32::NAN, f32::INFINITY, -1.0] {
+            assert!(write_motion_clip(&package, motion, value).is_err());
+        }
+        assert_eq!(before, snapshot(&package));
+    }
+
     fn extract_fixture(dir: &Path) -> (PathBuf, Vec<u8>) {
-        let mut draft = ArchiveDraft::empty(ArchiveHeader { kind: 10, ..ArchiveHeader::default() });
+        let mut draft = ArchiveDraft::empty(ArchiveHeader {
+            kind: 10,
+            ..ArchiveHeader::default()
+        });
         let folder = draft.add_folder(&[], NodeFields::default()).unwrap();
         draft
-            .add_file(&[folder], 0x0E, NodeFields::default(), DataSource::bytes(b"mesh-bytes".to_vec()))
+            .add_file(
+                &[folder],
+                0x0E,
+                NodeFields::default(),
+                DataSource::bytes(b"mesh-bytes".to_vec()),
+            )
             .unwrap();
         draft
-            .add_file(&[folder], 0x00, NodeFields::default(), DataSource::bytes(field_table(7)))
+            .add_file(
+                &[folder],
+                0x00,
+                NodeFields::default(),
+                DataSource::bytes(field_table(7)),
+            )
             .unwrap();
         draft
-            .add_file(&[folder], 0x11, NodeFields::default(), DataSource::bytes(clip_bytes(1.0)))
+            .add_file(
+                &[folder],
+                0x11,
+                NodeFields::default(),
+                DataSource::bytes(clip_bytes(1.0)),
+            )
             .unwrap();
         draft
             .add_file(
@@ -657,9 +768,15 @@ mod tests {
         let other = bundle.group(MemberGroup::Other).next().unwrap();
         let other_bytes = read_member(&package, other.index).unwrap();
         assert_eq!(other_bytes, b"EFXBother-member");
-        assert!(bundle.group(MemberGroup::Model).all(|member| member.path.ends_with(".numshb")));
-        assert!(bundle.group(MemberGroup::Param).all(|member| member.param_field.is_some()));
-        assert!(bundle.group(MemberGroup::Motion).all(|member| member.path.ends_with(".nuanmb")));
+        assert!(bundle
+            .group(MemberGroup::Model)
+            .all(|member| member.path.ends_with(".numshb")));
+        assert!(bundle
+            .group(MemberGroup::Param)
+            .all(|member| member.param_field.is_some()));
+        assert!(bundle
+            .group(MemberGroup::Motion)
+            .all(|member| member.path.ends_with(".nuanmb")));
 
         let model = bundle.group(MemberGroup::Model).next().unwrap().index;
         let param = bundle.group(MemberGroup::Param).next().unwrap().index;
@@ -748,9 +865,15 @@ mod tests {
         let source = rotate_only_v12();
         let names = property_names(&source);
         assert!(names.iter().any(|name| name == "Rotate"), "{names:?}");
-        assert!(!names.iter().any(|name| name == "Translate" || name == "Scale"), "{names:?}");
+        assert!(
+            !names.iter().any(|name| name == "Translate" || name == "Scale"),
+            "{names:?}"
+        );
 
-        let mut draft = ArchiveDraft::empty(ArchiveHeader { kind: 10, ..ArchiveHeader::default() });
+        let mut draft = ArchiveDraft::empty(ArchiveHeader {
+            kind: 10,
+            ..ArchiveHeader::default()
+        });
         draft
             .add_file(&[], 0x11, NodeFields::default(), DataSource::bytes(source))
             .unwrap();
@@ -784,16 +907,34 @@ mod tests {
     #[test]
     fn other_feature_replace_leaves_model_param_and_motion() {
         let dir = tempfile::tempdir().unwrap();
-        let mut draft = ArchiveDraft::empty(ArchiveHeader { kind: 10, ..ArchiveHeader::default() });
+        let mut draft = ArchiveDraft::empty(ArchiveHeader {
+            kind: 10,
+            ..ArchiveHeader::default()
+        });
         let folder = draft.add_folder(&[], NodeFields::default()).unwrap();
         draft
-            .add_file(&[folder], 0x0E, NodeFields::default(), DataSource::bytes(b"mesh-bytes".to_vec()))
+            .add_file(
+                &[folder],
+                0x0E,
+                NodeFields::default(),
+                DataSource::bytes(b"mesh-bytes".to_vec()),
+            )
             .unwrap();
         draft
-            .add_file(&[folder], 0x00, NodeFields::default(), DataSource::bytes(field_table(7)))
+            .add_file(
+                &[folder],
+                0x00,
+                NodeFields::default(),
+                DataSource::bytes(field_table(7)),
+            )
             .unwrap();
         draft
-            .add_file(&[folder], 0x11, NodeFields::default(), DataSource::bytes(clip_bytes(1.0)))
+            .add_file(
+                &[folder],
+                0x11,
+                NodeFields::default(),
+                DataSource::bytes(clip_bytes(1.0)),
+            )
             .unwrap();
         draft
             .add_file(&[folder], 0x00, NodeFields::default(), DataSource::bytes(msc_bytes(4)))
@@ -810,7 +951,10 @@ mod tests {
         let before = snapshot(&package);
         let replaced = replace_other_member(&package, features[0].index, &msc_bytes(9)).unwrap();
         assert_eq!(read_member(&package, features[0].index).unwrap(), replaced);
-        assert_eq!(other_features(&package, &partition(&package).unwrap()).unwrap()[0].summary, "9 entries");
+        assert_eq!(
+            other_features(&package, &partition(&package).unwrap()).unwrap()[0].summary,
+            "9 entries"
+        );
         assert_only_index_changed(&before, &snapshot(&package), features[0].index);
         let model = bundle.group(MemberGroup::Model).next().unwrap().index;
         assert!(replace_other_member(&package, model, b"nope").is_err());

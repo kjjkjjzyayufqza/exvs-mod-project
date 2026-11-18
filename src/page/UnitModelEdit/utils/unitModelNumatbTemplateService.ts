@@ -131,19 +131,34 @@ export async function createNumatbTemplateFromUnitModel(
     );
   }
 
+  return createNumatbTemplateFromPaths({
+    paths: { maya: paths.maya, nust: paths.nust },
+    templateName: input.templateName ?? input.model.label,
+    description: input.description?.trim() || `Created from unit model "${input.model.label}" (maya + nust numatb).`,
+  });
+}
+
+/** Create the shared import template from resolved resource paths of either package format. */
+export async function createNumatbTemplateFromPaths(input: {
+  paths: { maya: string; nust: string };
+  templateName: string;
+  description?: string;
+}): Promise<CreateNumatbTemplateFromUnitModelResult> {
+  const { paths } = input;
+
   const [mayaFile, nustFile] = await Promise.all([
     ssbhTemplateReadNumatb(paths.maya),
     ssbhTemplateReadNumatb(paths.nust),
   ]);
 
-  const templateName = (input.templateName ?? input.model.label).trim();
+  const templateName = input.templateName.trim();
   if (!templateName) {
     throw new Error("Template name is required.");
   }
 
   const description =
     input.description?.trim() ||
-    `Created from unit model "${input.model.label}" (maya + nust numatb).`;
+    `Created from unit model "${templateName}" (maya + nust numatb).`;
 
   const existingLibrary = await loadNumatbTemplateLibrary();
   const existing = findTemplateByName(existingLibrary, templateName);

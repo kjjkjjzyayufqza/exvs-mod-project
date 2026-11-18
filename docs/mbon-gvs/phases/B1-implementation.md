@@ -32,7 +32,7 @@ Pass count: 4 passed, 0 failed.
 
 - `src-tauri/crates/gvs/src/lib.rs` (`pub mod split_layout;`)
 - `src-tauri/crates/gvs/src/split_layout.rs`
-- `src-tauri/crates/gvs/src/bin/gvs_tool.rs` (`split-export`, `split-pack`)
+- `src-tauri/crates/gvs/src/cli.rs` (`split-export`, `split-pack`)
 - `src-tauri/crates/gvs/tests/split_layout_test.rs`
 - `docs/mbon-gvs/phases/B1-research.md`
 - `docs/mbon-gvs/phases/B1-membership.md`

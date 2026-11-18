@@ -384,11 +384,6 @@ describe("MscWorkspaceView", () => {
   it("removes matching .vgsht2 after MSC FHM2D folder repack", async () => {
     const user = userEvent.setup();
     readDirMock.mockResolvedValue([{ isFile: true, name: "0.c" }]);
-    invokeMock.mockResolvedValueOnce({
-      outputPath: "E:\\OB_MOD\\0x12345678.fhm2d",
-      totalFiles: 1,
-      outputSize: 4096,
-    });
     removeMatchingModVgsht2Mock.mockResolvedValueOnce(true);
 
     render(
@@ -414,6 +409,31 @@ describe("MscWorkspaceView", () => {
         { description: "Removed matching .vgsht2 (same stem as .fhm2d)" },
       );
     });
+  });
+
+  it("compiles GVS through its type adapter and notifies the host only after success", async () => {
+    const user = userEvent.setup();
+    const changed = vi.fn();
+    readDirMock.mockResolvedValue([{ isFile: true, name: "2.c" }]);
+    render(<MscWorkspaceView packageType="gvs" workspaceRoot="E:/gvs" mscFolderPath="E:/gvs/package/msc" onMscFolderChange={() => {}} onPackageFilesChanged={changed} isActive />);
+    await user.click(await screen.findByRole("button", { name: /^repack$/i }));
+    await waitFor(() => expect(invokeMock).toHaveBeenCalledWith("gvs_compile_msc", { inputPath: "E:/gvs/package/msc/2.c", outputPath: "E:/gvs/package/msc/2.dscex", type: "gvs" }));
+    await waitFor(() => expect(changed).toHaveBeenCalledTimes(1));
+    expect(invokeMock).not.toHaveBeenCalledWith("compile_msc", expect.anything());
+  });
+
+  it("keeps a failed GVS compile out of package repack and host refresh", async () => {
+    const user = userEvent.setup();
+    const changed = vi.fn();
+    const repack = vi.fn();
+    readDirMock.mockResolvedValue([{ isFile: true, name: "2.c" }]);
+    window.localStorage.setItem("exvs2.mscAutoRepackFhm2d", "true");
+    invokeMock.mockRejectedValueOnce(new Error("GVS MSC stock roundtrip is not byte-faithful; save is blocked"));
+    render(<MscWorkspaceView packageType="gvs" workspaceRoot="E:/gvs" mscFolderPath="E:/gvs/package/msc" onMscFolderChange={() => {}} onPackageFilesChanged={changed} packageRepack={{ label: "Repack GVS", run: repack }} isActive />);
+    await user.click(await screen.findByRole("button", { name: /^repack$/i }));
+    await waitFor(() => expect(toastErrorMock).toHaveBeenCalledWith(expect.stringContaining("save is blocked")));
+    expect(changed).not.toHaveBeenCalled();
+    expect(repack).not.toHaveBeenCalled();
   });
 
   it("blocks FHM2D repack when the OB Mod path is not configured", async () => {

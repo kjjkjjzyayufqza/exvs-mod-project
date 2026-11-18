@@ -6,7 +6,7 @@
 //! one of the 18 arrays is present, a constant is a size-1 array whose lookup entry has key 0.0,
 //! and no lookup entry is shared.
 
-use crate::format::effect_folder::{
+use crate::format::effect_binary::{
     build_efxbn_bytes, parse_efxbn_bytes, EffectFolderHash, EfxbnControlLookupEntry,
     EfxbnControlReferenceSummary, EfxbnEffectSummary, EfxbnModelControlSummary, EfxbnSummary,
     EfxbnTodo, EFXBN_BLOCK_RESERVE_AREA_LEN, EFXBN_CONTROL_REFERENCE_FIELDS,

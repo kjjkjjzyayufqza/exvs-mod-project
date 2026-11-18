@@ -14,7 +14,7 @@
  * ------------------------------------------------
  */
 
-import { useCallback, useDeferredValue, useMemo, useRef, useState } from "react";
+import { useCallback, useDeferredValue, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { Copy, Plus, Search, Trash2 } from "lucide-react";
@@ -301,6 +301,8 @@ interface RowFormProps {
 
 function RowForm({ view, document, row, title, rowIdKind, editable, fieldSearch, onFieldSearch, archives, onChange, onOpenArchive, onReextract, reextractBusy }: RowFormProps) {
   const { t } = useTranslation("gvs-workspace");
+  const idInputId = useId();
+  const idErrorId = useId();
   const [idDraft, setIdDraft] = useState(String(row.id));
   const [idError, setIdError] = useState<string | null>(null);
 
@@ -330,25 +332,36 @@ function RowForm({ view, document, row, title, rowIdKind, editable, fieldSearch,
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
-      <div className="flex flex-wrap items-end gap-3">
-        <div className="min-w-0 flex-1">
+      <div className="space-y-2">
+        <div className="flex min-w-0 items-baseline justify-between gap-3">
           <div className="truncate text-base font-semibold">{title}</div>
-          <div className="text-xs text-muted-foreground">{t("editors.table.fieldCount", { count: document.columns.length })}</div>
+          <div className="shrink-0 text-xs text-muted-foreground">{t("editors.table.fieldCount", { count: document.columns.length })}</div>
         </div>
-        <label className="flex w-56 flex-col gap-1 text-xs text-muted-foreground">
-          {rowIdKind}
-          <Input value={idDraft} disabled={!editable} onChange={(event) => commitId(event.target.value)} className="h-8 font-mono" />
-          <span className={cn("min-h-[1rem] text-[10px]", idError ? "text-destructive" : "font-mono")}>{idError ?? `0x${hex(row.id)}`}</span>
-        </label>
-        <div className="relative w-56">
-          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            placeholder={t("editors.table.searchFields")}
-            value={fieldSearch}
-            onChange={(event) => onFieldSearch(event.target.value)}
-            className="h-8 pl-10"
-          />
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
+          <div role="group" aria-label={rowIdKind} className="inline-flex h-8 shrink-0 items-center gap-2">
+            <label htmlFor={idInputId} className="shrink-0 whitespace-nowrap text-xs text-muted-foreground">{rowIdKind}</label>
+            <Input id={idInputId} aria-invalid={Boolean(idError)} aria-describedby={idError ? idErrorId : undefined}
+              value={idDraft} disabled={!editable} spellCheck={false}
+              onChange={(event) => { setIdDraft(event.target.value); setIdError(null); }}
+              onBlur={() => commitId(idDraft)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") { event.preventDefault(); commitId(idDraft); }
+                if (event.key === "Escape") { event.preventDefault(); setIdDraft(String(row.id)); setIdError(null); }
+              }}
+              className="h-8 w-32 font-mono text-xs tabular-nums" />
+            <span className="shrink-0 whitespace-nowrap font-mono text-[10px] tabular-nums text-muted-foreground">0x{hex(row.id)}</span>
+          </div>
+          <div className="relative min-w-40 flex-1 basis-48">
+            <Search aria-hidden="true" className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+            <Input type="search" aria-label={t("editors.table.searchFields")}
+              placeholder={t("editors.table.searchFields")}
+              value={fieldSearch}
+              onChange={(event) => onFieldSearch(event.target.value)}
+              className="h-8 pl-8 text-xs"
+            />
+          </div>
         </div>
+        {idError ? <p id={idErrorId} role="alert" className="text-xs text-destructive">{idError}</p> : null}
       </div>
       <div className="min-h-0 flex-1 overflow-auto pr-1">
         <div className="grid grid-cols-1 gap-2 xl:grid-cols-2">
@@ -375,6 +388,7 @@ function RowForm({ view, document, row, title, rowIdKind, editable, fieldSearch,
             );
           })}
         </div>
+        {fields.length === 0 ? <p role="status" className="py-6 text-center text-sm text-muted-foreground">{t("editors.table.noFields", { defaultValue: "No matching fields." })}</p> : null}
       </div>
     </div>
   );

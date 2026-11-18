@@ -1,6 +1,9 @@
 //! MBON stage port: conversion rules that do not need game files.
 
-use app_lib::mbon::stage_port::info::{placement_csv, plan_param_bytes, ObjectRow};
+use app_lib::mbon::stage_port::info::{
+    border_grid, fit_border_frame, placement_csv, placement_csv_with_effects, plan_param_bytes, EffectRow,
+    ObjectRow,
+};
 use app_lib::mbon::stage_port::material::{
     build_matl_pair, surface_of, texture_alpha_is_coverage, MaterialKey, Surface,
 };
@@ -22,6 +25,7 @@ fn key(surface: Surface, sky: bool) -> MaterialKey {
         double_sided: false,
         sky,
         vertex_opacity: false,
+        scroll: None,
     }
 }
 
@@ -31,6 +35,55 @@ fn nud_blend_factors_pick_a_surface() {
     assert_eq!(surface_of(0, 0, 2), Surface::Cutout);
     assert_eq!(surface_of(1, 1, 0), Surface::Blend);
     assert_eq!(surface_of(5, 2, 0), Surface::Additive);
+    // Destination 3 is One (Smash 4 NUD), additive like 2.
+    assert_eq!(surface_of(5, 3, 0), Surface::Additive);
+}
+
+/// Shipped OB stage `202stage202`: its material animation reads and writes back byte for byte
+/// through ssbh_lib, and a two-key linear translate track encodes exactly like its buffers.
+#[test]
+fn material_animation_matches_shipped_v12_layout() {
+    use app_lib::mbon::stage_port::uv_scroll::track_buffer;
+    use ssbh_lib::formats::anim::Anim;
+    let path = std::path::Path::new("E:/XB/解包/vs2/bak/001stage/202stage202/base/nusubf/202stage202_base__nust__.nuanmb");
+    if !path.is_file() {
+        eprintln!("skipped: {} is not present", path.display());
+        return;
+    }
+    let original = std::fs::read(path).unwrap();
+    let anim = Anim::from_file(path).unwrap();
+    let mut cursor = std::io::Cursor::new(Vec::new());
+    anim.write(&mut cursor).unwrap();
+    assert_eq!(cursor.into_inner(), original);
+    let Anim::V12 { buffers, .. } = &anim else { panic!("202stage202 is not anim v1.2") };
+    // Buffer 0: TexcoordTranslate (0, 0) -> (1, -1) over frames 0..3000 (sign bits as shipped).
+    assert_eq!(track_buffer(&[(0, [-0.0, 0.0]), (3000, [1.0, -1.0])]), buffers.elements[0].elements);
+}
+
+/// MB `cTextureScroll0`: a linear V scroll over 260 frames rises one texture per cycle
+/// (unwrapped) and needs two keys; an axis in mode 0 stays still.
+#[test]
+fn texture_scroll_follows_the_mb_program() {
+    use app_lib::mbon::stage_port::uv_scroll::{UvScroll, ANIMATION_FRAMES};
+    let properties = |name: &str| -> Option<Vec<f32>> {
+        Some(match name {
+            "NU_VGM_TROLL0_VAL0" => vec![0.0, 1.0, 0.0, 0.0],
+            "NU_VGM_TROLL0_VAL1" => vec![0.0, 260.0, 0.0, 0.0],
+            "NU_VGM_TROLL0_VAL2" => vec![0.0, 0.0, 0.0, 0.0],
+            "NU_VGM_TROLL0_VAL3" => vec![1.0, 1.0, 0.0, 0.0],
+            _ => return None,
+        })
+    };
+    let scroll = UvScroll::from_properties(properties).unwrap().unwrap();
+    assert_eq!(scroll.offset_at(0.0), [0.0, 0.0]);
+    assert!((scroll.offset_at(130.0)[1] - 0.5).abs() < 1e-6);
+    let (keys, tolerance) =
+        scroll.translate_keys(app_lib::format::ob_anim_converter::CONVERTER_INITIAL_CAPACITY).unwrap();
+    assert_eq!(tolerance, 1.0 / 1024.0);
+    assert_eq!(keys.len(), 2);
+    assert_eq!(keys[1].0 as u32, ANIMATION_FRAMES);
+    assert_eq!(keys[1].1[0], -0.0);
+    assert!((keys[1].1[1] - ANIMATION_FRAMES as f32 / 260.0).abs() < 1e-3);
 }
 
 #[test]
@@ -74,6 +127,43 @@ fn material_recipes_pick_the_shipped_shaders() {
     };
     assert!(receives_shadow(&value["entries"][0]), "opaque field geometry receives shadows");
     assert!(!receives_shadow(&value["entries"][2]), "the sky keeps the shipped sky parameters");
+}
+
+#[test]
+fn cutouts_alpha_test_in_the_opaque_pass() {
+    let (nust, _) = build_matl_pair(&[("a".to_string(), key(Surface::Cutout, false))]).unwrap();
+    let value = serde_json::to_value(&nust).unwrap();
+    let entry = &value["entries"][0];
+    assert_eq!(entry["shader_label"], "vstgStandard_VertexColor");
+    assert!(entry["blend_states"].as_array().unwrap().is_empty());
+    assert!(entry["booleans"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|flag| flag["param_id"] == "EnableTransparency" && flag["data"] == true));
+}
+
+#[test]
+fn border_frame_follows_the_wall_extent() {
+    // Shipped stages: a 1000-unit wall with grid 6 (frame 200 * (6 - 1)).
+    assert_eq!(border_grid(1000.0).unwrap(), 6);
+    assert_eq!(border_grid(3179.0).unwrap(), 17);
+    assert!(border_grid(6000.0).is_err());
+    let dir = std::env::temp_dir().join(format!("border_frame_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("graphic_param.csv"),
+        "a,1\r\nborder_able,1\r\nborder_grid_num_x,6\r\nborder_grid_num_y,6\r\n\r\n",
+    )
+    .unwrap();
+    fit_border_frame(&dir, 3179.0, 1222.0).unwrap();
+    assert_eq!(
+        std::fs::read_to_string(dir.join("graphic_param.csv")).unwrap(),
+        "a,1\r\nborder_able,1\r\nborder_grid_num_x,17\r\nborder_grid_num_y,7\r\n\r\n"
+    );
+    std::fs::write(dir.join("graphic_param.csv"), "a,1\r\nborder_grid_num_x,6\r\n").unwrap();
+    assert!(fit_border_frame(&dir, 1000.0, 1000.0).is_err());
+    std::fs::remove_dir_all(&dir).unwrap();
 }
 
 fn texture(format: u8, width: u16, height: u16, data: Vec<u8>) -> Ntp3Texture {
@@ -199,6 +289,31 @@ fn placement_rows_follow_the_shipped_column_order() {
     assert!(lines[0].ends_with("VDK_OBJECTNUMBER,1"));
     assert!(lines[1].starts_with("VDK_TYPE,OBJECT,VDK_INITIAL_SPAWN,TRUE,VDK_POSITION_X,300.0,"));
     assert!(lines[1].ends_with("VDK_HITPOINT,UNBREAKABLE,VDK_SHADOW_CAST,TRUE"));
+}
+
+#[test]
+fn effect_rows_follow_the_shipped_column_order() {
+    let text = placement_csv_with_effects(
+        0,
+        &[],
+        &[EffectRow {
+            effect_id: "EFF_210STAGE210_SNOW_001".into(),
+            position: [445.5, 121.0, 57.25],
+            rotation: [0.0, 90.0, 0.0],
+            scale: [1.0, 1.0, 1.0],
+        }],
+    );
+    let lines: Vec<&str> = text.split("\r\n").collect();
+    assert_eq!(lines.len(), 3, "SKY row, EFFECT row, trailing CRLF");
+    // Column order of the shipped 210stage210 row (without its optional DRAW_REQUEST_DARK).
+    assert_eq!(
+        lines[1],
+        "VDK_TYPE,EFFECT,VDK_INITIAL_SPAWN,TRUE,VDK_POSITION_X,445.5,VDK_POSITION_Y,121.0,\
+         VDK_POSITION_Z,57.25,VDK_ROTATION_X,0.0,VDK_ROTATION_Y,90.0,VDK_ROTATION_Z,0.0,\
+         VDK_PLACEMENT_NAME,,VDK_PROGRAMID,0,VDK_EFFECT_ID,EFF_210STAGE210_SNOW_001,\
+         VDK_EFFECT_TIME_OFFSET,0,VDK_SCALE_X,1.0,VDK_SCALE_Y,1.0,VDK_SCALE_Z,1.0,\
+         VDK_SE_ID,__NULL__,VDK_SE_TIME_OFFSET,0"
+    );
 }
 
 fn stage_list() -> Value {
@@ -365,8 +480,9 @@ fn written_model_reads_back_with_shipped_layout() {
         material: None,
         ..quad.clone()
     };
-    let count = write_model(dir.path(), "mbon_test_base", "mbon_test_base", &[quad, untextured]).unwrap();
-    assert_eq!(count, 1, "meshes without a color texture are dropped");
+    let written = write_model(dir.path(), "mbon_test_base", "mbon_test_base", &[quad, untextured]).unwrap();
+    assert_eq!(written.meshes, 1, "meshes without a color texture are dropped");
+    assert!(written.notes.is_empty());
     for suffix in [
         ".numdlb",
         "__maya__.numshb",
@@ -397,4 +513,103 @@ fn written_model_reads_back_with_shipped_layout() {
         assert!(dot(*normal, *tangent).abs() < 1e-3, "tangent is orthogonal to the normal");
         assert!((dot(*tangent, *tangent) - 1.0).abs() < 1e-3, "tangent is unit length");
     }
+}
+
+/// An anim v1.2 clip of one track whose properties hold buffers of these sizes.
+fn clip_with_buffers(sizes: &[usize]) -> ssbh_lib::formats::anim::Anim {
+    use ssbh_lib::formats::anim::{Anim, Property, TrackTypeV1, TrackV1};
+    Anim::V12 {
+        name: "clip".into(),
+        unk1: 1.0,
+        final_frame_index: 60.0,
+        unk2: 59.0,
+        unk3: 0.0,
+        tracks: vec![TrackV1 {
+            name: "bone".into(),
+            track_type: TrackTypeV1::Transform,
+            properties: (0..sizes.len())
+                .map(|i| Property { name: "p".into(), buffer_index: i as u64 })
+                .collect::<Vec<_>>()
+                .into(),
+        }]
+        .into(),
+        buffers: sizes
+            .iter()
+            .map(|&size| ssbh_lib::SsbhByteBuffer::from_vec(vec![0; size]))
+            .collect::<Vec<_>>()
+            .into(),
+    }
+}
+
+/// OB `Anim_ConvertSsbhV12` (0x14024C680): 0x4000-byte start, one doubling per property.
+#[test]
+fn converter_buffer_growth_matches_the_game() {
+    use app_lib::format::ob_anim_converter::{check_converter_capacity, CONVERTER_INITIAL_CAPACITY};
+    // Any property up to the initial capacity fits after whatever precedes it.
+    let full = CONVERTER_INITIAL_CAPACITY;
+    assert!(check_converter_capacity(&clip_with_buffers(&[6, 16, full, full, full, 6])).is_ok());
+    // The 1,700-frame Heliopolis ship clip (plays in game): 30,612-byte rotation curve after 24 bytes.
+    assert_eq!(check_converter_capacity(&clip_with_buffers(&[6, 16, 30_612, 23_812, 6])), Ok(2_132));
+    // The 7,000-frame Capital Territory clip (crashed at 0x14024CEA2): 126,012-byte rotation curve.
+    let error = check_converter_capacity(&clip_with_buffers(&[6, 16, 126_012, 98_012, 6])).unwrap_err();
+    assert!(error.contains("126012 bytes at offset 24"), "{error}");
+}
+
+#[test]
+fn converter_budget_room_is_what_one_doubling_holds() {
+    use app_lib::format::ob_anim_converter::ConverterBudget;
+    let mut budget = ConverterBudget::default();
+    budget.push(6).unwrap();
+    budget.push(16).unwrap();
+    // 24 bytes used of 0x4000: a curve may end at 0x8000.
+    assert_eq!(budget.room(), 0x8000 - 24);
+    let mut full = budget;
+    assert!(full.push(0x8000 - 24).is_ok());
+    assert!(budget.push(0x8000 - 23).is_err());
+}
+
+#[test]
+fn linear_keys_keep_lines_turns_and_steps() {
+    use app_lib::mbon::stage_port::linear_keys::reduce;
+    let line: Vec<[f32; 2]> = (0..=36_000).map(|f| [-(f as f32) / 260.0, f as f32 / 512.0]).collect();
+    assert_eq!(reduce(&line, 1.0 / 1024.0).unwrap(), vec![0, 36_000]);
+    let triangle: Vec<[f32; 2]> = (0..=8).map(|f| [(f.min(8 - f)) as f32 * 0.25, 0.0]).collect();
+    assert_eq!(reduce(&triangle, 1.0 / 1024.0).unwrap(), vec![0, 4, 8]);
+    let step: Vec<[f32; 2]> = (0..=5).map(|f| [0.0, if f < 3 { 0.0 } else { 1.0 }]).collect();
+    assert_eq!(reduce(&step, 1.0 / 1024.0).unwrap(), vec![0, 2, 3, 5]);
+}
+
+#[test]
+fn linear_keys_keep_every_dropped_frame_within_tolerance() {
+    use app_lib::mbon::stage_port::linear_keys::reduce;
+    let wave: Vec<[f32; 3]> = (0..2_000)
+        .map(|f| {
+            let t = f as f32 / 60.0;
+            [t.sin() * 40.0, (t * 0.3).cos() * 12.0, t * 3.0]
+        })
+        .collect();
+    let tolerance = 0.05;
+    let keys = reduce(&wave, tolerance).unwrap();
+    assert!(keys.len() < wave.len() / 4, "{} keys", keys.len());
+    for pair in keys.windows(2) {
+        let (a, b) = (pair[0], pair[1]);
+        for f in a..=b {
+            let ratio = (f - a) as f32 / (b - a) as f32;
+            for c in 0..3 {
+                let value = wave[a][c] + (wave[b][c] - wave[a][c]) * ratio;
+                assert!((value - wave[f][c]).abs() <= tolerance * 1.001, "frame {f} component {c}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_dense_staircase_is_coarsened_to_fit_the_converter() {
+    use app_lib::format::ob_anim_converter::CONVERTER_INITIAL_CAPACITY;
+    use app_lib::mbon::stage_port::linear_keys::{keyed_curve_len, reduce_within_limit};
+    // A scroll stepping 1/64 every 1.5 frames over 36,001 frames (MB Brussels water).
+    let stairs: Vec<[f32; 2]> = (0..=36_000).map(|f| [-((f as f32) / 1.5).floor() / 64.0, 0.0]).collect();
+    let (keys, tolerance) = reduce_within_limit(&stairs, 1.0 / 1024.0, CONVERTER_INITIAL_CAPACITY).unwrap();
+    assert!(keyed_curve_len(keys.len(), 2) <= CONVERTER_INITIAL_CAPACITY);
+    assert!(tolerance > 1.0 / 1024.0 && tolerance <= 1.0 / 64.0, "{tolerance}");
 }

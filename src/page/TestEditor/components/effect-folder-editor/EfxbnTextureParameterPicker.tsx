@@ -13,6 +13,7 @@ import {
   setEfxbnTextureParameterColorMap,
   type EfxbnDocument,
 } from "./efxbnDocument";
+import { EfxbnTextureParameterEditor } from "./EfxbnTextureParameterEditor";
 
 export type EfxbnTextureOption = {
   /** Signed CRC32 of the nutexb name, the value a texture parameter stores. */
@@ -100,6 +101,8 @@ export function EfxbnTextureParameterPicker({
           {t("block.parameterShared", { blocks: sharedWith.join(", ") })}
         </p>
       ) : null}
+      <EfxbnTextureParameterEditor document={doc} parameterIndex={parameterIndex}
+        disabled={disabled || busy} onChange={onChange} onError={onError} />
     </div>
   );
 }

@@ -361,63 +361,163 @@ fn bnsf_length(payload: &[u8]) -> Result<TrackLength, String> {
 /// `(absolute file offset, byte size)` pairs, in the same order as the names.
 /// The bytes those pairs point at live in `PACK`.
 pub fn read_audio_tracks(bytes: &[u8]) -> Result<Vec<AudioTrack>, String> {
+    Ok(read_audio_track_spans(bytes, false)?
+        .into_iter()
+        .map(|track| AudioTrack {
+            name: String::from_utf8_lossy(track.name).trim().to_string(),
+            payload: track.payload.to_vec(),
+        })
+        .collect())
+}
+
+pub(crate) const MAX_NATIVE_AUDIO_BYTES: usize = 64 * 1024 * 1024;
+pub(crate) const MAX_NATIVE_AUDIO_TRACKS: usize = 65_536;
+pub(crate) const MAX_NATIVE_AUDIO_NAMES: usize = 1024 * 1024;
+
+/// Borrowed native fields for strict serialization. Names are not trimmed and
+/// TNID values are not regenerated. Duplicate IDs remain representable.
+pub struct NativeAudioTrack<'a> {
+    pub id: u32,
+    pub name: &'a str,
+    pub payload: &'a [u8],
+}
+
+/// Validate the ordinary AUDIINDX layout before invoking an allocating external
+/// codec. Full file size, table cardinalities, names, payload spans and expanded
+/// alias bytes are bounded. This does not assert a gameplay meaning for an ID.
+pub fn read_native_audio_tracks(bytes: &[u8]) -> Result<Vec<NativeAudioTrack<'_>>, String> {
+    read_audio_track_spans(bytes, true)?
+        .into_iter()
+        .map(|track| {
+            Ok(NativeAudioTrack {
+                id: track.id.ok_or("Strict audio track lacks TNID")?,
+                name: std::str::from_utf8(track.name)
+                    .map_err(|_| "Native audio name is not UTF-8")?,
+                payload: track.payload,
+            })
+        })
+        .collect()
+}
+
+struct AudioTrackSpan<'a> {
+    id: Option<u32>,
+    name: &'a [u8],
+    payload: &'a [u8],
+}
+
+// One shared native track/section walk. The existing presentation reader keeps
+// its permissive name handling; native JSON opts into the stronger checks.
+fn read_audio_track_spans(bytes: &[u8], strict: bool) -> Result<Vec<AudioTrackSpan<'_>>, String> {
     if bytes.len() < 24 || &bytes[0..4] != b"NUS3" || &bytes[8..16] != b"AUDIINDX" {
         return Err("not an AUDIINDX nus3audio".to_string());
     }
     let count = u32::from_le_bytes(bytes[0x14..0x18].try_into().unwrap()) as usize;
+    if strict {
+        let declared = u32::from_le_bytes(bytes[4..8].try_into().unwrap()) as usize;
+        let index_size = u32::from_le_bytes(bytes[16..20].try_into().unwrap());
+        if bytes.len() > MAX_NATIVE_AUDIO_BYTES || count > MAX_NATIVE_AUDIO_TRACKS {
+            return Err("Native audio byte/track bound exceeded".into());
+        }
+        if declared.checked_add(8) != Some(bytes.len()) || index_size != 4 {
+            return Err("Native audio declared size or INDX width differs".into());
+        }
+    }
     let mut sections = Vec::new();
     let mut pos = 0x18usize;
-    while pos + 8 <= bytes.len() {
+    while pos.checked_add(8).is_some_and(|end| end <= bytes.len()) {
+        if strict && sections.len() >= 16 {
+            return Err("Native audio section bound exceeded".into());
+        }
         let magic = bytes[pos..pos + 4].to_vec();
         let size = u32::from_le_bytes(bytes[pos + 4..pos + 8].try_into().unwrap()) as usize;
         let body = pos + 8;
-        if body + size > bytes.len() {
+        let end = body.checked_add(size).ok_or("nus3audio section size overflow")?;
+        if end > bytes.len() {
             return Err("nus3audio section exceeds the file".to_string());
         }
         sections.push((magic, body, size));
-        pos = body + size;
-        if magic_is(&sections.last().unwrap().0, b"PACK") {
+        pos = end;
+        if !strict && magic_is(&sections.last().unwrap().0, b"PACK") {
             break;
+        }
+    }
+    if strict {
+        if pos != bytes.len() {
+            return Err("Native audio has incomplete trailing section bytes".into());
+        }
+        for required in [b"TNID", b"NMOF", b"ADOF", b"TNNM", b"PACK"] {
+            if sections.iter().filter(|(tag, _, _)| magic_is(tag, required)).count() != 1 {
+                return Err(format!("Native audio requires one {} section", String::from_utf8_lossy(required)));
+            }
+        }
+        if sections.iter().any(|(tag, _, _)| ![b"TNID", b"NMOF", b"ADOF", b"TNNM", b"JUNK", b"PACK"].iter().any(|known| magic_is(tag, known))) {
+            return Err("Unsupported native audio section".into());
         }
     }
     let nmof = audio_section(bytes, &sections, b"NMOF")?;
     let adof = audio_section(bytes, &sections, b"ADOF")?;
-    if nmof.len() != count * 4 {
+    let name_bytes = count.checked_mul(4).ok_or("Audio name table size overflow")?;
+    let offset_bytes = count.checked_mul(8).ok_or("Audio offset table size overflow")?;
+    if nmof.len() != name_bytes {
         return Err(format!(
             "NMOF size {} does not match track count {count}",
             nmof.len()
         ));
     }
-    if adof.len() != count * 8 {
+    if adof.len() != offset_bytes {
         return Err(format!(
             "ADOF size {} does not match track count {count}",
             adof.len()
         ));
     }
+    let tnid = if strict {
+        let table = audio_section(bytes, &sections, b"TNID")?;
+        if table.len() != name_bytes { return Err("TNID track cardinality differs".into()); }
+        Some(table)
+    } else { None };
+    let name_span = sections.iter().find(|(tag, _, _)| magic_is(tag, b"TNNM"));
+    let pack_span = sections.iter().find(|(tag, _, _)| magic_is(tag, b"PACK"));
+    let mut expanded_payload_bytes = 0usize;
+    let mut expanded_name_bytes = 0usize;
     let mut tracks = Vec::with_capacity(count);
     for index in 0..count {
         let name_at = u32::from_le_bytes(nmof[index * 4..index * 4 + 4].try_into().unwrap()) as usize;
         if name_at >= bytes.len() {
             return Err(format!("track {index} name offset is outside the file"));
         }
-        let end = bytes[name_at..]
+        let name_limit = if strict {
+            let (_, body, size) = name_span.ok_or("Native audio lacks TNNM")?;
+            let end = body + size;
+            if name_at < *body || name_at >= end { return Err("Native audio name is outside TNNM".into()); }
+            end
+        } else { bytes.len() };
+        let terminator = bytes[name_at..name_limit]
             .iter()
             .position(|byte| *byte == 0)
-            .map(|rel| name_at + rel)
-            .unwrap_or(bytes.len());
-        let name = String::from_utf8_lossy(&bytes[name_at..end])
-            .trim()
-            .to_string();
+            .map(|rel| name_at + rel);
+        if strict && terminator.is_none() { return Err("Native audio name is not terminated inside TNNM".into()); }
+        let name_end = terminator.unwrap_or(name_limit);
+        let name = &bytes[name_at..name_end];
         let audio_at =
             u32::from_le_bytes(adof[index * 8..index * 8 + 4].try_into().unwrap()) as usize;
         let audio_size =
             u32::from_le_bytes(adof[index * 8 + 4..index * 8 + 8].try_into().unwrap()) as usize;
-        if audio_at.checked_add(audio_size).map(|end| end > bytes.len()).unwrap_or(true) {
+        let audio_end = audio_at.checked_add(audio_size).ok_or("Audio payload size overflow")?;
+        if audio_end > bytes.len() {
             return Err(format!("track {index} audio span is outside the file"));
         }
-        tracks.push(AudioTrack {
-            name,
-            payload: bytes[audio_at..audio_at + audio_size].to_vec(),
+        if strict {
+            let (_, body, size) = pack_span.ok_or("Native audio lacks PACK")?;
+            if audio_at < *body || audio_end > body + size { return Err("Native audio payload is outside PACK".into()); }
+            expanded_payload_bytes = expanded_payload_bytes.checked_add(audio_size).ok_or("Expanded audio size overflow")?;
+            expanded_name_bytes = expanded_name_bytes.checked_add(name.len() + 1).ok_or("Expanded audio names overflow")?;
+            if expanded_payload_bytes > MAX_NATIVE_AUDIO_BYTES || expanded_name_bytes > MAX_NATIVE_AUDIO_NAMES || name.len() > 4096 {
+                return Err("Expanded native audio payload/name bound exceeded".into());
+            }
+        }
+        tracks.push(AudioTrackSpan {
+            id: tnid.map(|ids| u32::from_le_bytes(ids[index*4..index*4+4].try_into().unwrap())),
+            name, payload: &bytes[audio_at..audio_end],
         });
     }
     Ok(tracks)
@@ -618,19 +718,55 @@ fn cue_names(tone: &[u8]) -> Vec<(usize, String)> {
 
 /// `(magic, size, payload offset, payload)` for every BANKTOC section, in TOC order.
 pub(crate) fn walk_bank_sections(bytes: &[u8]) -> Result<Vec<(Vec<u8>, u32, usize, Vec<u8>)>, String> {
+    Ok(read_bank_layout(bytes, false)?.sections.into_iter().map(|section| {
+        (section.magic.to_vec(), section.payload.len() as u32, section.payload_offset, section.payload.to_vec())
+    }).collect())
+}
+
+pub(crate) const MAX_NATIVE_BANK_BYTES: usize = 64 * 1024 * 1024;
+pub(crate) const MAX_NATIVE_TONE_SLOTS: usize = 65_536;
+
+pub(crate) struct NativeBankSection<'a> {
+    pub magic: [u8; 4],
+    pub payload_offset: usize,
+    pub payload: &'a [u8],
+}
+
+pub(crate) struct NativeBankLayout<'a> {
+    pub sections: Vec<NativeBankSection<'a>>,
+    pub trailing: &'a [u8],
+}
+
+pub(crate) fn read_native_bank_layout(bytes: &[u8]) -> Result<NativeBankLayout<'_>, String> {
+    read_bank_layout(bytes, true)
+}
+
+fn bank_u32(bytes: &[u8], at: usize, what: &str) -> Result<u32, String> {
+    let end = at.checked_add(4).ok_or_else(|| format!("{what} offset overflows"))?;
+    let word = bytes.get(at..end).ok_or_else(|| format!("{what} is outside the payload"))?;
+    Ok(u32::from_le_bytes(word.try_into().unwrap()))
+}
+
+fn read_bank_layout(bytes: &[u8], strict: bool) -> Result<NativeBankLayout<'_>, String> {
     if bytes.len() < 0x18 || &bytes[0..4] != b"NUS3" || &bytes[8..12] != b"BANK" {
         return Err("not a NUS3 BANK".to_string());
     }
     let toc_size = u32::from_le_bytes(bytes[0x10..0x14].try_into().unwrap()) as usize;
     let count = u32::from_le_bytes(bytes[0x14..0x18].try_into().unwrap()) as usize;
+    if strict && (bytes.len() > MAX_NATIVE_BANK_BYTES || count > 256) {
+        return Err("Native BANK byte/section bound exceeded".into());
+    }
+    if strict && (&bytes[12..16] != b"TOC " || (bank_u32(bytes, 4, "BANK size")? as usize).checked_add(8) != Some(bytes.len())) {
+        return Err("Native BANK TOC tag or declared size differs".into());
+    }
     let toc_bytes = toc_size.checked_sub(4).ok_or_else(|| "BANK TOC is too small".to_string())?;
-    if toc_bytes != count * 8 {
+    if Some(toc_bytes) != count.checked_mul(8) {
         return Err(format!(
             "BANK TOC size {toc_size} does not match {count} sections"
         ));
     }
-    let sections_at = 0x14 + toc_size;
-    if 0x18 + toc_bytes > bytes.len() || sections_at > bytes.len() {
+    let sections_at = 0x14usize.checked_add(toc_size).ok_or("BANK TOC size overflow")?;
+    if 0x18usize.checked_add(toc_bytes).is_none_or(|end| end > bytes.len()) || sections_at > bytes.len() {
         return Err("BANK TOC exceeds the file".to_string());
     }
     let mut described = Vec::with_capacity(count);
@@ -643,7 +779,8 @@ pub(crate) fn walk_bank_sections(bytes: &[u8]) -> Result<Vec<(Vec<u8>, u32, usiz
     let mut cursor = sections_at;
     let mut sections = Vec::with_capacity(count);
     for (magic, size) in described {
-        if cursor + 8 + size as usize > bytes.len() {
+        let end = cursor.checked_add(8).and_then(|value| value.checked_add(size as usize)).ok_or("BANK section size overflow")?;
+        if end > bytes.len() {
             return Err(format!(
                 "section {} exceeds the file",
                 String::from_utf8_lossy(&magic)
@@ -657,12 +794,103 @@ pub(crate) fn walk_bank_sections(bytes: &[u8]) -> Result<Vec<(Vec<u8>, u32, usiz
                 String::from_utf8_lossy(&magic)
             ));
         }
+        if strict && bank_u32(bytes, cursor + 4, "BANK physical section size")? != size {
+            return Err("Native BANK physical section size differs from TOC".into());
+        }
         let payload_at = cursor + 8;
-        let payload = bytes[payload_at..payload_at + size as usize].to_vec();
-        sections.push((magic, size, payload_at, payload));
-        cursor = payload_at + size as usize;
+        sections.push(NativeBankSection {
+            magic: magic.as_slice().try_into().unwrap(), payload_offset: payload_at,
+            payload: &bytes[payload_at..end],
+        });
+        cursor = end;
     }
-    Ok(sections)
+    Ok(NativeBankLayout { sections, trailing: &bytes[cursor..] })
+}
+
+/// The full TONE slot table, retaining removed slots and repeated spans.
+pub(crate) fn native_tone_spans(tone: &[u8]) -> Result<Vec<(usize, usize)>, String> {
+    let count = bank_u32(tone, 0, "TONE count")? as usize;
+    if tone.len() > MAX_NATIVE_BANK_BYTES || count > MAX_NATIVE_TONE_SLOTS {
+        return Err("TONE size/slot bound exceeded".into());
+    }
+    let table_end = count.checked_mul(8).and_then(|size| size.checked_add(4)).ok_or("TONE table overflow")?;
+    if table_end > tone.len() { return Err("TONE table is outside the section".into()); }
+    let mut spans = Vec::with_capacity(count);
+    for index in 0..count {
+        let offset = bank_u32(tone, 4 + index * 8, "TONE offset")? as usize;
+        let size = bank_u32(tone, 8 + index * 8, "TONE size")? as usize;
+        let end = offset.checked_add(size).ok_or("TONE record span overflows")?;
+        if offset < table_end || end > tone.len() { return Err(format!("TONE record {index} is outside its data region")); }
+        spans.push((offset, size));
+    }
+    Ok(spans)
+}
+
+pub(crate) struct NativeToneRecord<'a> {
+    pub template_index: u32,
+    pub presence_masks: Vec<u32>,
+    pub name: Option<&'a str>,
+    pub name_field_offset: usize,
+    pub name_padding: &'a [u8],
+    pub tail: &'a [u8],
+}
+
+/// Shared with pilot-bank generation: DTON index, signed continuation masks,
+/// length-prefixed aligned name, and complete remaining fields. A0xFF name is
+/// a removed slot; its remaining bytes stay available to lossless authoring.
+pub(crate) fn read_native_tone_record(record: &[u8]) -> Result<NativeToneRecord<'_>, String> {
+    let template_index = bank_u32(record, 0, "TONE DTON index")?;
+    let mut at = 4usize;
+    let mut presence_masks = Vec::new();
+    loop {
+        if presence_masks.len() >= 64 { return Err("TONE presence-mask bound exceeded".into()); }
+        let word = bank_u32(record, at, "presence mask")?;
+        presence_masks.push(word); at += 4;
+        if word as i32 >= 0 { break; }
+    }
+    let length = *record.get(at).ok_or("record ends before its name")?;
+    if length == 0xFF {
+        return Ok(NativeToneRecord { template_index, presence_masks, name: None,
+            name_field_offset: at, name_padding: &[], tail: &record[at + 1..] });
+    }
+    let length = usize::from(length);
+    let field = (length + 4) & !3;
+    if length < 2 || at + field > record.len() || record[at + length] != 0 {
+        return Err("name field is malformed".into());
+    }
+    let name = std::str::from_utf8(&record[at + 1..at + length]).map_err(|_| "name is not UTF-8")?;
+    Ok(NativeToneRecord { template_index, presence_masks, name: Some(name), name_field_offset: at,
+        name_padding: &record[at + length + 1..at + field], tail: &record[at + field..] })
+}
+
+pub(crate) fn native_tone_clock_offset(tail: &[u8], name: &str) -> Result<Option<usize>, String> {
+    let hits: Vec<usize> = tail.windows(CLOCK_MARKER.len()).enumerate()
+        .filter(|(_, window)| *window == CLOCK_MARKER).map(|(at, _)| at + CLOCK_MARKER.len()).take(2).collect();
+    match hits.as_slice() {
+        [] => Ok(None),
+        [at] if at + 16 <= tail.len() => Ok(Some(*at)),
+        [_] => Err(format!("TONE {name}: the clock runs past the record")),
+        _ => Err(format!("TONE {name}: more than one 48000 Hz clock")),
+    }
+}
+
+pub(crate) struct NativeBankIdentity<'a> {
+    pub reserved: u32,
+    pub name: &'a str,
+    pub name_padding: &'a [u8],
+    pub id: u32,
+}
+
+pub(crate) fn read_native_bank_identity(binf: &[u8]) -> Result<NativeBankIdentity<'_>, String> {
+    let reserved = bank_u32(binf, 0, "BINF")?;
+    if bank_u32(binf, 4, "BINF mask")? != 3 { return Err("BINF does not hold exactly a name and an id".into()); }
+    let length = usize::from(*binf.get(8).ok_or("BINF ends before its name")?);
+    let id_at = 8 + ((length + 4) & !3);
+    if length < 2 || binf.len() != id_at + 4 || binf[8 + length] != 0 {
+        return Err("BINF name field is malformed".into());
+    }
+    let name = std::str::from_utf8(&binf[9..8 + length]).map_err(|_| "BINF name is not UTF-8")?;
+    Ok(NativeBankIdentity { reserved, name, name_padding: &binf[9 + length..id_at], id: bank_u32(binf, id_at, "BINF id")? })
 }
 
 fn audio_section<'a>(

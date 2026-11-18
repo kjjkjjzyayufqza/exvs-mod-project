@@ -140,19 +140,24 @@ fn vec3_key(v: [f32; 3]) -> [u32; 3] {
     [f32_key(v[0]), f32_key(v[1]), f32_key(v[2])]
 }
 
+/// One triangle corner. Corners with equal keys become one vertex. The skin
+/// key is the id of the corner's exact weight list, so corners of different
+/// FBX vertices still weld when their position, normal, UV and weights match
+/// (exporters that write one FBX vertex per corner otherwise import unwelded,
+/// and tangents are then computed per face).
 #[repr(C)]
 #[derive(Clone, Copy, Default)]
 struct PackedFbxVertex {
-    logical_vertex: u32,
+    skin_weights: u32,
     position: [u32; 3],
     normal: [u32; 3],
     uv: [u32; 2],
 }
 
 impl PackedFbxVertex {
-    fn new(logical_vertex: u32, position: [f32; 3], normal: [f32; 3], uv: [f32; 2]) -> Self {
+    fn new(skin_weights: u32, position: [f32; 3], normal: [f32; 3], uv: [f32; 2]) -> Self {
         Self {
-            logical_vertex,
+            skin_weights,
             position: vec3_key(position),
             normal: vec3_key(normal),
             uv: vec2_key(uv),
@@ -627,40 +632,15 @@ fn mesh_has_uv(mesh: &Mesh) -> bool {
     mesh.vertex_uv.exists || mesh.uv_sets.iter().any(|set| set.vertex_uv.exists)
 }
 
-fn remap_skin_influences_to_expanded_vertices(
-    influences: Vec<ImportBoneInfluence>,
-    logical_to_expanded: &[Vec<u32>],
-) -> Vec<ImportBoneInfluence> {
-    let mut remapped = Vec::with_capacity(influences.len());
-
-    for influence in influences {
-        let mut vertex_weights = Vec::new();
-        for weight in influence.vertex_weights {
-            let logical_index = weight.vertex_index as usize;
-            let Some(expanded_indices) = logical_to_expanded.get(logical_index) else {
-                continue;
-            };
-            vertex_weights.reserve(expanded_indices.len());
-            for &expanded_index in expanded_indices {
-                vertex_weights.push(ImportVertexWeight {
-                    vertex_index: expanded_index,
-                    weight: weight.weight,
-                });
-            }
-        }
-        if !vertex_weights.is_empty() {
-            remapped.push(ImportBoneInfluence {
-                bone_name: influence.bone_name,
-                vertex_weights,
-            });
-        }
-    }
-
-    remapped
+/// Distinct per-vertex weight lists of one skinned mesh.
+struct SkinWeightLists {
+    /// Weight-list id of every FBX vertex.
+    vertex_list: Vec<u32>,
+    /// `(bone name, weight)` pairs of every distinct list.
+    lists: Vec<Vec<(String, f32)>>,
 }
 
-fn skin_influences_for_mesh(mesh: &Mesh, skin: &SkinDeformer) -> Result<Vec<ImportBoneInfluence>> {
-    let mut by_bone: HashMap<String, Vec<ImportVertexWeight>> = HashMap::new();
+fn skin_weight_lists_for_mesh(mesh: &Mesh, skin: &SkinDeformer) -> Result<SkinWeightLists> {
     let cluster_names: Vec<String> = skin
         .clusters
         .iter()
@@ -676,6 +656,9 @@ fn skin_influences_for_mesh(mesh: &Mesh, skin: &SkinDeformer) -> Result<Vec<Impo
         ));
     }
 
+    let mut ids: HashMap<Vec<(String, u32)>, u32> = HashMap::new();
+    let mut lists = Vec::new();
+    let mut vertex_list = Vec::with_capacity(mesh.num_vertices);
     for vi in 0..mesh.num_vertices {
         let sv = skin.vertices[vi];
         let wb = sv.weight_begin as usize;
@@ -688,6 +671,7 @@ fn skin_influences_for_mesh(mesh: &Mesh, skin: &SkinDeformer) -> Result<Vec<Impo
                 vi
             ));
         }
+        let mut weights = Vec::with_capacity(nw);
         for w in wb..we {
             let sw = skin.weights[w];
             let ci = sw.cluster_index as usize;
@@ -701,23 +685,55 @@ fn skin_influences_for_mesh(mesh: &Mesh, skin: &SkinDeformer) -> Result<Vec<Impo
             if weight <= 0.0 || !weight.is_finite() {
                 continue;
             }
+            weights.push((bone_name, f32_key(weight)));
+        }
+        weights.sort();
+        let next = u32::try_from(lists.len())
+            .map_err(|_| anyhow!("Mesh '{}': too many weight lists", mesh.element.name))?;
+        let id = *ids.entry(weights.clone()).or_insert_with(|| {
+            lists.push(
+                weights
+                    .iter()
+                    .map(|(name, bits)| (name.clone(), f32::from_bits(*bits)))
+                    .collect(),
+            );
+            next
+        });
+        vertex_list.push(id);
+    }
+
+    Ok(SkinWeightLists { vertex_list, lists })
+}
+
+/// Bone influences of the welded vertices, from each vertex's weight-list id.
+fn influences_for_welded_vertices(
+    vertices: &[PackedFbxVertex],
+    lists: &[Vec<(String, f32)>],
+) -> Result<Vec<ImportBoneInfluence>> {
+    let mut by_bone: HashMap<&str, Vec<ImportVertexWeight>> = HashMap::new();
+    for (index, vertex) in vertices.iter().enumerate() {
+        let list = lists
+            .get(vertex.skin_weights as usize)
+            .ok_or_else(|| anyhow!("Welded vertex {index} lost its weight list"))?;
+        for (bone_name, weight) in list {
             by_bone
-                .entry(bone_name)
+                .entry(bone_name.as_str())
                 .or_default()
                 .push(ImportVertexWeight {
-                    vertex_index: vi as u32,
-                    weight,
+                    vertex_index: index as u32,
+                    weight: *weight,
                 });
         }
     }
-
-    Ok(by_bone
+    let mut influences: Vec<_> = by_bone
         .into_iter()
         .map(|(bone_name, vertex_weights)| ImportBoneInfluence {
-            bone_name,
+            bone_name: bone_name.to_owned(),
             vertex_weights,
         })
-        .collect())
+        .collect();
+    influences.sort_by(|left, right| left.bone_name.cmp(&right.bone_name));
+    Ok(influences)
 }
 
 fn import_one_mesh(mesh: &Mesh, name: String) -> Result<ImportMesh> {
@@ -728,7 +744,6 @@ fn import_one_mesh(mesh: &Mesh, name: String) -> Result<ImportMesh> {
     let all_corners = mesh.vertex_indices.as_ref();
     let has_normals = mesh.vertex_normal.exists;
     let has_uvs = mesh_has_uv(mesh);
-    let has_skin = !mesh.skin_deformers.is_empty();
     let estimated_triangle_corners = mesh.num_triangles.saturating_mul(3);
     if estimated_triangle_corners > u32::MAX as usize {
         return Err(anyhow!(
@@ -738,6 +753,11 @@ fn import_one_mesh(mesh: &Mesh, name: String) -> Result<ImportMesh> {
         ));
     }
 
+    let skin_lists = mesh
+        .skin_deformers
+        .first()
+        .map(|skin| skin_weight_lists_for_mesh(mesh, skin.as_ref()))
+        .transpose()?;
     let mut packed_vertices: Vec<PackedFbxVertex> = Vec::with_capacity(estimated_triangle_corners);
     let mut corner_buf = vec![0u32; mesh.max_face_triangles.saturating_mul(3).max(3)];
 
@@ -795,8 +815,10 @@ fn import_one_mesh(mesh: &Mesh, name: String) -> Result<ImportMesh> {
                 DEFAULT_UV
             };
 
-            let skin_vertex_key = if has_skin { logical_vertex } else { 0 };
-            packed_vertices.push(PackedFbxVertex::new(skin_vertex_key, position, normal, uv));
+            let skin_weights = skin_lists
+                .as_ref()
+                .map_or(0, |lists| lists.vertex_list[logical_vertex as usize]);
+            packed_vertices.push(PackedFbxVertex::new(skin_weights, position, normal, uv));
         }
     }
 
@@ -821,19 +843,6 @@ fn import_one_mesh(mesh: &Mesh, name: String) -> Result<ImportMesh> {
         )?
     };
     packed_vertices.truncate(unique_count);
-
-    let logical_to_expanded = if has_skin {
-        let mut logical_to_expanded = vec![Vec::new(); mesh.num_vertices];
-        for (expanded_index, packed) in packed_vertices.iter().enumerate() {
-            let logical_index = packed.logical_vertex as usize;
-            if logical_index < logical_to_expanded.len() {
-                logical_to_expanded[logical_index].push(expanded_index as u32);
-            }
-        }
-        logical_to_expanded
-    } else {
-        Vec::new()
-    };
 
     let vertices: Vec<[f32; 3]> = packed_vertices
         .iter()
@@ -866,13 +875,9 @@ fn import_one_mesh(mesh: &Mesh, name: String) -> Result<ImportMesh> {
         ));
     }
 
-    let bone_influences = if let Some(skin_ref) = mesh.skin_deformers.first() {
-        remap_skin_influences_to_expanded_vertices(
-            skin_influences_for_mesh(mesh, skin_ref.as_ref())?,
-            &logical_to_expanded,
-        )
-    } else {
-        Vec::new()
+    let bone_influences = match &skin_lists {
+        Some(lists) => influences_for_welded_vertices(&packed_vertices, &lists.lists)?,
+        None => Vec::new(),
     };
 
     let material_name = mesh

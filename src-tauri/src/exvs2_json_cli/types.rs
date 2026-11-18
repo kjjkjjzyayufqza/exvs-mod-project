@@ -15,10 +15,13 @@ pub enum InspectType {
     GrapParam,
     NaviList,
     PilotList,
+    SeriesList,
     ChrSysParam,
     Nusktb,
     Numshb,
     Numdlb,
+    Nuanmb,
+    Vot,
 }
 
 impl InspectType {
@@ -37,10 +40,13 @@ impl InspectType {
             InspectType::GrapParam => "grapparam",
             InspectType::NaviList => "navi_list",
             InspectType::PilotList => "pilot_list",
+            InspectType::SeriesList => "series_list",
             InspectType::ChrSysParam => "chrsysparam",
             InspectType::Nusktb => "nusktb",
             InspectType::Numshb => "numshb",
             InspectType::Numdlb => "numdlb",
+            InspectType::Nuanmb => "nuanmb",
+            InspectType::Vot => "vot",
         }
     }
 
@@ -59,10 +65,13 @@ impl InspectType {
             "grapparam" | "grap_param" | "grap" => Ok(InspectType::GrapParam),
             "navi_list" | "navilist" => Ok(InspectType::NaviList),
             "pilot_list" | "pilotlist" => Ok(InspectType::PilotList),
+            "series_list" | "serieslist" => Ok(InspectType::SeriesList),
             "chrsysparam" | "chrsys" | "csyspm" => Ok(InspectType::ChrSysParam),
             "nusktb" | "skel" | "ssbh_skel" => Ok(InspectType::Nusktb),
             "numshb" | "mesh" | "ssbh_mesh" => Ok(InspectType::Numshb),
             "numdlb" | "modl" | "ssbh_modl" => Ok(InspectType::Numdlb),
+            "nuanmb" | "anim" | "ssbh_anim" => Ok(InspectType::Nuanmb),
+            "vot" | "voice_order_table" => Ok(InspectType::Vot),
             other => Err(format!(
                 "Unsupported --type '{other}'. Supported types: {}",
                 supported_type_list()
@@ -86,6 +95,7 @@ impl InspectType {
                 | InspectType::GrapParam
                 | InspectType::NaviList
                 | InspectType::PilotList
+                | InspectType::SeriesList
                 | InspectType::ChrSysParam
         )
     }

@@ -5,7 +5,7 @@ Work stays in the same-author EXVS Mod Project and its research workspace; OB on
 
 Added `src-tauri/legacy-bin/force_stage_sample.rs` and its feature-gated Cargo target.
 The driver calls existing DAE/SSBH, DDS/Nutexb and stage extraction functions.
-Packaging remains the existing `mbon_stage_port rehearse` workflow. Existing unrelated
+Packaging remains the existing `mbon_tool stage-port rehearse` workflow. Existing unrelated
 Cargo changes were preserved.
 
 Delivered `0x16F73C97.fhm2d`: 13,058,062 bytes, SHA256
@@ -26,7 +26,7 @@ that report and failed artifacts remain in the research case and are superseded.
 
 Debug build succeeded. Required `cargo check --lib --bins --features legacy-cli-tools`
 passed before the final adapter adjustments, with two pre-existing warnings in
-`debug_hkt_to_obj`; later driver changes completed focused debug builds. No full suite.
+`hkt_tool to-obj`; later driver changes completed focused debug builds. No full suite.
 
 This is a static prototype with experimental identity coordinates and simplified
 materials. Donor collision/spawn/environment remain; collision is not aligned to Axis.

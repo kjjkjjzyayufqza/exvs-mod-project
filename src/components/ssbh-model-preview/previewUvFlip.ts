@@ -3,6 +3,12 @@ import type { BufferAttribute, BufferGeometry } from "three";
 const UV_BASE_KEY = "__ssbhPreviewUvBase";
 const UV2_BASE_KEY = "__ssbhPreviewUv2Base";
 
+/** Original SSBH UVs, before the optional viewport mirrors. Treat as read-only. */
+export function getPreviewUvBase(geometry: BufferGeometry, channel: string): Readonly<Float32Array> | undefined {
+  const key = channel === "uv" ? UV_BASE_KEY : channel === "uv2" ? UV2_BASE_KEY : null;
+  return key ? geometry.userData[key] as Float32Array | undefined : undefined;
+}
+
 function applyUvChannel(
   geometry: BufferGeometry,
   attr: BufferAttribute | undefined,

@@ -9,7 +9,9 @@
 use anyhow::{anyhow, Result};
 use glam::{Mat4, Vec2, Vec3, Vec4};
 use serde::Serialize;
-use ssbh_data::mesh_data::{AttributeData, MeshData, MeshObjectData, VectorData};
+use ssbh_data::mesh_data::{
+    calculate_tangents_vec4, AttributeData, MeshData, MeshObjectData, VectorData,
+};
 use ssbh_data::modl_data::{ModlData, ModlEntryData};
 use ssbh_data::skel_data::{BillboardType, BoneData, SkelData};
 use std::collections::HashMap;
@@ -108,13 +110,12 @@ pub fn convert_import_scene_to_ssbh_files(
         let mesh_path = config
             .output_directory
             .join(format!("{}.numshb", config.base_filename));
-        // Mesh export MUST use write_to_file (legacy / MeshWriteProfile::LegacyCompatible).
-        // Do NOT switch to write_to_file_with_profile(MeshWriteProfile::Vs2Canonical):
+        // Mesh export MUST use the legacy profile (MeshWriteProfile::LegacyCompatible).
+        // Do NOT switch to MeshWriteProfile::Vs2Canonical:
         // real FBX/DAE conversions showed skin stretching and missing mesh objects
         // even though the canonical profile only omits the all-zero dummy vertex buffer 2.
         // See docs/agent-sessions/ssbh-model-optimization/ for the original Vs2Canonical plan.
-        mesh_data
-            .write_to_file(&mesh_path)
+        write_legacy_mesh_with_named_slots(&mesh_data, &mesh_path)
             .map_err(|e| anyhow!("Failed to write mesh: {}", e))?;
         converted_files.numshb_path = Some(mesh_path);
     }
@@ -130,6 +131,88 @@ pub fn convert_import_scene_to_ssbh_files(
     }
 
     Ok((converted_files, stats))
+}
+
+/// Write Mesh 1.8 with the legacy profile and keep every attribute slot named
+/// by its attribute (`colorSet1` stays color slot 1).
+fn write_legacy_mesh_with_named_slots(mesh: &MeshData, path: &Path) -> Result<()> {
+    use ssbh_lib::formats::mesh::Mesh;
+    let mut encoded = mesh
+        .to_mesh_with_profile(ssbh_data::mesh_data::MeshWriteProfile::LegacyCompatible)
+        .map_err(|error| anyhow!("{error}"))?;
+    if let Mesh::V8(inner) = &mut encoded {
+        for (object_encoded, object) in inner.objects.elements.iter_mut().zip(&mesh.objects) {
+            restore_v8_attribute_slots(object_encoded, object).map_err(|error| anyhow!(error))?;
+        }
+    }
+    encoded
+        .write_to_file(path)
+        .map_err(|error| anyhow!("{error}"))
+}
+
+/// Mesh 1.8 stores usage plus slot, not names. The shared writer numbers each
+/// usage by its position in the list, so a lone `colorSet1` would be written as
+/// color slot 0. Every stock EXVS2 and GVS character mesh uses color slot 1.
+/// Restore each attribute's usage and slot from its name suffix.
+pub(crate) fn restore_v8_attribute_slots(
+    encoded: &mut ssbh_lib::formats::mesh::MeshObject<ssbh_lib::formats::mesh::AttributeV8>,
+    object: &ssbh_data::mesh_data::MeshObjectData,
+) -> std::result::Result<(), String> {
+    use ssbh_lib::formats::mesh::AttributeUsageV8 as Usage;
+    const NAMES: [(&str, Usage); 13] = [
+        ("Position", Usage::Position),
+        ("Normal", Usage::Normal),
+        ("Binormal", Usage::Binormal),
+        ("Tangent", Usage::Tangent),
+        ("TextureCoordinate", Usage::TextureCoordinate),
+        ("colorSet", Usage::ColorSet),
+        ("Unk6_", Usage::Unk6),
+        ("Unk7_", Usage::Unk7),
+        ("HalfFloat2_", Usage::HalfFloat2),
+        ("Unk9_", Usage::Unk9),
+        ("Color5_", Usage::ExvsColor5),
+        ("Color4_", Usage::ExvsColor4),
+        ("ExvsColor12_", Usage::ExvsColor12),
+    ];
+    let mut indexes = [0usize; 6];
+    for attribute in &mut encoded.attributes.elements {
+        let (group, values) = match attribute.usage {
+            Usage::Position => (0, &object.positions),
+            Usage::Normal => (1, &object.normals),
+            Usage::Binormal => (2, &object.binormals),
+            Usage::Tangent => (3, &object.tangents),
+            Usage::ColorSet | Usage::ExvsColor5 | Usage::ExvsColor4 | Usage::ExvsColor12 => {
+                (5, &object.color_sets)
+            }
+            _ => (4, &object.texture_coordinates),
+        };
+        let source = values
+            .get(indexes[group])
+            .ok_or("Mesh attribute count changed during encoding")?;
+        indexes[group] += 1;
+        // Attributes created in memory may be unnamed; the writer's position slot is then correct.
+        if source.name.is_empty() {
+            continue;
+        }
+        let (usage, subindex) = NAMES
+            .iter()
+            .find_map(|(prefix, usage)| {
+                source
+                    .name
+                    .strip_prefix(*prefix)
+                    .and_then(|suffix| suffix.parse::<u32>().ok())
+                    .map(|index| (*usage, index))
+            })
+            .ok_or_else(|| {
+                format!(
+                    "Attribute name cannot be represented by Mesh 1.8: {}",
+                    source.name
+                )
+            })?;
+        attribute.usage = usage;
+        attribute.subindex = subindex;
+    }
+    Ok(())
 }
 
 /// Convert DAE-backed scene to SSBH (alias for `convert_import_scene_to_ssbh_files`).
@@ -582,8 +665,19 @@ fn convert_prepared_meshes_to_ssbh(
             }
         }
 
-        let (binormals, tangents) = generate_binormals_and_tangents(&vertices, &normals);
+        let (binormals, tangents) = generate_binormals_and_tangents(
+            &dae_mesh.name,
+            &vertices,
+            &normals,
+            &uvs,
+            &dae_mesh.indices,
+        )?;
         let bone_influences = convert_dae_bone_influences_to_ssbh(&dae_mesh.bone_influences);
+        // Every stock EXVS2 and GVS character mesh carries colorSet1 as an exact
+        // copy of TextureCoordinate0 (RX-78 GVS body 13577/13577 vertices, OB ZZ
+        // body 8026/8026). All zeros make the game sample one texel for the
+        // whole model.
+        let color_set1: Vec<Vec2> = uvs.iter().copied().map(Vec2::from).collect();
 
         let mesh_object = MeshObjectData {
             name: dae_mesh.name.clone(),
@@ -631,26 +725,11 @@ fn convert_prepared_meshes_to_ssbh(
                     ),
                 },
             ],
-            color_sets: vec![
-                AttributeData {
-                    name: "colorSet0".to_string(),
-                    data: VectorData::Vector2(
-                        generate_default_colorset0_data(vertex_count)
-                            .into_iter()
-                            .map(Vec2::from)
-                            .collect(),
-                    ),
-                },
-                AttributeData {
-                    name: "colorSet1".to_string(),
-                    data: VectorData::Vector2(
-                        generate_default_colorset1_data(vertex_count)
-                            .into_iter()
-                            .map(Vec2::from)
-                            .collect(),
-                    ),
-                },
-            ],
+            // Stock character meshes carry only color slot 1 (see color_set1 above).
+            color_sets: vec![AttributeData {
+                name: "colorSet1".to_string(),
+                data: VectorData::Vector2(color_set1),
+            }],
             vertex_indices: dae_mesh.indices.clone(),
             bone_influences,
             ..Default::default()
@@ -787,45 +866,39 @@ fn generate_default_uvs(vertex_count: usize) -> Vec<[f32; 2]> {
     vec![[0.0, 0.0]; vertex_count]
 }
 
+/// UV-derived tangent frame in the stock EXVS2 layout: `Tangent` is the smooth per-vertex
+/// tangent along +U and `Binormal` is `cross(normal, tangent) * w`, where `w` is the handedness
+/// sign of mirrored UVs (OB RX body meshes match this to a mean dot of 0.98-0.999).
 fn generate_binormals_and_tangents(
+    mesh_name: &str,
     vertices: &[[f32; 3]],
     normals: &[[f32; 3]],
-) -> (Vec<[f32; 3]>, Vec<[f32; 3]>) {
-    let mut binormals = Vec::with_capacity(vertices.len());
-    let mut tangents = Vec::with_capacity(vertices.len());
-
-    for (vertex, normal) in vertices.iter().zip(normals.iter()) {
-        let binormal = [
-            -vertex[0] * 0.12 + normal[1] * 0.3,
-            vertex[1] * 0.08 + normal[0] * 0.5,
-            -vertex[2] * 0.001 + normal[2] * 0.1,
-        ];
-        binormals.push(normalize_vector(binormal));
-        tangents.push(*vertex);
-    }
-
-    (binormals, tangents)
-}
-
-fn normalize_vector(v: [f32; 3]) -> [f32; 3] {
-    let length = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
-    if length > 0.0001 {
-        [v[0] / length, v[1] / length, v[2] / length]
-    } else {
-        [1.0, 0.0, 0.0]
-    }
+    uvs: &[[f32; 2]],
+    indices: &[u32],
+) -> Result<(Vec<[f32; 3]>, Vec<[f32; 3]>)> {
+    let tangents = calculate_tangents_vec4(
+        &VectorData::Vector3(vertices.iter().copied().map(Vec3::from).collect()),
+        &VectorData::Vector3(normals.iter().copied().map(Vec3::from).collect()),
+        &VectorData::Vector2(uvs.iter().copied().map(Vec2::from).collect()),
+        indices,
+    )
+    .map_err(|error| anyhow!("Mesh '{mesh_name}': tangent generation failed: {error}"))?;
+    let binormals = tangents
+        .iter()
+        .zip(normals)
+        .map(|(tangent, normal)| {
+            (Vec3::from(*normal).cross(tangent.truncate()) * tangent.w).to_array()
+        })
+        .collect();
+    let tangents = tangents
+        .iter()
+        .map(|tangent| tangent.truncate().to_array())
+        .collect();
+    Ok((binormals, tangents))
 }
 
 fn generate_half_float2_data(vertex_count: usize) -> Vec<[f32; 4]> {
     vec![[1.0, 1.0, 1.0, 1.0]; vertex_count]
-}
-
-fn generate_default_colorset0_data(vertex_count: usize) -> Vec<[f32; 2]> {
-    vec![[0.0, 0.0]; vertex_count]
-}
-
-fn generate_default_colorset1_data(vertex_count: usize) -> Vec<[f32; 2]> {
-    vec![[0.0, 0.0]; vertex_count]
 }
 
 #[cfg(test)]

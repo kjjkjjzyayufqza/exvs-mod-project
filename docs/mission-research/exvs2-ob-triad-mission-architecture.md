@@ -52,8 +52,8 @@
 
 | 来源 | 路径 | 用途 | 备注 |
 |---|---|---|---|
-| **OB 实际数据（权威）** | `E:\OBHK0.3_v27\data\x64\dplcache_release` | 全部结论的主数据 | 19119 个包；包内**无**源路径表，项目 `fhm2d_extract` 可直接解 |
-| OB 早期数据 | `E:\XB\GX210JPN_27\data\x64\dplcache_release` | 对照、名字恢复 | 12020 个包；包内**带**源路径表（`c:\nufw_proj\...`），`fhm2d_extract` 目前解不了（见 §14） |
+| **OB 实际数据（权威）** | `E:\OBHK0.3_v27\data\x64\dplcache_release` | 全部结论的主数据 | 19119 个包；包内**无**源路径表，项目 `fhm2d_tool extract` 可直接解 |
+| OB 早期数据 | `E:\XB\GX210JPN_27\data\x64\dplcache_release` | 对照、名字恢复 | 12020 个包；包内**带**源路径表（`c:\nufw_proj\...`），`fhm2d_tool extract` 目前解不了（见 §14） |
 | VS2 解包 | `E:\XB\解包\vs2\x64\051mission` | 历史对照 | 与 GX 的 051mission 417 个文件逐字节相同 |
 | IDA | `E:\OBHK0.3_v27\vsac27_Release.exe`（IDB 同目录） | 引擎 ABI | 与 GX 的 exe SHA-256 不同；本文所有地址都指 OBHK 这个 exe |
 | 反编译脚本 | `tmp/mission-research/dec-obhk/*.c`（343 个） | 模板/用法统计 | `tools/mscdec.py` 343/343 成功 |
@@ -912,7 +912,7 @@ OBHK 中「脚本包存在 + sceneidtable 行存在 + BSFO 存在，但没有 sc
 
 | 环节 | 现状 | 缺口 |
 |---|---|---|
-| 解包（OBHK） | `fhm2d_extract -t list` 可解 | 输出文件名是序号，不认 BSFO 文件 id 与 scene 名 |
+| 解包（OBHK） | `fhm2d_tool extract -t list` 可解 | 输出文件名是序号，不认 BSFO 文件 id 与 scene 名 |
 | 解包（GX） | **失败**：`Unsupported SubFileStructure type: 0x63` | `parse_sub_file_structure` 应以 meta `+0x10` 与 EndMark 为界，跳过尾部源路径表 |
 | 打包 | `fhm2d_pack.rs` 有「小文件强制压缩块」的兼容回退（2026-06-17） | mission 脚本（3–11 KB）与 BSFO（1.4–1.6 KB）正好是小文件，需实机验证打包结果 |
 | vgsht2 读写 | `param_bin_format.rs`（通用）+ `obf_string.rs` | 需要 course / scene / ribbon / sceneidtable 的语义层与升序插入 |

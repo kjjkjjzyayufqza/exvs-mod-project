@@ -706,13 +706,19 @@ fn resolve_matl_textures_for_preview(
     root_canon: &Path,
     matl: &MatlData,
     warnings: &mut Vec<String>,
+    texture_resolver: Option<&dyn Fn(&Path, &str) -> Result<Option<PathBuf>, String>>,
 ) -> Result<(Vec<String>, Vec<String>, Vec<TextureRefResolve>, Value), String> {
     let refs = collect_texture_refs(matl);
     let mut resolved: Vec<String> = Vec::new();
     let mut resolve_rows: Vec<TextureRefResolve> = Vec::new();
     for r in &refs {
-        let nutexb_path =
-            resolve_nutexb_path(root_canon, r)?.map(|x| preview_path_to_frontend(&x));
+        let resolved_path = match texture_resolver {
+            Some(resolve) => resolve(root_canon, r)?
+                .map(|path| verify_preview_path_under_model_tree(root_canon, &path))
+                .transpose()?,
+            None => resolve_nutexb_path(root_canon, r)?,
+        };
+        let nutexb_path = resolved_path.map(|path| preview_path_to_frontend(&path));
         if let Some(ref s) = nutexb_path {
             if !resolved.contains(s) {
                 resolved.push(s.clone());
@@ -797,6 +803,7 @@ fn finalize_matl_for_unit_preview(
     loaded_files: &[LoadedMatlFile],
     matl_paths: &mut Vec<String>,
     warnings: &mut Vec<String>,
+    texture_resolver: Option<&dyn Fn(&Path, &str) -> Result<Option<PathBuf>, String>>,
 ) -> Result<
     (
         Option<Value>,
@@ -829,7 +836,7 @@ fn finalize_matl_for_unit_preview(
         let merged = merge_legacy_matl_bundle(matl_paths, warnings);
         if let Some(ref m) = merged {
             let (refs, resolved, resolve_rows, v) =
-                resolve_matl_textures_for_preview(root_canon, m, warnings)?;
+                resolve_matl_textures_for_preview(root_canon, m, warnings, texture_resolver)?;
             return Ok((Some(v), None, refs, resolved, resolve_rows));
         }
         return Ok((None, None, Vec::new(), Vec::new(), Vec::new()));
@@ -869,7 +876,7 @@ fn finalize_matl_for_unit_preview(
             }
         }
         let (texture_refs, resolved_nutexb_paths, texture_resolve, matl) =
-            resolve_matl_textures_for_preview(root_canon, &matl_data, warnings)?;
+            resolve_matl_textures_for_preview(root_canon, &matl_data, warnings, texture_resolver)?;
         profiles.push(MatlPreviewProfileEntry {
             id: id.clone(),
             file_name,
@@ -1255,6 +1262,25 @@ pub fn resolve_nutexb_path(
 }
 
 pub fn load_model_preview_bundle(root_input: &str) -> Result<SsbhModelPreviewBundle, String> {
+    load_model_preview_bundle_with_resolver(root_input, None)
+}
+
+/// Container adapters can resolve their own extracted names without changing SSBH references.
+/// The default disk/EXVS2 reader supplies no override and retains its existing path policy.
+pub fn load_model_preview_bundle_with_resolver(
+    root_input: &str,
+    resolver: Option<&dyn Fn(&Path, &str) -> Option<PathBuf>>,
+) -> Result<SsbhModelPreviewBundle, String> {
+    load_model_preview_bundle_with_resolvers(root_input, resolver, None)
+}
+
+/// Container-specific texture resolution is authoritative when supplied.
+/// The existing disk/EXVS2 entry points keep their original lookup policy.
+pub fn load_model_preview_bundle_with_resolvers(
+    root_input: &str,
+    resolver: Option<&dyn Fn(&Path, &str) -> Option<PathBuf>>,
+    texture_resolver: Option<&dyn Fn(&Path, &str) -> Result<Option<PathBuf>, String>>,
+) -> Result<SsbhModelPreviewBundle, String> {
     let t0 = Instant::now();
     preview_log(&format!(
         "load start: input={}",
@@ -1276,7 +1302,15 @@ pub fn load_model_preview_bundle(root_input: &str) -> Result<SsbhModelPreviewBun
     let modl: ModlData =
         ModlData::from_file(&modl_path).map_err(|e| format!("Failed to read Modl: {e}"))?;
 
-    let (mesh_opt, mesh_expected) = resolve_modl_sidecar_path(&root_canon, &modl.mesh_file_name)?;
+    let resolve_sidecar = |folder: &Path, name: &str| {
+        if let Some(path) = resolver.and_then(|resolve| resolve(folder, name)) {
+            let path = verify_preview_path_under_model_tree(folder, &path)?;
+            Ok((Some(path.clone()), preview_path_to_frontend(&path)))
+        } else {
+            resolve_modl_sidecar_path(folder, name)
+        }
+    };
+    let (mesh_opt, mesh_expected) = resolve_sidecar(&root_canon, &modl.mesh_file_name)?;
     let mesh_path = mesh_opt.ok_or_else(|| {
         format!(
             "Mesh file not found (tried recorded path and model root basename): {}",
@@ -1298,7 +1332,7 @@ pub fn load_model_preview_bundle(root_input: &str) -> Result<SsbhModelPreviewBun
         if skel_ref.is_empty() {
             (None, None, String::new())
         } else {
-            match resolve_modl_sidecar_path(&root_canon, skel_ref) {
+            match resolve_sidecar(&root_canon, skel_ref) {
                 Ok((Some(skel_path), _expected)) => {
                     let s: SkelData = SkelData::from_file(&skel_path)
                         .map_err(|e| format!("Failed to read Skel: {e}"))?;
@@ -1380,6 +1414,9 @@ pub fn load_model_preview_bundle(root_input: &str) -> Result<SsbhModelPreviewBun
                 }
             }
         };
+        if let Some(path) = resolver.and_then(|resolve| resolve(&root_canon, name_trim)) {
+            p_lex = path;
+        }
         searched.push(p_lex.clone());
         if !p_lex.is_file() {
             // Extraction flattens `nusubf`, so the basename beside the modl is the real
@@ -1464,6 +1501,7 @@ pub fn load_model_preview_bundle(root_input: &str) -> Result<SsbhModelPreviewBun
                 &loaded_matl_files,
                 &mut matl_paths,
                 &mut warnings,
+                texture_resolver,
             )?
         };
 

@@ -169,6 +169,15 @@ Fix bad KOSHI/MUNE1 bake in **source** (FBX / DCC), not by stripping limb Transl
 
 **Trap:** writing **T=0 with Translate property still present** and `ovT=false` collapses bone lengths in-game (zeros overwrite rest length). Product path must write **real** local translations (from FBX sample), never force limb T to zero under a present Translate property.
 
+**Opt-in stock layout (`ChannelLayout::Stock`, not the Import default):** writers that convert
+stock-like data (MBON unit ports) can store only the channels stock clips store: the skeleton
+root keeps Scale + Rotate + Translate, `CENTER_RT` / `BASE` keep Translate, any other
+Translate / Scale is written only when a frame leaves its base by more than 0.01. Stock body clips
+in 40 OB motion packs keep limbs rotation-only (5 331 files); part rigs store Translate where the
+bone moves. Aiming direction items (`_lf` / `_rt` / `_up` / `_lw`) are offsets from identity, so
+their base is identity (`Stock { additive: true }`): writing their zero limb T under a present
+Translate hits the trap above.
+
 ### 2.4 Extra non-stock body tracks / residual / ATH (item **4** — confirmed contributory)
 
 Group of pipeline and content hygiene issues that **definitely** participate in
@@ -232,9 +241,10 @@ These apply to `write_motion_clip_as_nuanmb` and thus to Import, ClipOps write-b
 | Writer entry | `write_motion_clip_as_nuanmb` in `nuanmb.rs` |
 | EXVS2 encode | `write_anim_data_exvs2_uncompressed` — CompScale / Scale / Rotate / Translate / Visibility; hold snap; indexed `0x4300` |
 | ATH filter | `transform_group_from_clip` + `is_ath_helper_bone` |
+| Channel layout | `NuanmbWriteOptions::channel_layout`: `Dense` (Import default) or `Stock { additive }` (`stock_transform_flags`); the encoder skips overridden properties |
 | FBX import | `import_motion_fbx` → `write_motion_clip_as_nuanmb` |
 | UI re-import | `MotionFbxImportPanel` — allows output == selected template |
-| Tests | `nuanmb_writer_strips_ath_helper_bones`, `nuanmb_writer_emits_stock_props_and_hold_headers` (`ssbh_motion_interchange_test`, `--features motion-tests`) |
+| Tests | `nuanmb_writer_strips_ath_helper_bones`, `nuanmb_writer_emits_stock_props_and_hold_headers`, `nuanmb_writer_stock_layout_*` (`ssbh_motion_interchange_test`, `--features motion-tests`) |
 
 Property order on Transform (writer):
 
@@ -310,6 +320,7 @@ Useful one-off tools under `src-tauri/examples/` (dev only):
 | 2026-08-03 | This document |
 | 2026-08-03 | **Cancel** product “omit limb Translate”: every Transform bone must write Translate (Import + fix tools) |
 | 2026-08-03 | **In-game retest recorded:** root causes ranked **3 ≫ 1 + 4**; full limb Translate confirmed OK |
+| 2026-10-25 | Opt-in `ChannelLayout::Stock { additive }` for MBON unit ports (aiming direction items are offsets from identity); Import stays `Dense` |
 
 ---
 

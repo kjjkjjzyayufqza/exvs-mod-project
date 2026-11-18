@@ -108,5 +108,5 @@
   errors in `sceneDaeSessionImport.test.ts` and
   `sceneModelReplacePreview.test.ts`.
 - Full `cargo check` remains blocked by unrelated missing `quad_merge_enabled`
-  initializers in `src/bin/perf_preview_hkt.rs` and
-  `src/bin/gen_hkt_variants.rs`.
+  initializers in `src/bin/asset_check.rs` and
+  `src/bin/hkt_tool.rs`.

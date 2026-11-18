@@ -63,8 +63,8 @@ function hudIdRowSearchValues(row: HudIdRowView, status: GuiPackStatus | undefin
     formatDplid(row.key),
     formatDplid(row.dplid),
     guiPackDisplayName(row.dplid, status),
-    status?.folderPath,
-    status?.structureJsonPath,
+    status?.folderPath ?? null,
+    status?.structureJsonPath ?? null,
   ];
 }
 

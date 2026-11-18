@@ -150,7 +150,7 @@ external-table 主链（差异）：`0.c func_143 → sys_41 → row → func_14
   → 0xD44E9701
   → 2.c func_1025 / func_1027
   → if !func_1086()（没在强化态）&& sys_0(0x90009,4)==1（强化弹可用）:
-        func_1084(1)   # global143=1；sys_1(0x60008,0xF51CCF51) 切 characterparam buff；global142=0x3548754D 切 speedparam buff 行；sys_4B(0x6,...) toggle 模型部件
+        func_1084(1)   # global143=1；sys_1(0x60008,0xF51CCF51) 切 characterparam buff；global142=0x3548754D 切 speedparam buff 行；sys_4B(0x6, model, n) 选模型的材质变体 n（模型文件夹 `<model>_m00n__nust__.numatb`，n = 0 为基础材质；IDA OB `sub_14067F620` case 6 → `sub_140613DD0` 写渲染对象 +208；没有变体 n 时模型不画，OB 语料 492 / 492 处可达调用都有变体）
         global771 = 1
   → sys_4F(0x7, slot3, 1)   # 消耗 slot3 特殊格斗弹数
 结束 func_1085：恢复 global143=0 / characterparam 0x1B12AE7D / speedparam 0xC2B19D12

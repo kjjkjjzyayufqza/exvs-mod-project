@@ -352,14 +352,15 @@ pub(super) fn apply_numdlb_base_name_to_structure(
             .children
             .as_ref()
             .map(|children| {
-                let mut bins: Vec<usize> = children
+                // Root control roles follow native Item order, not fileIndex.
+                // Repacked packages may retain non-monotonic file indices.
+                let bins: Vec<usize> = children
                     .iter()
                     .filter(|c| c.node_type.as_deref() == Some("Item"))
                     .filter_map(|c| c.name.parse::<i32>().ok())
                     .filter_map(|fi| file_index_to_sub.get(&fi).copied())
                     .filter(|&i| sub[i].file_type.eq_ignore_ascii_case(".bin"))
                     .collect();
-                bins.sort_by_key(|&i| sub[i].file_index);
                 bins
             })
             .unwrap_or_default();
@@ -811,6 +812,89 @@ mod tests {
 
         assert_eq!(sub[0].file_base_name.as_deref(), Some("body_model"));
         assert_eq!(sub[0].file_url, ".\\pkg\\body_model.numdlb");
+    }
+
+    #[test]
+    fn root_control_names_follow_native_item_order() {
+        for physical_order in [[119, 121, 134, 136], [119, 121, 136, 134]] {
+            // Deliberately keep the registry sorted while the native tree owns
+            // control order. Index 7 supplies only the existing model-name path.
+            let mut sub = vec![OutputSubFileData {
+                index: 0,
+                file_type: ".numdlb".to_string(),
+                file_index: 7,
+                file_url: ".\\pkg\\0.numdlb".to_string(),
+                file_base_name: None,
+            }];
+            for file_index in [119, 121, 134, 136] {
+                sub.push(OutputSubFileData {
+                    index: sub.len(),
+                    file_type: ".bin".to_string(),
+                    file_index,
+                    file_url: format!(".\\pkg\\{file_index}.bin"),
+                    file_base_name: None,
+                });
+            }
+            let files: Vec<_> = sub
+                .iter()
+                .map(|item| DecodedSubFile {
+                    file_index: item.file_index,
+                    data: if item.file_index == 7 {
+                        make_test_numdlb()
+                    } else {
+                        Vec::new()
+                    },
+                })
+                .collect();
+            let mut parse_root = make_empty_parse_root();
+            parse_root.children = Some(vec![ParseNode {
+                node_type: Some("Folder".to_string()),
+                name: "0".to_string(),
+                link: Some(false),
+                unk1: None,
+                unk2: None,
+                unk3: None,
+                children: Some(
+                    physical_order
+                        .iter()
+                        .map(|file_index| ParseNode {
+                            node_type: Some("Item".to_string()),
+                            name: file_index.to_string(),
+                            link: Some(false),
+                            unk1: None,
+                            unk2: None,
+                            unk3: None,
+                            children: None,
+                        })
+                        .collect(),
+                ),
+            }]);
+
+            apply_numdlb_base_name_to_structure(
+                &mut sub,
+                &parse_root,
+                &files,
+                NumdlbCharacterNamingMode::Character,
+            )
+            .expect("root controls should follow physical Item order");
+
+            for (file_index, (prefix, extension)) in physical_order.into_iter().zip([
+                ("characterid", ".bin"),
+                ("shell", ".shl"),
+                ("vernier_table", ".bin"),
+                ("effect_project", ".bin"),
+            ]) {
+                let item = sub.iter().find(|item| item.file_index == file_index).unwrap();
+                let base = format!("{prefix}_body_model");
+                assert_eq!(item.file_base_name.as_deref(), Some(base.as_str()));
+                assert_eq!(item.file_url, format!(".\\pkg\\{base}{extension}"));
+                assert_eq!(item.file_type, ".bin");
+            }
+            assert_eq!(
+                sub.iter().map(|item| item.file_index).collect::<Vec<_>>(),
+                vec![7, 119, 121, 134, 136]
+            );
+        }
     }
 
     #[test]

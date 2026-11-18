@@ -296,7 +296,7 @@ binary state) and audits the on-disk result of every path:
 
 ```
 cargo run --manifest-path src-tauri/Cargo.toml \
-  --bin stage_texture_roundtrip_check -- <input.fhm2d> [workdir]
+  --bin asset_check -- <input.fhm2d> [workdir]
 ```
 
 It extracts, then exercises:

@@ -7,356 +7,443 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-
-import { Button } from "@/components/ui/button";
+import { confirm } from "@tauri-apps/plugin-dialog";
+import { exists } from "@tauri-apps/plugin-fs";
+import { writeText } from "@tauri-apps/plugin-clipboard-manager";
+import { revealItemInDir } from "@tauri-apps/plugin-opener";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { UnitModelToolbar } from "@/page/UnitModelEdit/components/UnitModelToolbar";
+import { UnitModelEditorShell } from "@/components/unit-model-editor/UnitModelEditorShell";
+import { SsbhModelPreviewViewport, type SsbhModelPreviewViewportHandle } from "@/components/ssbh-model-preview/SsbhModelPreviewViewport";
+import { DaeExportDialog, type DaeExportConfig } from "@/page/SceneEdit/components/DaeExportDialog";
+import { buildUnitModelExportDialogState } from "@/page/UnitModelEdit/utils/unitModelExport";
+import { writeObjectAsFBX } from "@/page/SceneEdit/utils/fbxExportService";
+import { useSsbhModelPreview } from "@/components/ssbh-model-preview/SsbhModelPreviewContext";
+import { ssbhEditorKindForPath } from "@/components/ssbh-model-preview/useSsbhFileEditorSessions";
 import { pickPath } from "@/lib/dialogPathMemory";
-import { gvsApi } from "../api";
+import type { GvsUnitModelValidation } from "../types";
+import { FolderTree, Image, ScanLine, X } from "lucide-react";
+import { UNIT_MODEL_HIERARCHY_TABS_LIST, UNIT_MODEL_HIERARCHY_TAB_TRIGGER, UNIT_MODEL_HIERARCHY_TAB_BADGE } from "@/page/UnitModelEdit/utils/unitModelEditorSettings";
+import { GvsModdingPanels } from "./GvsModdingPanels";
+import type { GvsUnitModelInventory } from "./gvsUnitModelModdingTypes";
+import { createGvsUnitModelTreeApi } from "./gvsUnitModelTreeApi";
+import { GvsValidationReport } from "./GvsValidationReport";
+import { classifyGvsResource, GVS_HIERARCHY_CATEGORIES, type GvsHierarchyCategory } from "./unitModelResources";
+import { Button } from "@/components/ui/button";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useNavigationGuardRegistration } from "@/layout/NavigationGuardContext";
+import { joinPath } from "../../ps4-common/format";
+import { confirmRepack, repackChangeLine } from "../../ps4-common/repackConfirm";
+import { readSetting, readSettingMirror } from "../../ps4-common/settings";
 import type { PackageStatus } from "../../ps4-common/types";
-import type { GvsFeatureRole, GvsModelBundleView } from "../types";
-import { GvsSessionEditors } from "./GvsSessionEditors";
-import { GvsSessionPackBar } from "./GvsSessionPackBar";
+import { gvsApi } from "../api";
+import type { GvsModelBundleView } from "../types";
+import { GvsModelViewport, GvsModelEditorProperties, type GvsOpenEditorHandler } from "./GvsModelViewport";
+import { GvsSessionEditors, type GvsEditorTab } from "./GvsSessionEditors";
+import { GvsParamModals, type GvsParamOpenRequest } from "./GvsParamModals";
 import { GvsSessionPreview } from "./GvsSessionPreview";
 import { GvsSessionTree } from "./GvsSessionTree";
 import { firstGroupIndexes, type GroupIndexes, type SessionPick } from "./selection";
-import { gvsWritePackage, type GvsArchiveRef, type GvsUnitModelSession } from "./session";
+import { gvsWritePackage, type GvsUnitModelSession } from "./session";
 import { useArchiveView } from "./useArchiveView";
+import { collectGvsFbxTextureSources } from "./gvsFbxTextureSources";
 
-function errorText(reason: unknown): string {
-  return reason instanceof Error ? reason.message : String(reason);
+export interface GvsSessionPanelProps {
+  session: GvsUnitModelSession | null;
+  onClose: () => void;
+  onOpenFolder?: () => Promise<boolean>;
+  onExtract?: () => Promise<boolean>;
+  isActive?: boolean;
+  openingBusy?: boolean;
 }
 
-function filledSource(source: string | null): string | null {
-  const text = source?.trim() ?? "";
-  return text.length > 0 ? text : null;
+export function GvsSessionPanel(props: GvsSessionPanelProps) {
+  const [modelImportSuspended, setModelImportSuspended] = useState(false);
+  return <GvsModelViewport session={props.session} modelPath={null} revision={0} onWrote={() => undefined} suspended={props.isActive === false || modelImportSuspended}>
+    <TooltipProvider><GvsEditorContents {...props} onViewportSuspendChange={setModelImportSuspended} /></TooltipProvider>
+  </GvsModelViewport>;
 }
 
-function ArchiveRow({
-  role,
-  label,
-  archive,
-  saved,
-}: {
-  role: "chara" | "effect" | "sound";
-  label: string;
-  archive: GvsArchiveRef;
-  saved: boolean;
-}) {
+function GvsEditorContents({ session, onClose, onOpenFolder, onExtract, openingBusy = false, isActive = true, onViewportSuspendChange }: GvsSessionPanelProps & { onViewportSuspendChange: (suspended: boolean) => void }) {
   const { t } = useTranslation("gvs-workspace");
-  return (
-    <li data-testid={`gvs-archive-${role}`} data-saved={saved ? "true" : "false"}>
-      <span>{label}</span> <code>{archive.hashName}</code>
-      {saved ? null : <span>{t("modelEditor.notSaved")}</span>}
-    </li>
-  );
-}
-
-export function GvsSessionPanel({ session, onClose }: { session: GvsUnitModelSession; onClose: () => void }) {
-  const { t } = useTranslation("gvs-workspace");
-  const packageDir = gvsWritePackage(session);
-  const effectDir = session.effect.packages[0] ?? null;
-  const soundDir = session.sound.packages[0] ?? null;
-  const charaView = useArchiveView(packageDir);
-  const effectView = useArchiveView(effectDir);
-  const soundView = useArchiveView(soundDir);
-  const [view, setView] = useState<GvsModelBundleView | null>(null);
-  const [status, setStatus] = useState<PackageStatus | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [groups, setGroups] = useState<GroupIndexes>({ model: null, param: null, motion: null });
-  const [otherIndex, setOtherIndex] = useState<number | null>(null);
-  const [active, setActive] = useState<SessionPick | null>(null);
-  const [source, setSource] = useState("");
-  const [otherSource, setOtherSource] = useState("");
-  const [paramValue, setParamValue] = useState("");
-  const [frame, setFrame] = useState("");
-  const [reextracting, setReextracting] = useState(false);
-  const groupsRef = useRef(groups);
-  groupsRef.current = groups;
-
-  const reportError = useCallback((message: string) => {
-    setError(message);
-  }, []);
-
-  const applyBundle = useCallback((next: GvsModelBundleView) => {
-    setView(next);
-    const initial =
-      groupsRef.current.model === null && groupsRef.current.param === null && groupsRef.current.motion === null;
-    const indexes = initial ? firstGroupIndexes(next.bundle.members) : groupsRef.current;
-    if (initial) setGroups(indexes);
-    const param = next.bundle.members.find((member) => member.index === indexes.param);
-    if (param?.paramField && typeof param.paramField.value === "number") setParamValue(String(param.paramField.value));
-    const motion = next.bundle.members.find((member) => member.index === indexes.motion);
-    if (typeof motion?.motionFrame === "number") setFrame(String(motion.motionFrame));
-  }, []);
-
-  const refreshStatus = useCallback(async () => {
-    const next = await gvsApi.packageStatus(packageDir, session.workspaceRoot);
-    if (!next || typeof next.dir !== "string") throw new Error(t("modelEditor.statusMissing"));
-    setStatus(next);
-  }, [packageDir, session.workspaceRoot, t]);
-
-  const reloadBundle = useCallback(async () => {
-    applyBundle(await gvsApi.modelBundle(packageDir));
-  }, [applyBundle, packageDir]);
-
-  const afterWrite = useCallback(async () => {
-    await reloadBundle();
-    await refreshStatus();
-    charaView.reload();
-  }, [charaView, reloadBundle, refreshStatus]);
-
+  const { t: tc } = useTranslation("ps4-workspace");
+  const packageDir = session ? gvsWritePackage(session) : "";
+  const [modRoot, setModRoot] = useState(() => readSettingMirror("gvs.modRoot"));
   useEffect(() => {
     let cancelled = false;
-    setError(null);
-    void gvsApi.modelBundle(packageDir).then(
-      (next) => {
-        if (!cancelled) applyBundle(next);
-      },
-      (reason: unknown) => {
-        if (!cancelled) setError(errorText(reason));
-      },
-    );
-    void refreshStatus().catch((reason: unknown) => {
-      if (!cancelled) setError(errorText(reason));
-    });
-    return () => {
-      cancelled = true;
+    void readSetting("gvs.modRoot").then((root) => {
+      if (!cancelled) setModRoot(root);
+    }).catch(() => undefined);
+    return () => { cancelled = true; };
+  }, []);
+  const p = useSsbhModelPreview();
+  const effectDir = session?.effect.packages[0] ?? null;
+  const soundDir = session?.sound.packages[0] ?? null;
+  const chara = useArchiveView(packageDir || null);
+  const effect = useArchiveView(effectDir);
+  const sound = useArchiveView(soundDir);
+  const archivesRef = useRef({ chara, effect, sound });
+  const treeMutations = useMemo(() => createGvsUnitModelTreeApi(chara.view?.manifest), [chara.view?.manifest]);
+  archivesRef.current = { chara, effect, sound };
+  const [view, setView] = useState<GvsModelBundleView | null>(null);
+  const [inventory, setInventory] = useState<GvsUnitModelInventory | null>(null);
+  const [inventoryLoading, setInventoryLoading] = useState(false);
+  const [moddingBusy, setModdingBusy] = useState(false);
+  const [moddingDirty, setModdingDirty] = useState(false);
+  const [moddingDraftEpoch, setModdingDraftEpoch] = useState(0);
+  const [status, setStatus] = useState<PackageStatus | null>(null);
+  const [groups, setGroups] = useState<GroupIndexes>({ model: null, param: null, motion: null });
+  const groupsRef = useRef(groups); groupsRef.current = groups;
+  const viewRef = useRef(view); viewRef.current = view;
+  const [active, setActive] = useState<SessionPick | null>(null);
+  const [tab, setTab] = useState<GvsEditorTab>("model");
+  const [leftTab, setLeftTab] = useState<"hierarchy" | "textures" | "icons">("hierarchy");
+  const [category, setCategory] = useState<GvsHierarchyCategory>("all");
+  const [motionRequestPath, setMotionRequestPath] = useState<string | null>(null);
+  const [motionRequestId, setMotionRequestId] = useState(0);
+  const [selectionRequestId, setSelectionRequestId] = useState(0);
+  const [propertiesTab, setPropertiesTab] = useState<"inspect" | "motion">("inspect");
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [reextracting, setReextracting] = useState(false);
+  const [editorBusy, setEditorBusy] = useState(false);
+  const [packBusy, setPackBusy] = useState(false);
+  const [treeBusy, setTreeBusy] = useState(false);
+  const [transferBusy, setTransferBusy] = useState(false);
+  const [previewBusy, setPreviewBusy] = useState(false);
+  const [editorDirty, setEditorDirty] = useState(false);
+  const [paramDirty, setParamDirty] = useState(false);
+  const [paramRequest, setParamRequest] = useState<GvsParamOpenRequest | null>(null);
+  const [previewDirty, setPreviewDirty] = useState(false);
+  const [draftEpoch, setDraftEpoch] = useState(0);
+  const [revision, setRevision] = useState(0);
+  const [validation, setValidation] = useState<GvsUnitModelValidation | null>(null);
+  const [lastOutput, setLastOutput] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [exportOpen, setExportOpen] = useState(false);
+  const [exportInstanceIds, setExportInstanceIds] = useState<string[] | null>(null);
+  const viewportHandle = useRef<SsbhModelPreviewViewportHandle | null>(null);
+  const openEditorRef = useRef<GvsOpenEditorHandler | null>(null);
+  const registerOpenEditor = useCallback((handler: GvsOpenEditorHandler | null) => { openEditorRef.current = handler; }, []);
+  const dirty = editorDirty || previewDirty || moddingDirty || paramDirty;
+  const busy = openingBusy || loading || inventoryLoading || moddingBusy || reextracting || editorBusy || packBusy || treeBusy || transferBusy || previewBusy;
+  const reportError = useCallback((message: string) => setError(message), []);
+  const dirtyRef = useRef(dirty); dirtyRef.current = dirty;
+
+  const discardDrafts = useCallback(() => {
+    setEditorDirty(false); setPreviewDirty(false); setModdingDirty(false); setParamDirty(false); setParamRequest(null);
+    setDraftEpoch((value) => value + 1); setModdingDraftEpoch((value) => value + 1);
+  }, []);
+  const guardCopy = useMemo(() => (dirty || busy) && isActive ? {
+    title: busy ? t("modelEditor.busyNavigationTitle", { defaultValue: "File operation in progress" }) : t("modelEditor.unsavedTitle"),
+    description: busy ? t("modelEditor.busyNavigationDescription", { defaultValue: "Wait for the current file operation to finish before leaving this editor." }) : t("modelEditor.unsavedDescription"),
+    stayLabel: t("modelEditor.stay"), discardLabel: busy ? t("modelEditor.busyNavigationLeave", { defaultValue: "Leave" }) : t("modelEditor.discard"),
+    discardDisabled: busy, onDiscard: discardDrafts,
+  } : null, [dirty, busy, isActive, discardDrafts, t]);
+  useNavigationGuardRegistration(guardCopy);
+  const beforeLeave = useCallback(async () => {
+    if (!dirtyRef.current) return true;
+    const accepted = await confirm(t("modelEditor.unsavedDescription"), { title: t("modelEditor.unsavedTitle"), kind: "warning" });
+    if (accepted) discardDrafts();
+    return accepted;
+  }, [discardDrafts, t]);
+  const beforeModdingMutate = useCallback(async () => {
+    if (!editorDirty && !previewDirty && !paramDirty) return true;
+    const accepted = await confirm(t("modelEditor.unsavedDescription"), { title: t("modelEditor.unsavedTitle"), kind: "warning" });
+    if (accepted) { setEditorDirty(false); setPreviewDirty(false); setParamDirty(false); setParamRequest(null); setDraftEpoch((value) => value + 1); }
+    return accepted;
+  }, [editorDirty, previewDirty, paramDirty, t]);
+
+  const applyBundle = useCallback((next: GvsModelBundleView) => {
+    const previous = viewRef.current;
+    const defaults = firstGroupIndexes(next.bundle.members);
+    const resolve = (group: keyof GroupIndexes) => {
+      const path = previous?.bundle.members.find((member) => member.index === groupsRef.current[group])?.path;
+      return next.bundle.members.find((member) => member.group === group && member.path === path)?.index ?? defaults[group];
     };
-  }, [applyBundle, packageDir, refreshStatus]);
+    setGroups({ model: resolve("model"), param: resolve("param"), motion: resolve("motion") });
+    setActive((current) => {
+      if (!current || current.role !== "chara" || !previous) return current;
+      const path = previous.bundle.members.find((member) => member.index === current.index)?.path;
+      const replacement = next.bundle.members.find((member) => member.path === path);
+      return replacement ? { role: "chara", index: replacement.index } : null;
+    });
+    setView(next);
+  }, []);
+  const refreshStatus = useCallback(async () => {
+    const next = await gvsApi.packageStatus(packageDir, session?.workspaceRoot ?? "");
+    setStatus(next);
+  }, [packageDir, session?.workspaceRoot ?? ""]);
+  const reloadBundle = useCallback(async () => { if (packageDir) applyBundle(await gvsApi.modelBundle(packageDir)); }, [applyBundle, packageDir]);
+  const reloadInventory = useCallback(async () => {
+    if (!packageDir) return;
+    const next = await gvsApi.unitModelInventory(packageDir);
+    if (next.format !== "gvs") throw new Error("Invalid GVS model inventory type");
+    setInventory(next);
+  }, [packageDir]);
+  const afterWrite = useCallback(() => {
+    setLoading(true);
+    setValidation(null);
+    setRevision((value) => value + 1);
+    archivesRef.current.chara.reload();
+    void Promise.all([reloadBundle(), refreshStatus(), reloadInventory()]).catch((reason: unknown) => reportError(String(reason))).finally(() => setLoading(false));
+  }, [refreshStatus, reloadBundle, reloadInventory, reportError]);
+  useEffect(() => {
+    let cancelled = false;
+    if (!packageDir) { setInventory(null); setInventoryLoading(false); return; }
+    setInventoryLoading(true);
+    void gvsApi.unitModelInventory(packageDir).then((next) => {
+      if (next.format !== "gvs") throw new Error("Invalid GVS model inventory type");
+      if (!cancelled) setInventory(next);
+    }).catch((reason: unknown) => { if (!cancelled) reportError(String(reason)); }).finally(() => { if (!cancelled) setInventoryLoading(false); });
+    return () => { cancelled = true; };
+  }, [packageDir, reportError]);
+  useEffect(() => {
+    let cancelled = false;
+    setMotionRequestPath(null); setTab("model"); setLeftTab("hierarchy"); setCategory("all");
+    if (!packageDir) { setView(null); setActive(null); setLoading(false); setValidation(null); return; }
+    setLoading(true);
+    void Promise.all([gvsApi.modelBundle(packageDir), gvsApi.packageStatus(packageDir, session?.workspaceRoot ?? "")]).then(([bundle, nextStatus]) => {
+      if (cancelled) return;
+      applyBundle(bundle); setStatus(nextStatus);
+      const first = bundle.bundle.members.find((member) => /\.numdlb$/i.test(member.path)) ?? bundle.bundle.members[0];
+      if (first) { setActive({ role: "chara", index: first.index }); if (first.group === "model") setGroups((prev) => ({ ...prev, model: first.index })); }
+    }).catch((reason: unknown) => { if (!cancelled) reportError(String(reason)); }).finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
+  }, [applyBundle, packageDir, reportError, session?.workspaceRoot ?? ""]);
 
-  const paramMember = view?.bundle.members.find((member) => member.index === groups.param) ?? null;
-  const motionMember = view?.bundle.members.find((member) => member.index === groups.motion) ?? null;
-  const feature = view?.features.find((item) => item.index === otherIndex) ?? null;
-
+  const model = view?.bundle.members.find((member) => member.index === groups.model);
+  const motion = view?.bundle.members.find((member) => member.index === groups.motion);
+  const selected = active?.role === "chara" ? view?.bundle.members.find((member) => member.index === active.index) : null;
+  const feature = selected ? view?.features.find((item) => item.index === selected.index) ?? null : null;
   const preview = useMemo(() => {
-    if (!active) return { dir: null as string | null, member: null };
-    const sourceView = active.role === "chara" ? charaView.view : active.role === "effect" ? effectView.view : soundView.view;
-    const dir = active.role === "chara" ? packageDir : active.role === "effect" ? effectDir : soundDir;
-    return { dir, member: sourceView?.members.find((item) => item.index === active.index) ?? null };
-  }, [active, charaView.view, effectDir, effectView.view, packageDir, soundDir, soundView.view]);
-
-  function selectChara(index: number) {
-    setActive({ role: "chara", index });
+    if (!active) return { dir: null, member: null };
+    const archive = active.role === "chara" ? chara : active.role === "effect" ? effect : sound;
+    return { dir: active.role === "chara" ? packageDir : active.role === "effect" ? effectDir : soundDir,
+      member: archive.view?.members.find((member) => member.index === active.index) ?? null };
+  }, [active, chara, effect, sound, effectDir, soundDir, packageDir]);
+  const resourceGroups = useMemo(() => new Map(view?.bundle.members.map((member) => [member.index, member.group]) ?? []), [view]);
+  const resourceCounts = useMemo(() => {
+    const counts = { all: 0, models: 0, param: 0, motion: 0, msc: 0, other: 0, textures: 0, icons: 0 };
+    for (const member of view?.bundle.members ?? []) {
+      const resource = classifyGvsResource(member, member.group); counts[resource]++;
+      counts.all++;
+    }
+    return counts;
+  }, [view]);
+  const motionPaths = useMemo(() => (view?.bundle.members ?? []).filter((member) => classifyGvsResource(member, member.group) === "motion").map((member) => joinPath(packageDir, member.path)), [view, packageDir]);
+  const reflectMotionPath = useCallback((path: string | null) => {
+    const normalized = path?.replace(/\\/g, "/").toLowerCase();
+    const member = viewRef.current?.bundle.members.find((item) => joinPath(packageDir, item.path).replace(/\\/g, "/").toLowerCase() === normalized);
+    setGroups((previous) => ({ ...previous, motion: member?.index ?? null }));
+    setActive((current) => {
+      const selectedMotion = current?.role === "chara" && viewRef.current?.bundle.members.some((item) => item.index === current.index && /\.nuanmb$/i.test(item.path));
+      return selectedMotion ? member ? { role: "chara", index: member.index } : null : current;
+    });
+    // Reflected per-model selection is not a new playback request.
+  }, [packageDir]);
+  async function select(role: SessionPick["role"], index: number): Promise<boolean> {
+    if (busy || !(await beforeLeave())) return false;
+    if (role !== "chara") { setActive({ role, index }); setTab("other"); return true; }
     const member = view?.bundle.members.find((item) => item.index === index);
-    if (!member) {
-      setError(t("modelEditor.memberMissing", { index }));
-      return;
-    }
-    if (member.group === "model" || member.group === "param" || member.group === "motion") {
-      const group = member.group;
-      setGroups((prev) => ({ ...prev, [group]: index }));
-    }
-    if (member.group === "other") setOtherIndex(index);
-    if (member.group === "param" && member.paramField && typeof member.paramField.value === "number") {
-      setParamValue(String(member.paramField.value));
-    }
-    if (member.group === "motion" && typeof member.motionFrame === "number") setFrame(String(member.motionFrame));
+    if (!member) return false;
+    setActive({ role, index }); setSelectionRequestId((value) => value + 1);
+    const resource = classifyGvsResource(member, member.group);
+    // Like the unit model tree, one click on a member with a shared modal editor opens that editor.
+    // Param tables already open their own typed modal.
+    const opensModal = resource !== "param" && ssbhEditorKindForPath(member.path) !== null;
+    if (resource === "models") { setGroups((prev) => ({ ...prev, model: index })); setTab("model"); setPropertiesTab("inspect"); }
+    else if (resource === "param") { setParamRequest({ nonce: Date.now(), index }); setTab("model"); setPropertiesTab("inspect"); }
+    else if (resource === "motion") {
+      setGroups((prev) => ({ ...prev, motion: index })); setTab("motion"); setPropertiesTab("motion");
+      setMotionRequestPath(joinPath(packageDir, member.path)); setMotionRequestId((value) => value + 1);
+    } else { setTab(resource === "msc" ? "msc" : opensModal ? "model" : "other"); setPropertiesTab("inspect"); if (resource === "textures" || resource === "icons") setLeftTab(resource); }
+    if (opensModal) await openEditorRef.current?.(joinPath(packageDir, member.path));
+    return true;
   }
-
-  async function reextractArchives() {
-    setError(null);
-    const archives = [session.chara, session.effect, session.sound];
-    const sources: string[] = [];
-    for (const archive of archives) {
-      const archiveSource = filledSource(archive.source);
-      if (!archiveSource) {
-        setError(t("modelEditor.missingSource", { name: archive.hashName }));
-        return;
-      }
-      sources.push(archiveSource);
-    }
-    if (!session.workspaceRoot.trim()) {
-      setError(t("modelEditor.missingWorkspace"));
-      return;
-    }
+  async function switchLeftTab(next: "hierarchy" | "textures" | "icons") {
+    if (next === leftTab || busy || !(await beforeLeave())) return;
+    setLeftTab(next);
+    if (selected && (next === "hierarchy" ? ["textures", "icons"].includes(classifyGvsResource(selected, selected.group)) : classifyGvsResource(selected, selected.group) !== next)) { setActive(null); setTab("model"); }
+  }
+  async function switchCategory(next: GvsHierarchyCategory) {
+    if (next === category || busy || !(await beforeLeave())) return;
+    setCategory(next);
+    if (selected && next !== "all" && classifyGvsResource(selected, selected.group) !== next) { setActive(null); setTab("model"); }
+  }
+  async function reextract() {
+    if (busy || !session || session.unitId === 0 || !(await beforeLeave())) return;
+    if (!(await confirm(t("modelEditor.reextractConfirm"), { title: t("modelEditor.reextract"), kind: "warning" }))) return;
+    const source = session?.chara.source?.trim();
+    if (!source) { reportError(t("modelEditor.missingSource", { name: session?.chara.hashName ?? "" })); return; }
     setReextracting(true);
     try {
-      for (const archiveSource of sources) {
-        await gvsApi.extract(archiveSource, session.workspaceRoot, true);
+      await gvsApi.extract(source, session?.workspaceRoot ?? "", true);
+      setActive(null); discardDrafts(); afterWrite();
+    } catch (reason) { reportError(String(reason)); } finally { setReextracting(false); }
+  }
+  async function check() {
+    if (!packageDir) return null;
+    const report = await gvsApi.validateUnitModel(packageDir);
+    if (report.format !== "gvs") throw new Error(t("modelEditor.wrongValidationType"));
+    setValidation(report);
+    return report;
+  }
+  async function validate() {
+    if (busy || dirty || !packageDir) return;
+    setPackBusy(true); setError(null);
+    try { await check(); } catch (reason) { reportError(String(reason)); } finally { setPackBusy(false); }
+  }
+  async function repack() {
+    if (busy || dirty || !session) return;
+    setPackBusy(true); setError(null);
+    try {
+      const report = await check();
+      if (!report?.valid) throw new Error(t("modelEditor.validationFailed"));
+      const protectedPackages = [...session.effect.packages, ...session.sound.packages];
+      const root = ((await readSetting("gvs.modRoot")) || modRoot).trim();
+      let output = "";
+      let explicit = false;
+      if (root) {
+        const targets = await gvsApi.unitModelRepackTargets(packageDir, root);
+        if (!targets.modPath) throw new Error(t("modelEditor.modTargetMissing"));
+        output = targets.modPath;
+      } else {
+        const picked = await pickPath({ key: "gvs.modelEditor.repackBin", kind: "save", title: t("modelEditor.repack"),
+          defaultFileName: `${session.chara.hashName.replace(/\.bin$/i, "")}.bin`, filters: [{ name: "GVS archive", extensions: ["bin"] }] });
+        if (!picked) return;
+        if (!/\.bin$/i.test(picked)) throw new Error("GVS output must be a .bin archive");
+        output = picked;
+        explicit = true;
       }
-      await reloadBundle();
-    } catch (reason) {
-      setError(errorText(reason));
-    } finally {
-      setReextracting(false);
-    }
+      const replacing = await exists(output).catch(() => false);
+      const accepted = await confirmRepack(tc, t("modelEditor.repack"), {
+        pack: session.chara.hashName,
+        changes: repackChangeLine(tc, replacing, t("modelEditor.repackCounts", report.counts)),
+        output,
+      });
+      if (!accepted) return;
+      const packed = explicit
+        ? await gvsApi.repackUnitModel(packageDir, "", session.sourceRoot, output, protectedPackages)
+        : await gvsApi.repackUnitModel(packageDir, root, session.sourceRoot, undefined, protectedPackages);
+      setLastOutput(packed.outputPath); setNotice(`${packed.outputPath} \u00b7 SHA-256 ${packed.outputSha256}`); await refreshStatus();
+    } catch (reason) { reportError(String(reason)); } finally { setPackBusy(false); }
   }
-
-  async function replaceModel(index: number, file: string) {
-    await gvsApi.modelBundleReplaceModel(gvsWritePackage(session), index, file);
-    await afterWrite();
+  async function exportModels(config: DaeExportConfig) {
+    setExportOpen(false); setPackBusy(true); setError(null);
+    try {
+      const objects = viewportHandle.current?.getExportObjectsByInstanceId();
+      const targets = buildUnitModelExportDialogState(p.previewInstances.filter((instance) => !exportInstanceIds || exportInstanceIds.includes(instance.id)))?.targets ?? [];
+      if (!objects || targets.length === 0) throw new Error("No loaded model geometry to export");
+      const textureState = { usedNames: new Set<string>(), sourceToRelative: new Map<string, string>() };
+      for (const target of targets) {
+        const object = objects.get(target.nodeId)?.object;
+        if (!object) throw new Error(`No loaded geometry for ${target.name}`);
+        const exported = object.clone(true);
+        exported.scale.multiplyScalar(config.scaleFactor);
+        const output = joinPath(config.outputDirectory, `${target.name}.fbx`);
+        if (config.exportTextures && !target.rootPath) throw new Error(`No model folder for ${target.name}; textures cannot be collected`);
+        const sourceTextures = config.exportTextures && target.rootPath
+          ? await collectGvsFbxTextureSources(packageDir, target.rootPath, inventory ?? await gvsApi.unitModelInventory(packageDir))
+          : [];
+        await writeObjectAsFBX(exported, output, { outputDir: config.outputDirectory, upAxis: config.upAxis, exportTextures: config.exportTextures, modelType: "gvs", textureState,
+          sourceTextures, textureExporter: (source, destination, format) => gvsApi.textureExport(source, destination, format) });
+      }
+      setNotice(`${targets.length} FBX`);
+    } catch (reason) { reportError(String(reason)); } finally { setPackBusy(false); }
   }
-
-  async function browseModel() {
-    if (groups.model === null) throw new Error(t("modelEditor.selectFile"));
-    const picked = await pickPath({ key: "gvs.modelEditor.replaceModel", kind: "file", title: t("modelEditor.replaceModel") });
-    if (!picked) return;
-    setSource(picked);
-    await replaceModel(groups.model, picked);
-  }
-
-  return (
-    <section data-testid="gvs-session" data-mode="gvs" aria-label={t("modelEditor.session")}>
-      <header>
-        <h1>{t("modelEditor.session")}</h1>
-        <p>{t("modelEditor.unit", { id: session.unitId })}</p>
-        <p data-testid="gvs-workspace">
-          {t("modelEditor.workspace")} {packageDir}
-        </p>
-        <p>{t("modelEditor.effectSound")}</p>
-        <p>{t("modelEditor.hidden")}</p>
-        <Button type="button" variant="outline" onClick={onClose}>
-          {t("modelEditor.back")}
-        </Button>
-        <Button type="button" variant="outline" data-testid="gvs-reextract" disabled={reextracting} onClick={() => void reextractArchives()}>
-          {t("modelEditor.reextract")}
-        </Button>
-        <GvsSessionPackBar packageDir={packageDir} status={status} onRefresh={refreshStatus} onError={reportError} />
-      </header>
-      <ul>
-        <ArchiveRow role="chara" label={t("modelEditor.chara")} archive={session.chara} saved />
-        <ArchiveRow role="effect" label={t("modelEditor.effect")} archive={session.effect} saved={false} />
-        <ArchiveRow role="sound" label={t("modelEditor.sound")} archive={session.sound} saved={false} />
-      </ul>
-      <GvsSessionTree
-        charaDir={packageDir}
-        chara={charaView}
-        effect={effectView}
-        sound={soundView}
-        selectedChara={active?.role === "chara" ? active.index : null}
-        selectedEffect={active?.role === "effect" ? active.index : null}
-        selectedSound={active?.role === "sound" ? active.index : null}
-        onSelectChara={selectChara}
-        onSelectEffect={(index) => setActive({ role: "effect", index })}
-        onSelectSound={(index) => setActive({ role: "sound", index })}
-        onMutated={() => {
-          void afterWrite().catch((reason: unknown) => setError(errorText(reason)));
-        }}
-        onError={reportError}
-      />
-      <h2>{t("modelEditor.preview")}</h2>
-      <ul data-testid="gvs-preview">
-        {(view?.preview ?? []).map((mesh) => (
-          <li key={`${mesh.mesh}:${mesh.name}`}>
-            {mesh.name} {t("modelEditor.vertices", { count: mesh.vertices })}{" "}
-            {mesh.texture
-              ? `${t("modelEditor.boundTexture")} ${mesh.texture} ${mesh.textureMember ?? ""}`
-              : t("modelEditor.noTexture")}
-          </li>
-        ))}
-      </ul>
-      <GvsSessionPreview dir={preview.dir} member={preview.member} />
-      {error ? <p role="alert">{error}</p> : null}
-      <label>
-        {t("modelEditor.replaceModel")}
-        <input aria-label={t("modelEditor.replaceModel")} value={source} onChange={(event) => setSource(event.target.value)} />
-      </label>
-      <button type="button" data-testid="gvs-browse-model" disabled={groups.model === null} onClick={() => void browseModel().catch((reason: unknown) => setError(errorText(reason)))}>
-        {t("modelEditor.browse")}
-      </button>
-      <button
-        type="button"
-        data-testid="gvs-replace-model"
-        disabled={groups.model === null || !source}
-        onClick={() => {
-          if (groups.model === null) return;
-          void replaceModel(groups.model, source).catch((reason: unknown) => setError(errorText(reason)));
-        }}
-      >
-        {t("modelEditor.replaceModel")}
-      </button>
-      <label>
-        {t("modelEditor.saveParam")}
-        <input aria-label={t("modelEditor.saveParam")} value={paramValue} onChange={(event) => setParamValue(event.target.value)} />
-      </label>
-      <button
-        type="button"
-        data-testid="gvs-save-param"
-        disabled={!paramMember?.paramField}
-        onClick={() => {
-          if (!paramMember?.paramField) return;
-          const value = Number(paramValue);
-          if (!Number.isFinite(value)) {
-            setError("Param field must be a number");
-            return;
-          }
-          const target = gvsWritePackage(session);
-          void gvsApi
-            .modelBundleSaveParam(target, paramMember.index, paramMember.paramField.rowId, paramMember.paramField.column, value)
-            .then(afterWrite, (reason: unknown) => setError(errorText(reason)));
-        }}
-      >
-        {t("modelEditor.saveParam")}
-      </button>
-      <label>
-        {t("modelEditor.writeMotion")}
-        <input aria-label={t("modelEditor.writeMotion")} value={frame} onChange={(event) => setFrame(event.target.value)} />
-      </label>
-      <button
-        type="button"
-        data-testid="gvs-write-motion"
-        disabled={!motionMember}
-        onClick={() => {
-          if (!motionMember) return;
-          const finalFrame = Number(frame);
-          if (!Number.isFinite(finalFrame)) {
-            setError("Motion frame must be a number");
-            return;
-          }
-          const target = gvsWritePackage(session);
-          void gvsApi
-            .modelBundleWriteMotion(target, motionMember.index, finalFrame)
-            .then(afterWrite, (reason: unknown) => setError(errorText(reason)));
-        }}
-      >
-        {t("modelEditor.writeMotion")}
-      </button>
-      <h2>{t("modelEditor.other")}</h2>
-      <ul data-testid="gvs-other">
-        {(view?.features ?? []).map((item) => (
-          <li key={item.index}>
-            <button
-              type="button"
-              onClick={() => {
-                setOtherIndex(item.index);
-                setActive({ role: "chara", index: item.index });
-              }}
-            >
-              {t(`modelEditor.roles.${item.role as GvsFeatureRole}`)} {item.path} {item.summary}
-            </button>
-          </li>
-        ))}
-      </ul>
-      <label>
-        {t("modelEditor.replaceOther")}
-        <input aria-label={t("modelEditor.replaceOther")} value={otherSource} onChange={(event) => setOtherSource(event.target.value)} />
-      </label>
-      <button
-        type="button"
-        data-testid="gvs-replace-other"
-        disabled={otherIndex === null || !otherSource}
-        onClick={() => {
-          if (otherIndex === null) return;
-          const target = gvsWritePackage(session);
-          void gvsApi
-            .modelBundleReplaceOther(target, otherIndex, otherSource)
-            .then(afterWrite, (reason: unknown) => setError(errorText(reason)));
-        }}
-      >
-        {t("modelEditor.replaceOther")}
-      </button>
-      <GvsSessionEditors
-        session={session}
-        packageDir={packageDir}
-        paramIndex={groups.param}
-        motionIndex={groups.motion}
-        motionRelative={motionMember?.path ?? null}
-        otherIndex={otherIndex}
-        feature={feature}
-        onError={reportError}
-        onWrote={() => {
-          void afterWrite().catch((reason: unknown) => setError(errorText(reason)));
-        }}
-      />
-    </section>
-  );
+  const openGuarded = async (action?: () => Promise<boolean>) => {
+    if (busy) return;
+    // Keep drafts until a new package actually commits; cancelling its file dialog is reversible.
+    if (dirtyRef.current && !(await confirm(t("modelEditor.unsavedDescription"), { title: t("modelEditor.unsavedTitle"), kind: "warning" }))) return;
+    if (await action?.()) discardDrafts();
+  };
+  const openMember = (path: string) => {
+    const normalized = path.replace(/\\/g, "/").toLowerCase();
+    const exact = view?.bundle.members.find((member) => member.path.replace(/\\/g, "/").toLowerCase() === normalized);
+    const matches = exact ? [exact] : view?.bundle.members.filter((member) => member.path.split(/[\\/]/).pop()?.toLowerCase() === normalized) ?? [];
+    if (matches.length === 1) void select("chara", matches[0].index).then((allowed) => {
+      if (allowed && !/\.nutexb$/i.test(path)) setLeftTab("hierarchy");
+    }).catch((reason: unknown) => reportError(String(reason)));
+    else reportError(`Cannot resolve GVS member: ${path}`);
+  };
+  const exportModel = (path: string) => {
+    const absolute = joinPath(packageDir, path).replace(/\\/g, "/").toLowerCase();
+    const instance = p.previewInstances.find((item) => item.modlPath.replace(/\\/g, "/").toLowerCase() === absolute);
+    if (!instance) { reportError(`Model geometry is not loaded: ${path}`); return; }
+    setExportInstanceIds([instance.id]); setExportOpen(true);
+  };
+  const detail = <div className="space-y-2 text-[11px]">
+    <p data-testid="gvs-workspace" className="break-all font-mono text-[10px]">{packageDir || t("modelEditor.openFolderPrompt", { defaultValue: "Open a GVS model folder or extract a .bin archive." })}</p>
+    {session ? <>
+      <p>GVS &middot; {session.chara.hashName}</p>
+      <Button size="sm" variant="outline" disabled={busy} onClick={() => void beforeLeave().then((allowed) => { if (allowed) onClose(); })}>{t("modelEditor.closeModel", { defaultValue: "Close model" })}</Button>
+      {session.unitId !== 0 ? <Button size="sm" variant="outline" data-testid="gvs-reextract" disabled={busy || !session.chara.source} onClick={() => void reextract()}>{t("modelEditor.reextract")}</Button> : null}
+      {status?.error ? <p role="alert">{status.error}</p> : null}
+    </> : null}
+    {view ? <p data-testid="gvs-archive-contents">{t("modelEditor.archiveContents", {
+      files: view.bundle.members.length, models: view.bundle.counts.model, params: view.bundle.counts.param, motions: view.bundle.counts.motion,
+      msc: view.features.filter((item) => item.role === "msc").length,
+      other: view.bundle.counts.other - view.features.filter((item) => item.role === "msc").length,
+    })}</p> : null}
+  </div>;
+  const validationDetails = <div className="space-y-2 text-xs">
+    <Button size="sm" variant="outline" data-testid="gvs-verify" disabled={busy || dirty || !packageDir} onClick={() => void validate()}>{t("modelEditor.verify")}</Button>
+    {validation ? <GvsValidationReport report={validation} /> : null}
+    {notice ? <p data-testid="gvs-pack-notice" className="break-all">{notice}</p> : null}
+    {lastOutput ? <Button size="sm" variant="outline" onClick={() => void revealItemInDir(lastOutput)}>{t("modelEditor.revealOutput", { defaultValue: "Show output" })}</Button> : null}
+  </div>;
+  const sourceTree = <div className="flex h-full min-h-0 flex-col">
+    <div className="shrink-0 border-b px-2 py-2"><select className="h-8 w-full rounded-md border border-input bg-background px-2 text-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring" aria-label={t("modelEditor.resources.category")} disabled={busy} value={category} onChange={(event) => void switchCategory(event.target.value as GvsHierarchyCategory)}>
+      {GVS_HIERARCHY_CATEGORIES.map((value) => <option key={value} value={value}>{t(`modelEditor.resources.${value}`)} ({resourceCounts[value]})</option>)}
+    </select></div>
+    <div className="min-h-0 flex-1 overflow-auto p-2 text-xs"><GvsSessionTree mutationApi={treeMutations} charaDir={packageDir} chara={chara} effect={effect} sound={sound}
+      resourceCategory={category} resourceGroups={resourceGroups}
+      selectedChara={active?.role === "chara" ? active.index : null} selectedEffect={active?.role === "effect" ? active.index : null} selectedSound={active?.role === "sound" ? active.index : null}
+      onSelectChara={(index) => select("chara", index)} onSelectEffect={(index) => { void select("effect", index); }} onSelectSound={(index) => { void select("sound", index); }}
+      hideReferenceRoots={!effectDir && !soundDir} disabled={busy} beforeMutate={beforeLeave} onBusyChange={setTreeBusy} onMutated={afterWrite} onError={reportError} /></div>
+  </div>;
+  const hierarchy = <div className="flex h-full min-h-0 flex-col border-r">
+    <Tabs value={leftTab} onValueChange={(value) => void switchLeftTab(value as typeof leftTab)} className="flex min-h-0 flex-1 flex-col">
+      <TabsList className={UNIT_MODEL_HIERARCHY_TABS_LIST} aria-label={t("modelEditor.resources.navigation")}>
+        {(["hierarchy", "textures", "icons"] as const).map((value) => {
+          const Icon = value === "hierarchy" ? FolderTree : value === "textures" ? Image : ScanLine;
+          return <TabsTrigger key={value} value={value} disabled={busy} className={UNIT_MODEL_HIERARCHY_TAB_TRIGGER}><Icon aria-hidden="true" className="mr-1 size-3 shrink-0" /><span className="truncate">{t(`modelEditor.resources.${value}`)}</span><span className={UNIT_MODEL_HIERARCHY_TAB_BADGE}>{resourceCounts[value === "hierarchy" ? "all" : value]}</span></TabsTrigger>;
+        })}
+      </TabsList>
+      {session ? <GvsModdingPanels key={`${packageDir}:${moddingDraftEpoch}`} packageDir={packageDir} inventory={inventory} tab={leftTab} tree={sourceTree}
+        selectedPath={selected?.path} activeModelPath={p.bundle?.modlPath} disabled={busy} beforeMutate={beforeModdingMutate}
+        onBusyChange={setModdingBusy} onDirtyChange={setModdingDirty} onMutated={afterWrite} onInventory={setInventory}
+        onOpenMember={openMember} onExportModel={exportModel} onViewportSuspendChange={onViewportSuspendChange} />
+        : <p className="p-3 text-xs text-muted-foreground">{t("modelEditor.openFolderPrompt", { defaultValue: "Open a GVS model folder or extract a .bin archive." })}</p>}
+    </Tabs>
+  </div>;
+  const extra = <>
+    {error ? <div role="alert" className="m-2 break-all text-xs text-destructive">{error}<button type="button" onClick={() => setError(null)} aria-label={t("modelEditor.dismissError")}><X aria-hidden="true" className="size-3.5" /></button></div> : null}
+    {session && tab !== "model" ? <div className="min-h-64 p-2"><GvsSessionEditors key={`${packageDir}:${draftEpoch}`} session={session} packageDir={packageDir} tab={tab}
+      paramIndex={groups.param} motionIndex={groups.motion} motionRelative={motion?.path ?? null} feature={feature} revision={revision} modRoot="" onRepack={repack}
+      isActive={isActive} onError={reportError} onWrote={afterWrite} onDirtyChange={setEditorDirty} onBusyChange={setEditorBusy} /></div> : null}
+    {preview.member && (tab === "other" || preview.member.kind === "nutexb") && !(active?.role === "chara" && preview.member.kind === "nutexb") ? <GvsSessionPreview dir={preview.dir} member={preview.member}
+      readOnly={active?.role !== "chara"} onWrote={afterWrite} revision={revision} disabled={busy} onBusyChange={setTransferBusy} /> : null}
+  </>;
+  const toolbar = <UnitModelToolbar type="gvs" folderName={packageDir.split(/[\\/]/).pop() ?? ""}
+    statusLabel={loading ? "Checking..." : !packageDir ? "No folder" : validation?.valid ? "Ready to repack" : "Pending validation"}
+    hasErrors={Boolean(error || validation?.errors.length)} validationValid={Boolean(validation?.valid && !dirty)} isValidating={packBusy}
+    busy={busy ? "validate" : null} canUseLoadedRoot={false} canOperateOnRoot={Boolean(packageDir && !dirty)} canExportModels={Boolean(p.bundle)}
+    onOpenFolder={() => void openGuarded(onOpenFolder)} onExtractFhm2d={() => void openGuarded(onExtract)} onUseLoadedRoot={() => undefined}
+    onValidate={() => void validate()} onRepack={() => void repack()} onCopyReviewPayload={() => void writeText(JSON.stringify({ type: "gvs", package: packageDir, validation }, null, 2))}
+    onExportModels={() => { setExportInstanceIds(null); setExportOpen(true); }} showGrid={p.showGrid} showAxes={p.showAxesGizmo} wireframe={p.wireframe} showStats={p.showStats}
+    onToggleGrid={() => p.setShowGrid(!p.showGrid)} onToggleAxes={() => p.setShowAxesGizmo(!p.showAxesGizmo)} onToggleWireframe={() => p.setWireframe(!p.wireframe)}
+    onToggleStats={() => p.setShowStats(!p.showStats)} onResetCamera={p.requestCameraFit} />;
+  return <section data-testid="gvs-session" data-mode="gvs" data-type="gvs" className="h-full min-h-0" aria-label={t("modelEditor.session")}>
+    <UnitModelEditorShell type="gvs" toolbar={toolbar} hierarchy={hierarchy} viewport={<SsbhModelPreviewViewport ref={viewportHandle} />}
+      properties={<GvsModelEditorProperties key={`${packageDir}:${draftEpoch}`} session={session} modelPath={model ? joinPath(packageDir, model.path) : null} onRegisterOpenEditor={registerOpenEditor}
+        selectedPath={selected ? joinPath(packageDir, selected.path) : null} motionPath={motionRequestPath}
+        selectionRequestId={selectionRequestId} motionRequestId={motionRequestId} workspacePath={packageDir || null} motionPaths={motionPaths} onMotionPathChange={reflectMotionPath}
+        revision={revision} onWrote={afterWrite} onDirtyChange={setPreviewDirty} onBusyChange={setPreviewBusy} beforeTabChange={async () => !busy && await beforeLeave()} propertiesTab={propertiesTab} onPropertiesTabChange={setPropertiesTab} details={detail} validation={validationDetails} extraInspect={extra} />} />
+    <DaeExportDialog open={exportOpen} targets={buildUnitModelExportDialogState(p.previewInstances.filter((instance) => !exportInstanceIds || exportInstanceIds.includes(instance.id)))?.targets ?? []}
+      onExport={(config) => void exportModels(config)} onCancel={() => setExportOpen(false)} availableFormats={["fbx"]} defaultFormats={["fbx"]}
+      outputDialogPathKey="gvs.modelEditor.exportFbx" />
+    {packageDir ? <GvsParamModals packageDir={packageDir} request={paramRequest} onDirtyChange={setParamDirty} onWrote={afterWrite} onError={reportError} /> : null}
+  </section>;
 }

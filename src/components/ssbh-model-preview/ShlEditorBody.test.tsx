@@ -31,6 +31,20 @@ function file(records: ShlRecord[]): ShlFileData {
 }
 
 describe("ShlEditorBody", () => {
+  it("locks unproven GVS structure while keeping existing record fields editable", () => {
+    const onChange = vi.fn();
+    render(<ShlEditorBody data={file([record({ modelType: 3, folderIndex: 29, slotIndex: 71 })])}
+      onChange={onChange} bodySlotRequired={false} structureLocked />);
+    expect(screen.getByLabelText("Version")).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Add slot" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Remove slot 1" })).toBeDisabled();
+    expect(screen.getByLabelText("Model folder row 1")).toBeDisabled();
+    expect(screen.getByLabelText("Slot type row 1")).toBeEnabled();
+    expect(screen.queryByText(/At least one Body/)).toBeNull();
+    fireEvent.change(screen.getByLabelText("unk1 row 1"), { target: { value: "12" } });
+    expect(onChange.mock.calls[0][0].records[0]).toMatchObject({ unk1: 12, folderIndex: 29, slotIndex: 71 });
+  });
+
   it("changing the folder index does not copy another record's model id", () => {
     const data = file([
       record({ modelId: 0x11111111, folderIndex: 0, slotIndex: 0 }),

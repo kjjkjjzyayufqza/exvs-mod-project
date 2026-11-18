@@ -24,6 +24,7 @@
 //! table rebuilds byte for byte. Spec: `docs/exvs2-audio-voice-bgm-indexing.md`.
 
 use crate::format::raw_path_id::backup_orig;
+use serde::{Deserialize, Deserializer, Serialize};
 use std::fs;
 use std::path::Path;
 
@@ -61,6 +62,111 @@ pub struct ValueCategoryTable {
 pub struct ConditionCategoryTable {
     /// Sorted by key; `record[0..4]` is the key.
     pub records: Vec<[u8; CONDITION_RECORD_SIZE]>,
+}
+
+// JSON must retain the private native payload order. In particular, a missing
+// payload (null) and a present payload with zero values ([]) are different.
+#[derive(Serialize, Deserialize)]
+#[serde(remote = "ValueGroup", rename_all = "camelCase", deny_unknown_fields)]
+struct ValueGroupFields {
+    key: u32,
+    #[serde(deserialize_with = "required_nullable")]
+    values: Option<Vec<u32>>,
+    #[serde(deserialize_with = "required_nullable")]
+    layout_rank: Option<usize>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct ValueGroupJson(#[serde(with = "ValueGroupFields")] ValueGroup);
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ValueCategoryJson {
+    id_base: u32,
+    groups: Vec<ValueGroupJson>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(remote = "ConditionCategoryTable", deny_unknown_fields)]
+struct ConditionCategoryFields {
+    records: Vec<[u8; CONDITION_RECORD_SIZE]>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct ConditionCategoryJson(#[serde(with = "ConditionCategoryFields")] ConditionCategoryTable);
+
+fn required_nullable<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
+where
+    D: Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    Option::<T>::deserialize(deserializer)
+}
+
+fn pretty_json<T: Serialize>(value: &T) -> Result<Vec<u8>, String> {
+    let mut bytes = serde_json::to_vec_pretty(value).map_err(|error| error.to_string())?;
+    bytes.push(b'\n');
+    Ok(bytes)
+}
+
+/// Export the existing version-2 value table without discarding payload order.
+pub fn value_category_to_json_bytes(native: &[u8]) -> Result<Vec<u8>, String> {
+    let table = parse_value_table(native)?;
+    if build_value_table(&table)? != native {
+        return Err("voice category native layout cannot be preserved".to_string());
+    }
+    pretty_json(&ValueCategoryJson {
+        id_base: table.id_base,
+        groups: table.groups.into_iter().map(ValueGroupJson).collect(),
+    })
+}
+
+/// Import explicit payload ranks; no missing rank or null payload is inferred.
+pub fn value_category_from_json_bytes(json: &[u8]) -> Result<Vec<u8>, String> {
+    let document: ValueCategoryJson =
+        serde_json::from_slice(json).map_err(|error| error.to_string())?;
+    if document.id_base != CHARACTER_ID_BASE && document.id_base != PILOT_ID_BASE {
+        return Err("voice category JSON requires a character or pilot idBase".to_string());
+    }
+    let table = ValueCategoryTable {
+        id_base: document.id_base,
+        groups: document.groups.into_iter().map(|group| group.0).collect(),
+    };
+    let payload_count = table.groups.iter().filter(|group| group.values.is_some()).count();
+    let mut ranks_seen = vec![false; payload_count];
+    for group in &table.groups {
+        match (&group.values, group.layout_rank) {
+            (None, None) => {}
+            (Some(_), Some(rank)) if rank < payload_count && !ranks_seen[rank] => {
+                ranks_seen[rank] = true;
+            }
+            _ => return Err(format!(
+                "group {:#x} requires null values with null layoutRank, or a unique contiguous payload layoutRank",
+                group.key
+            )),
+        }
+    }
+    let native = build_value_table(&table)?;
+    if parse_value_table(&native)? != table {
+        return Err("voice category JSON changes on native readback".to_string());
+    }
+    Ok(native)
+}
+
+/// Export every condition record byte; no undocumented word meaning is inferred.
+pub fn condition_category_to_json_bytes(native: &[u8]) -> Result<Vec<u8>, String> {
+    let table = parse_condition_table(native)?;
+    if build_condition_table(&table)? != native {
+        return Err("voice condition native layout cannot be preserved".to_string());
+    }
+    pretty_json(&ConditionCategoryJson(table))
+}
+
+/// Import complete 32-byte records using the existing key-order contract.
+pub fn condition_category_from_json_bytes(json: &[u8]) -> Result<Vec<u8>, String> {
+    let table: ConditionCategoryJson =
+        serde_json::from_slice(json).map_err(|error| error.to_string())?;
+    build_condition_table(&table.0)
 }
 
 impl ConditionCategoryTable {
@@ -272,6 +378,22 @@ pub fn parse_condition_table(data: &[u8]) -> Result<ConditionCategoryTable, Stri
         return Err("condition keys are not ascending".to_string());
     }
     Ok(ConditionCategoryTable { records })
+}
+
+/// Rebuild the version-2 condition layout already accepted by the native parser.
+pub fn build_condition_table(table: &ConditionCategoryTable) -> Result<Vec<u8>, String> {
+    if table.records.windows(2).any(|pair| record_key(&pair[0]) >= record_key(&pair[1])) {
+        return Err("condition keys must be unique and ascending".to_string());
+    }
+    let size = table.records.len().checked_mul(CONDITION_RECORD_SIZE)
+        .and_then(|bytes| bytes.checked_add(HEADER_SIZE))
+        .ok_or_else(|| "condition table size overflow".to_string())?;
+    let mut out = Vec::with_capacity(size);
+    write_header(&mut out, CONDITION_ID_BASE, table.records.len())?;
+    for record in &table.records {
+        out.extend_from_slice(record);
+    }
+    Ok(out)
 }
 
 /// Rebuild `path` from `table` after an `.orig` backup.

@@ -60,6 +60,16 @@ pub trait PackageFormat: Sync {
     fn tracks_changes(&self) -> bool {
         true
     }
+    /// Digest of structural metadata; formats with an embedded baseline exclude it.
+    fn manifest_digest(&self, package_dir: &Path) -> Result<String> {
+        crate::digest::sha256_file(&self.manifest_path(package_dir))
+    }
+    fn load_change_baseline(&self, package_dir: &Path) -> Result<Option<Baseline>> {
+        load_baseline_file(&self.state_path(package_dir))
+    }
+    fn save_change_baseline(&self, package_dir: &Path, baseline: &Baseline) -> Result<()> {
+        save_baseline_file(&self.state_path(package_dir), baseline)
+    }
     /// Stem of the extracted source (`EB3A9691` for `archives/EB/EB3A9691.bin`).
     fn source_name(&self, package_dir: &Path) -> Result<String>;
     /// Package-relative paths of every file the rebuild reads.
@@ -69,16 +79,21 @@ pub trait PackageFormat: Sync {
 /// Take a new baseline (after extraction, a repack, or an explicit "mark clean").
 pub fn refresh_baseline(format: &dyn PackageFormat, package_dir: &Path, reason: &str) -> Result<Baseline> {
     let files = format.tracked_files(package_dir)?;
-    let baseline = capture_baseline_file(package_dir, &format.manifest_path(package_dir), &files, reason)?;
-    save_baseline_file(&format.state_path(package_dir), &baseline)?;
+    let mut baseline = capture_baseline_file(package_dir, &format.manifest_path(package_dir), &files, reason)?;
+    baseline.manifest_sha256 = format.manifest_digest(package_dir)?;
+    format.save_change_baseline(package_dir, &baseline)?;
     Ok(baseline)
 }
 
 /// Pending edits of one package since its baseline.
 pub fn package_changes(format: &dyn PackageFormat, package_dir: &Path) -> Result<PackageChanges> {
     let files = format.tracked_files(package_dir)?;
-    let baseline = load_baseline_file(&format.state_path(package_dir))?;
-    diff_baseline_file(package_dir, &format.manifest_path(package_dir), &files, baseline.as_ref())
+    let baseline = format.load_change_baseline(package_dir)?;
+    let mut changes = diff_baseline_file(package_dir, &format.manifest_path(package_dir), &files, baseline.as_ref())?;
+    if let Some(baseline) = baseline {
+        changes.manifest_changed = format.manifest_digest(package_dir)? != baseline.manifest_sha256;
+    }
+    Ok(changes)
 }
 
 /// Package folders of a workspace.

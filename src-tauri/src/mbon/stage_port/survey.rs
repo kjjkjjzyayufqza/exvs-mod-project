@@ -20,6 +20,7 @@ use std::path::Path;
 use exvs_mbon::ntp3::Ntp3;
 use exvs_mbon::nud::Nud;
 use exvs_mbon::stage::{StageModelRole, StagePackage};
+use exvs_mbon::vbn::Vbn;
 use exvs_mbon::vcl::Vcl;
 use serde::Serialize;
 
@@ -53,6 +54,68 @@ pub struct ObjectSummary {
     pub nuds: usize,
     pub collisions: usize,
     pub placements: usize,
+    /// Bone count of every VBN skeleton named by the `vbn` range.
+    pub skeleton_bones: Vec<usize>,
+    /// One header summary per OMO motion named by the `omo` range.
+    pub motions: Vec<MotionSummary>,
+    /// `bind,<part>,<bone>` pairs of the definition text.
+    pub binds: Vec<Vec<String>>,
+    /// Distinct `pid` values of the placements of this kind.
+    pub program_ids: Vec<i32>,
+    /// Bone 0 world bind pose of the first skeleton (row-vector rows 0..3), when there is one.
+    pub root_bind_pose: Option<[[f32; 4]; 4]>,
+    /// Bone 0 second matrix block (the matrix the MB bone palette multiplies in, `0x977D68`).
+    pub root_palette_block: Option<[[f32; 4]; 4]>,
+    /// Polygons of the intact NUDs by `single_bind` (-1 = world-space vertices).
+    pub polygon_binds: BTreeMap<i16, usize>,
+    /// Node 0 of the first motion at frame 0: translation (zero when absent) and rotation (XYZW).
+    pub first_pose: Option<[f32; 7]>,
+}
+
+/// OMO header fields (big-endian): version, bone count, frames, frame stride and the channel
+/// flags word of each 12-byte node (`omo::Omo` decodes them).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MotionSummary {
+    pub version: String,
+    pub bones: u16,
+    pub frames: u16,
+    pub stride: u16,
+    pub node_flags: Vec<String>,
+    /// Whether the nodes, parameters and keys sections tile the file as 12-byte nodes.
+    pub twelve_byte_nodes: bool,
+}
+
+fn motion_summary(bytes: &[u8]) -> Result<MotionSummary, String> {
+    let word16 = |at: usize| -> Result<u16, String> {
+        bytes.get(at..at + 2).map(|b| u16::from_be_bytes([b[0], b[1]])).ok_or_else(|| "truncated OMO header".to_string())
+    };
+    let word32 = |at: usize| -> Result<u32, String> {
+        bytes
+            .get(at..at + 4)
+            .map(|b| u32::from_be_bytes([b[0], b[1], b[2], b[3]]))
+            .ok_or_else(|| "truncated OMO header".to_string())
+    };
+    if bytes.get(..4) != Some(b"OMO\0") {
+        return Err("motion blob is not an OMO".into());
+    }
+    let bones = word16(14)?;
+    let nodes = word32(20)? as usize;
+    let parameters = word32(24)? as usize;
+    let twelve_byte_nodes = nodes + 12 * usize::from(bones) == parameters;
+    let node_flags = if twelve_byte_nodes {
+        (0..usize::from(bones)).map(|i| word32(nodes + 12 * i).map(|flags| format!("0x{flags:08X}"))).collect::<Result<_, _>>()?
+    } else {
+        Vec::new()
+    };
+    Ok(MotionSummary {
+        version: format!("{}.{}", word16(4)?, word16(6)?),
+        bones,
+        frames: word16(16)?,
+        stride: word16(18)?,
+        node_flags,
+        twelve_byte_nodes,
+    })
 }
 
 #[derive(Debug, Serialize)]
@@ -182,21 +245,60 @@ pub fn summarize(path: &Path) -> Result<StageSummary, String> {
         .objects
         .iter()
         .enumerate()
-        .map(|(index, object)| ObjectSummary {
-            index,
-            durability: object.durability.clone(),
-            animated: object.animated,
-            parts: object.parts.len(),
-            nuds: object.parts.iter().map(|part| part.nuds.len()).sum(),
-            collisions: object.parts.iter().map(|part| part.collisions.len()).sum(),
-            placements: stage
-                .placements
-                .objects
-                .iter()
-                .filter(|placement| placement.object == index)
-                .count(),
+        .map(|(index, object)| -> Result<ObjectSummary, String> {
+            let placements: Vec<_> = stage.placements.objects.iter().filter(|placement| placement.object == index).collect();
+            let mut program_ids: Vec<i32> = placements.iter().map(|placement| placement.program_id).collect();
+            program_ids.sort_unstable();
+            program_ids.dedup();
+            let root_bone = match object.skeletons.first() {
+                Some(blob) => Vbn::parse(blob).map_err(|error| error.to_string())?.bones.into_iter().next(),
+                None => None,
+            };
+            Ok(ObjectSummary {
+                index,
+                durability: object.durability.clone(),
+                animated: object.animated,
+                parts: object.parts.len(),
+                nuds: object.parts.iter().map(|part| part.nuds.len()).sum(),
+                collisions: object.parts.iter().map(|part| part.collisions.len()).sum(),
+                placements: placements.len(),
+                skeleton_bones: object
+                    .skeletons
+                    .iter()
+                    .map(|blob| Vbn::parse(blob).map(|vbn| vbn.bones.len()).map_err(|error| error.to_string()))
+                    .collect::<Result<_, _>>()?,
+                motions: object.motions.iter().map(|blob| motion_summary(blob)).collect::<Result<_, _>>()?,
+                binds: object.text.values("bind").into_iter().map(<[String]>::to_vec).collect(),
+                program_ids,
+                root_bind_pose: root_bone.as_ref().map(|bone| bone.inverse_bind),
+                root_palette_block: root_bone.as_ref().map(|bone| bone.bind),
+                polygon_binds: {
+                    let mut binds = BTreeMap::new();
+                    for part in &object.parts {
+                        for (nud_index, bytes) in part.nuds.iter().enumerate() {
+                            if !part.nud_visible_intact(nud_index) {
+                                continue;
+                            }
+                            let nud = Nud::parse(bytes).map_err(|error| error.to_string())?;
+                            for set in &nud.polysets {
+                                *binds.entry(set.single_bind).or_insert(0) += set.polygons.len();
+                            }
+                        }
+                    }
+                    binds
+                },
+                first_pose: match object.motions.first() {
+                    Some(blob) => {
+                        let sample = super::omo::Omo::parse(blob)?.sample(0, 0)?;
+                        let [x, y, z] = sample.translation.unwrap_or(glam::Vec3::ZERO).to_array();
+                        let [qx, qy, qz, qw] = sample.rotation.to_array();
+                        Some([x, y, z, qx, qy, qz, qw])
+                    }
+                    None => None,
+                },
+            })
         })
-        .collect();
+        .collect::<Result<_, _>>()?;
     let mut effect_ids: Vec<String> = stage
         .placements
         .effects

@@ -14,10 +14,13 @@
 
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { toast } from "sonner";
 import { openPath } from "@tauri-apps/plugin-opener";
 import { pickPath } from "@/lib/dialogPathMemory";
 import { runOperation } from "./activity";
+import { errorText } from "./ipc";
 import { formatBytes, parentDir } from "./format";
+import { confirmRepack, type RepackPreview } from "./repackConfirm";
 import type { GameId } from "./types";
 import type { VerifyState } from "./workspaceStore";
 
@@ -35,6 +38,8 @@ export interface PackageActionsOptions {
   onVerified: (state: VerifyState) => void;
   /** A repack finished (the package baseline was refreshed). */
   onRepacked?: () => void;
+  /** Facts for the confirm dialog. Null cancels without an error. */
+  previewRepack?: (output?: string) => Promise<RepackPreview | null>;
 }
 
 /** Verify / repack / repack-as with activity logging, shared by both games. */
@@ -55,6 +60,15 @@ export function usePackageActions(options: PackageActionsOptions) {
 
   const repack = async (output?: string) => {
     if (!packageDir) return;
+    if (options.previewRepack) {
+      try {
+        const preview = await options.previewRepack(output);
+        if (!preview || !(await confirmRepack(tc, tc("package.repack"), preview))) return;
+      } catch (error) {
+        toast.error(tc("package.repack"), { description: errorText(error) });
+        return;
+      }
+    }
     setBusy("repack");
     const report = await runOperation(game, tc("package.repacking"), () => options.repack(packageDir, output), {
       describe: (value) => tc("package.repackDone", { path: value.outputPath, size: formatBytes(value.outputLen) }),

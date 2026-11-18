@@ -16,6 +16,19 @@ vi.mock("./sceneSessionService", async (importOriginal) => {
 import { assertSsbhSessionTextureReferencesResolvable } from "./sceneDaeSessionImport";
 
 describe("assertSsbhSessionTextureReferencesResolvable", () => {
+  it("uses the host inventory validator for the final conversion gate", async () => {
+    sceneValidateImportTextureRefs.mockClear();
+    const nustFile = createEmptyNumatbFile();
+    nustFile.entries.push({ material_label: "body", shader_label: "vsChara", textures: [{ param_id: "Texture0", data: "Body_Color" }] });
+    const validateReferences = vi.fn().mockResolvedValue({ unresolvedReferences: [] });
+    await expect(assertSsbhSessionTextureReferencesResolvable({
+      sessionState: { writeNumatb: true, writeMayaProfile: false, mayaFile: createEmptyNumatbFile(), nustFile },
+      sourcePath: "source.fbx", stageRoot: "gvs-package", validateReferences,
+    })).resolves.toBeUndefined();
+    expect(validateReferences).toHaveBeenCalledExactlyOnceWith({ sourcePath: "source.fbx", stageRoot: "gvs-package", references: ["Body_Color"] });
+    expect(sceneValidateImportTextureRefs).not.toHaveBeenCalled();
+  });
+
   it("blocks conversion with profile, material, parameter, and value details", async () => {
     const nustFile = createEmptyNumatbFile();
     nustFile.entries.push({

@@ -3,8 +3,12 @@ use std::collections::HashMap;
 
 use serde_json::Value;
 
+use crate::format::obf_string::{
+    obf_decode_to_string, obf_encode_from_string, read_null_terminated,
+};
 use crate::format::param_bin_format::{
-    build_param_binary, read_param_binary, ParamBinaryFile, ParamBinaryHeader, ParamFieldSpec,
+    build_param_binary, read_param_binary, trailing_data_offset, ParamBinaryFile,
+    ParamBinaryHeader, ParamFieldSpec,
 };
 use crate::format::param_entry_schema::{
     entry_commands_from_named_json, entry_commands_to_named_json, entry_row_matches_command_map,
@@ -336,8 +340,62 @@ pub const CHARACTERPARAM_COMMAND_POOL: ParamCommandPool = &[
     (0xFEE76495, 2, "assist_cost"),                   // [V:sub_1405F9180] case 6/7
 ];
 
+/// Kind-7 label fields: absolute offsets into the trailing obfuscated string pool (shipped
+/// files: `ORDER_<n>` and `CHR_<resource name>`). The raw offsets keep their
+/// `actionLabelOffset` / `resourceLabelOffset` keys; the decoded labels are published under
+/// the speedparam / armsparam keys, and a changed label rebuilds the pool.
+const LABEL_KEYS: &[(u32, &str)] = &[(0xE6213731, "actionLabel"), (0xF3C4CAE9, "resourceLabel")];
+
 pub fn characterparam_entry_to_json_value(entry: &CharacterParamEntry) -> Value {
-    entry_commands_to_named_json(entry.entry_id, &entry.commands, CHARACTERPARAM_COMMAND_POOL)
+    let mut value =
+        entry_commands_to_named_json(entry.entry_id, &entry.commands, CHARACTERPARAM_COMMAND_POOL);
+    if let Some(map) = value.as_object_mut() {
+        for &(hash, key) in LABEL_KEYS {
+            if let Some(label) = entry.strings.get(&hash) {
+                map.insert(key.to_string(), Value::String(label.clone()));
+            }
+        }
+    }
+    value
+}
+
+/// Decoded labels of a JSON entry: `actionLabel` / `resourceLabel`, or a string under the
+/// `*Offset` key (typed Param Editor spelling). When both are given they must agree.
+fn labels_from_json(v: &Value) -> Result<HashMap<u32, String>, String> {
+    let obj = v
+        .as_object()
+        .ok_or("characterparam entry: expected JSON object")?;
+    let mut labels = HashMap::new();
+    for &(hash, key) in LABEL_KEYS {
+        let offset_key = format!("{key}Offset");
+        let named = match obj.get(key) {
+            None => None,
+            Some(Value::String(label)) => Some(label.as_str()),
+            Some(other) => return Err(format!("{key}: expected a string, got {other}")),
+        };
+        let under_offset = obj.get(&offset_key).and_then(Value::as_str);
+        match (named, under_offset) {
+            (Some(a), Some(b)) if a != b => {
+                return Err(format!("{key} {a:?} and {offset_key} {b:?} disagree"));
+            }
+            (Some(label), _) | (None, Some(label)) => {
+                labels.insert(hash, label.to_string());
+            }
+            (None, None) => {}
+        }
+    }
+    Ok(labels)
+}
+
+fn decode_labels(commands: &HashMap<u32, u32>, file: &[u8]) -> HashMap<u32, String> {
+    LABEL_KEYS
+        .iter()
+        .filter_map(|&(hash, _)| {
+            let offset = *commands.get(&hash)? as usize;
+            let label = obf_decode_to_string(read_null_terminated(file, offset));
+            (!label.is_empty()).then_some((hash, label))
+        })
+        .collect()
 }
 
 const CHARACTERPARAM_LEGACY_KEY_ALIASES: &[(&str, &str)] = &[
@@ -745,13 +803,21 @@ pub fn characterparam_entry_from_json_value(v: &Value) -> Result<CharacterParamE
     }
     let (entry_id, commands) =
         entry_commands_from_named_json(&normalized, CHARACTERPARAM_COMMAND_POOL)?;
-    Ok(CharacterParamEntry { entry_id, commands })
+    let strings = labels_from_json(&normalized)?;
+    Ok(CharacterParamEntry {
+        entry_id,
+        commands,
+        strings,
+    })
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct CharacterParamEntry {
     pub entry_id: u32,
+    /// Every field, kind-7 labels as absolute string-pool offsets.
     pub commands: HashMap<u32, u32>,
+    /// Decoded kind-7 labels (LABEL_KEYS).
+    pub strings: HashMap<u32, String>,
 }
 
 impl Serialize for CharacterParamEntry {
@@ -791,9 +857,15 @@ fn parse_entry_from_raw(
     raw: &[u8],
     field_specs: &[ParamFieldSpec],
     entry_id: u32,
+    file: &[u8],
 ) -> CharacterParamEntry {
     let commands = parse_commands_map_from_entry_row(raw, field_specs);
-    CharacterParamEntry { entry_id, commands }
+    let strings = decode_labels(&commands, file);
+    CharacterParamEntry {
+        entry_id,
+        commands,
+        strings,
+    }
 }
 
 fn entry_matches_raw(
@@ -811,7 +883,7 @@ pub fn parse_characterparam(data: &[u8]) -> Result<CharacterParamData, String> {
     let mut entries = Vec::with_capacity(file.entries_raw.len());
     for (i, raw) in file.entries_raw.iter().enumerate() {
         let id = file.entry_ids.get(i).copied().unwrap_or(0);
-        entries.push(parse_entry_from_raw(raw, &file.field_specs, id));
+        entries.push(parse_entry_from_raw(raw, &file.field_specs, id, data));
     }
 
     Ok(CharacterParamData {
@@ -838,9 +910,18 @@ pub fn build_characterparam(b: &CharacterParamData) -> Result<Vec<u8>, String> {
     let default_floor = b.header.entry_size.max(min_size);
     let entry_size = default_floor as usize;
 
+    let pool_start = trailing_data_offset(field_specs.len(), b.entries.len(), entry_size);
+    let (label_offsets, trailing_data) = if labels_match_pool(b, pool_start) {
+        (None, b.trailing_data.clone())
+    } else {
+        let (offsets, pool) = rebuild_label_pool(b, pool_start)?;
+        (Some(offsets), pool)
+    };
+
     let mut entries_raw: Vec<Vec<u8>> = Vec::with_capacity(b.entries.len());
     for (entry_index, entry) in b.entries.iter().enumerate() {
-        if entry_index < b.source_entries_raw.len()
+        if label_offsets.is_none()
+            && entry_index < b.source_entries_raw.len()
             && b.source_entries_raw[entry_index].len() == entry_size
         {
             let r = &b.source_entries_raw[entry_index];
@@ -865,7 +946,10 @@ pub fn build_characterparam(b: &CharacterParamData) -> Result<Vec<u8>, String> {
                     "characterparam entry field offset out of range for entry_size".to_string(),
                 );
             }
-            if let Some(v) = entry.commands.get(&spec.hash) {
+            let label_offset = label_offsets
+                .as_ref()
+                .and_then(|offsets| offsets[entry_index].get(&spec.hash));
+            if let Some(v) = label_offset.or_else(|| entry.commands.get(&spec.hash)) {
                 raw[o..o + 4].copy_from_slice(&v.to_le_bytes());
             }
         }
@@ -882,9 +966,70 @@ pub fn build_characterparam(b: &CharacterParamData) -> Result<Vec<u8>, String> {
         field_specs,
         entry_ids: b.entries.iter().map(|entry| entry.entry_id).collect(),
         entries_raw,
-        trailing_data: b.trailing_data.clone(),
+        trailing_data,
     };
     build_param_binary(&file)
+}
+
+/// The file as `decode_labels` reads it: zeros up to the string pool, then the pool.
+fn pool_view(pool_start: usize, pool: &[u8]) -> Vec<u8> {
+    let mut file = vec![0u8; pool_start];
+    file.extend_from_slice(pool);
+    file
+}
+
+/// True when every decoded label is still the string at its stored offset once the pool sits
+/// at `pool_start` (no label was changed and the entry layout did not move the pool).
+fn labels_match_pool(b: &CharacterParamData, pool_start: usize) -> bool {
+    let file = pool_view(pool_start, &b.trailing_data);
+    b.entries.iter().all(|entry| {
+        entry.strings.iter().all(|(hash, label)| {
+            entry.commands.get(hash).is_some_and(|&offset| {
+                obf_decode_to_string(read_null_terminated(&file, offset as usize)) == *label
+            })
+        })
+    })
+}
+
+/// A new string pool with every entry's labels in entry order, action label first (the
+/// layout of the shipped files), and each entry's new label offsets. A label an entry does
+/// not carry decoded is read at its offset in the source layout (`header`); an offset that
+/// names no label there is an error.
+fn rebuild_label_pool(
+    b: &CharacterParamData,
+    pool_start: usize,
+) -> Result<(Vec<HashMap<u32, u32>>, Vec<u8>), String> {
+    let source_pool_start = trailing_data_offset(
+        b.header.commands_count as usize,
+        b.header.entry_count as usize,
+        b.header.entry_size as usize,
+    );
+    let source = pool_view(source_pool_start, &b.trailing_data);
+    let mut pool = Vec::new();
+    let mut offsets = Vec::with_capacity(b.entries.len());
+    for entry in &b.entries {
+        let mut entry_offsets = HashMap::new();
+        for &(hash, key) in LABEL_KEYS {
+            let label = match (entry.strings.get(&hash), entry.commands.get(&hash)) {
+                (Some(label), _) => label.clone(),
+                (None, Some(&offset)) => {
+                    let label = obf_decode_to_string(read_null_terminated(&source, offset as usize));
+                    if label.is_empty() {
+                        return Err(format!(
+                            "characterparam entry 0x{:08X}: {key}Offset {offset} names no label of the string pool; set {key}",
+                            entry.entry_id
+                        ));
+                    }
+                    label
+                }
+                (None, None) => continue,
+            };
+            entry_offsets.insert(hash, (pool_start + pool.len()) as u32);
+            pool.extend_from_slice(&obf_encode_from_string(&label));
+        }
+        offsets.push(entry_offsets);
+    }
+    Ok((offsets, pool))
 }
 
 #[cfg(test)]

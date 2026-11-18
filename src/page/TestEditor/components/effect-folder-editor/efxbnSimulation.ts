@@ -377,6 +377,7 @@ function spawnPositionAndDirection(
   position: [number, number, number];
   direction: [number, number, number];
   color: [number, number, number, number];
+  basis?: EfxbnSpawnBasis;
 } {
   const lengths = emitter.spawnFormLength;
   const spreadX = controlValue(emitter, plan, "spreadX", emitterProgress) * random.nextSigned();
@@ -384,6 +385,7 @@ function spawnPositionAndDirection(
   let position: [number, number, number] = [0, 0, 0];
   let direction: [number, number, number] = [0, 1, 0];
   let color: [number, number, number, number] = [1, 1, 1, 1];
+  let basis: EfxbnSpawnBasis | undefined;
 
   switch (emitter.spawnFormType) {
     case 1:
@@ -426,6 +428,31 @@ function spawnPositionAndDirection(
       direction = normalize3([position[0], 0, position[2]]);
       break;
     }
+    case 7: {
+      // OB efxSpawnParticleCommon3rd: dwords 22--25 choose spawn yaw, type 7 also draws
+      // pitch in [-pi/2, pi/2]. Dwords 26--29 (spawnForm2/3) independently set the
+      // direction's pitch/yaw; they never replace the spawn-position angles.
+      const start = controlValue(emitter, plan, "spawnForm0", emitterProgress);
+      const end = controlValue(emitter, plan, "spawnForm1", emitterProgress);
+      const yaw = start + (end - start) * random.nextUnit();
+      const pitch = (random.nextUnit() - 0.5) * Math.PI;
+      const radius = spawnFormRadius(emitter, lengths[0], random);
+      position = [Math.cos(pitch) * Math.sin(yaw) * radius, -Math.sin(pitch) * radius,
+        Math.cos(pitch) * Math.cos(yaw) * radius];
+      const directionPitch = controlValue(emitter, plan, "spawnForm2", emitterProgress);
+      const directionYaw = controlValue(emitter, plan, "spawnForm3", emitterProgress);
+      const sinPitch = Math.sin(directionPitch);
+      const cosPitch = Math.cos(directionPitch);
+      const sinYaw = Math.sin(directionYaw);
+      const cosYaw = Math.cos(directionYaw);
+      basis = {
+        x: [cosYaw, 0, -sinYaw],
+        y: [sinPitch * sinYaw, cosPitch, sinPitch * cosYaw],
+        z: [cosPitch * sinYaw, -sinPitch, cosPitch * cosYaw],
+      };
+      direction = [...basis.y];
+      break;
+    }
     case 4:
     case 8:
       position = [
@@ -451,10 +478,7 @@ function spawnPositionAndDirection(
       break;
     }
     default:
-      // Only `spawnFormType == 7` still lands here (186 emitters, 5.8%). The shader routes it
-      // through the same curve-driven angle path as forms 2 and 3, but it additionally evaluates
-      // the `spawnForm2` / `spawnForm3` curves, and what those two feed is not decoded yet —
-      // so this stays an explicit unproven fallback rather than a guessed shape.
+      // Preserve a bounded fallback for values outside the decoded native form domain.
       direction = normalize3([
         random.nextSigned(),
         random.nextSigned(),
@@ -485,6 +509,13 @@ function spawnPositionAndDirection(
     ],
     direction: normalize3(orientedDirection),
     color,
+    // Preserve all three columns: recovering a basis from its Y direction loses the sign
+    // of a negative pitch, changing local X/Z velocity even though Y still looks right.
+    basis: basis ? {
+      x: efxbnRotateByEulerXyz(rotateDirection(basis.x, spreadX, spreadY), emitterRotation),
+      y: efxbnRotateByEulerXyz(rotateDirection(basis.y, spreadX, spreadY), emitterRotation),
+      z: efxbnRotateByEulerXyz(rotateDirection(basis.z, spreadX, spreadY), emitterRotation),
+    } : undefined,
   };
 }
 
@@ -524,6 +555,7 @@ function simulateParticle(
         position: [0, 0, 0] as [number, number, number],
         direction: [0, 1, 0] as [number, number, number],
         color: [1, 1, 1, 1] as [number, number, number, number],
+        basis: undefined,
       };
   const position: [number, number, number] = [
     spawn.position[0] + target.positionOffset[0],
@@ -547,7 +579,7 @@ function simulateParticle(
   ];
   // `speedBase` is authored in the particle's spawn frame; the kinetic shader transforms it with
   // `dp4 r2.x, spawnSystemRow, speed` and adds the result to the stored position each frame.
-  const basis = efxbnSpawnBasis(spawn.direction);
+  const basis = spawn.basis ?? efxbnSpawnBasis(spawn.direction);
   let gravityVelocity = 0;
   let directionVelocity = 0;
   let elapsed = 0;

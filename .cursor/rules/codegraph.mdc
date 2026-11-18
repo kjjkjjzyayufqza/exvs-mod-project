@@ -9,7 +9,16 @@ This project has a CodeGraph MCP server (`codegraph_*` tools) configured. CodeGr
 
 ### When to prefer codegraph over native search
 
-Use codegraph for **structural** questions — what calls what, what would break, where is X defined, what is X's signature. Use native grep/read only for **literal text** queries (string contents, comments, log messages) or after you already have a specific file open.
+Use codegraph for **structural** questions — what calls what, what would break, where is X defined, what is X's signature. Use native grep/read for **literal text** queries (string contents, comments, log messages), when a file is already open, and whenever a codegraph call does not return.
+
+### Hang guard (mandatory)
+
+Several `codegraph serve --mcp` processes can stay alive together on this machine. They share one SQLite database (`.codegraph/codegraph.db`) and one named pipe. The main thread then stops answering, and the #850 watchdog kills and restarts it about every 60 seconds. An MCP `codegraph_explore` call never returns while that is happening. `.codegraph/daemon.log` shows `Main thread unresponsive for ~60s`. This Grok session only registers that one codegraph tool. The other names in the table below are not available here.
+
+- Do not open a task with an unbounded MCP codegraph call.
+- Probe with the shell, and stop it if it is still running after 15 seconds: `codegraph explore "<symbol>"`.
+- If that probe does not print a result, leave codegraph alone for the rest of the task and use grep/read.
+- Do not start a second codegraph call while one is still running.
 
 | Question | Tool |
 |---|---|

@@ -122,6 +122,47 @@ pub fn copy_template_info(template: &TemplateStage, info_dir: &Path) -> Result<u
     )
 }
 
+/// Largest grid count the generated border texture holds (`8 * grid + 16` px, clamped at 256).
+const MAX_BORDER_GRID: i64 = 30;
+
+/// `border_grid_num` whose frame (`200 * (grid - 1)` units) is nearest to a wall `width` wide.
+pub fn border_grid(width: f64) -> Result<i64, String> {
+    let grid = (width / 200.0).round() as i64 + 1;
+    if !(2..=MAX_BORDER_GRID).contains(&grid) {
+        return Err(format!("a {width:.0}-unit wall needs border grid {grid}, outside 2..={MAX_BORDER_GRID}"));
+    }
+    Ok(grid)
+}
+
+/// Size the generated border frame of a copied `graphic_param.csv` to the arena wall.
+///
+/// Over Boost projects a frame of `200 * (border_grid_num - 1)` units per axis around the stage
+/// centre (vsac27 `sub_14016A800`: the lines sit 3 px inside the 8 px margin of an
+/// `8 * grid + 16` px texture at 25 units per pixel; every shipped stage pairs grid 6 with a
+/// 1000-unit wall). Ports set the X / Z counts from the `border_hit.hkt` extent so the frame
+/// sits on the wall. Every other byte (CRLF layout included) is kept.
+pub fn fit_border_frame(info_dir: &Path, width_x: f64, width_z: f64) -> Result<(), String> {
+    let path = info_dir.join("graphic_param.csv");
+    let text = std::fs::read_to_string(&path).map_err(|error| format!("{}: {error}", path.display()))?;
+    let values = [("border_grid_num_x", border_grid(width_x)?), ("border_grid_num_y", border_grid(width_z)?)];
+    for (key, _) in values {
+        let rows = text.split("\r\n").filter(|line| line.starts_with(&format!("{key},"))).count();
+        if rows != 1 {
+            return Err(format!("{} has {rows} {key} rows, expected 1", path.display()));
+        }
+    }
+    let updated: Vec<String> = text
+        .split("\r\n")
+        .map(|line| {
+            values
+                .iter()
+                .find(|(key, _)| line.starts_with(&format!("{key},")))
+                .map_or_else(|| line.to_string(), |(key, grid)| format!("{key},{grid}"))
+        })
+        .collect();
+    std::fs::write(&path, updated.join("\r\n")).map_err(|error| format!("{}: {error}", path.display()))
+}
+
 /// Serialize the spawn plan as `plan_param.spbin`. The marker word is an
 /// integer in MBON and a float in Over Boost; its meaning is not mapped yet,
 /// so markers are written with 0.0 (the value most shipped markers use).
@@ -171,6 +212,15 @@ pub struct ObjectRow {
     pub cast_shadow: bool,
 }
 
+/// One Over Boost EFFECT placement row: a stationary effect created at load
+/// (`VDK_INITIAL_SPAWN TRUE`), looked up by the CRC-32 of the lower-case id.
+pub struct EffectRow {
+    pub effect_id: String,
+    pub position: [f32; 3],
+    pub rotation: [f32; 3],
+    pub scale: [f32; 3],
+}
+
 fn number(value: f32) -> String {
     format!("{value:?}")
 }
@@ -178,6 +228,15 @@ fn number(value: f32) -> String {
 /// `placement.csv` text (CRLF, like the shipped files): the SKY row first,
 /// then the objects.
 pub fn placement_csv(sky_object_number: usize, objects: &[ObjectRow]) -> String {
+    placement_csv_with_effects(sky_object_number, objects, &[])
+}
+
+/// `placement.csv` text with EFFECT rows after the objects.
+pub fn placement_csv_with_effects(
+    sky_object_number: usize,
+    objects: &[ObjectRow],
+    effects: &[EffectRow],
+) -> String {
     let mut lines = vec![format!(
         "VDK_TYPE,SKY,VDK_INITIAL_SPAWN,TRUE,VDK_POSITION_X,0.0,VDK_POSITION_Y,0.0,VDK_POSITION_Z,0.0,\
          VDK_ROTATION_X,0.0,VDK_ROTATION_Y,0.0,VDK_ROTATION_Z,0.0,VDK_PLACEMENT_NAME,,VDK_OBJECTNUMBER,{sky_object_number}"
@@ -195,6 +254,24 @@ pub fn placement_csv(sky_object_number: usize, objects: &[ObjectRow]) -> String 
             number(row.rotation[2]),
             row.object_number,
             if row.cast_shadow { "TRUE" } else { "FALSE" }
+        ));
+    }
+    for row in effects {
+        lines.push(format!(
+            "VDK_TYPE,EFFECT,VDK_INITIAL_SPAWN,TRUE,VDK_POSITION_X,{},VDK_POSITION_Y,{},VDK_POSITION_Z,{},\
+             VDK_ROTATION_X,{},VDK_ROTATION_Y,{},VDK_ROTATION_Z,{},VDK_PLACEMENT_NAME,,VDK_PROGRAMID,0,\
+             VDK_EFFECT_ID,{},VDK_EFFECT_TIME_OFFSET,0,VDK_SCALE_X,{},VDK_SCALE_Y,{},VDK_SCALE_Z,{},\
+             VDK_SE_ID,__NULL__,VDK_SE_TIME_OFFSET,0",
+            number(row.position[0]),
+            number(row.position[1]),
+            number(row.position[2]),
+            number(row.rotation[0]),
+            number(row.rotation[1]),
+            number(row.rotation[2]),
+            row.effect_id,
+            number(row.scale[0]),
+            number(row.scale[1]),
+            number(row.scale[2])
         ));
     }
     let mut text = lines.join("\r\n");

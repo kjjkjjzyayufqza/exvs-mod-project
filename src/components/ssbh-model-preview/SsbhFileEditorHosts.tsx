@@ -24,6 +24,7 @@ type SsbhFileEditorHostsProps = SsbhFileEditorHostProps & {
   /** Structure-JSON model folder names in order; index = folder_index. Enables SHL model resolution. */
   shlModelFolderNames?: string[];
   shlBodySlotRequired?: boolean;
+  shlStructureLocked?: boolean;
 };
 
 type GuardDialogProps = {
@@ -84,6 +85,7 @@ export function SsbhFileEditorHosts({
   viewportSuspend,
   shlModelFolderNames,
   shlBodySlotRequired = true,
+  shlStructureLocked = false,
 }: SsbhFileEditorHostsProps) {
   const { t } = useTranslation("ssbh-modals");
   return (
@@ -134,6 +136,7 @@ export function SsbhFileEditorHosts({
         onDraftChange={numatb.onDraftChange}
         onSave={numatb.onSave}
         onReset={numatb.onReset}
+        onImportNumdlbRows={numatb.onImportNumdlbRows}
         viewportSuspend={viewportSuspend}
       />
       <GuardDialog
@@ -176,6 +179,7 @@ export function SsbhFileEditorHosts({
         viewportSuspend={viewportSuspend}
         modelFolderNames={shlModelFolderNames}
         bodySlotRequired={shlBodySlotRequired}
+        structureLocked={shlStructureLocked}
       />
       <GuardDialog
         label={t("formats.shl")}

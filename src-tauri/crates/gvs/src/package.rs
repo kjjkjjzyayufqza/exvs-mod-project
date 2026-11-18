@@ -800,16 +800,17 @@ pub fn build_package_bytes(package_dir: &Path) -> Result<Vec<u8>> {
 }
 
 pub fn repack_package(package_dir: &Path, output: &Path) -> Result<RepackReport> {
-    let manifest = load_manifest(package_dir)?;
-    let archive = package_draft(package_dir)?.write_path(output)?;
-    let digest = sha256_file(output)?;
-    Ok(RepackReport {
-        output_path: output.to_string_lossy().into_owned(),
-        output_len: archive.total_len,
-        identical_to_source: manifest.source_sha256.as_ref().map(|source| *source == digest),
-        output_sha256: digest,
-        archive,
-    })
+    repack_package_with(package_dir, output, None, None)
+}
+
+/// Repack, keeping the game `archives/` tree read-only while allowing `mod_root`.
+pub fn repack_package_with(
+    package_dir: &Path,
+    output: &Path,
+    source_root: Option<&Path>,
+    mod_root: Option<&Path>,
+) -> Result<RepackReport> {
+    crate::model_validation::repack_verified(package_dir, output, source_root, false, mod_root)
 }
 
 /// Overwrite a member with the contents of `source_file`.

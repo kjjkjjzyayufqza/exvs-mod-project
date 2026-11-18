@@ -23,11 +23,34 @@ def backup_folder() -> Path:
     return folder
 
 
-def set_config(items: list[str]) -> list[str]:
-    """Apply `section.key=value` items; the first call of a session snapshots config.ini."""
+def snapshot_config() -> None:
+    """The first config change of a session keeps the original file for restore_config."""
     if not CONFIG_SNAPSHOT.exists():
         CONFIG_SNAPSHOT.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(CONFIG_FILE, CONFIG_SNAPSHOT)
+
+
+def set_section(section: str, values: dict[str, str]) -> list[str]:
+    """Write every key of one config.ini section, creating the section at the end of the file
+    when it is missing; keys of the section not in `values` are dropped."""
+    snapshot_config()
+    text = CONFIG_FILE.read_bytes().decode("utf-8", "surrogateescape")
+    newline = "\r\n" if "\r\n" in text else "\n"
+    body = "".join(f"{key} = {value}{newline}" for key, value in values.items())
+    header = re.search(rf"^\[{re.escape(section)}\][ \t]*\r?\n", text, re.M | re.I)
+    if header is None:
+        text = f"{text.rstrip(chr(13) + chr(10))}{newline}{newline}[{section}]{newline}{body}"
+    else:
+        end = re.compile(r"^\[", re.M).search(text, header.end())
+        stop = end.start() if end else len(text)
+        text = f"{text[:header.end()]}{body}{newline if end else ''}{text[stop:]}"
+    CONFIG_FILE.write_bytes(text.encode("utf-8", "surrogateescape"))
+    return [f"[{section}] {key} = {value}" for key, value in values.items()]
+
+
+def set_config(items: list[str]) -> list[str]:
+    """Apply `section.key=value` items; the first call of a session snapshots config.ini."""
+    snapshot_config()
     text = CONFIG_FILE.read_bytes().decode("utf-8", "surrogateescape")
     done = []
     for item in items:
@@ -40,16 +63,36 @@ def set_config(items: list[str]) -> list[str]:
 
 
 def replace_key(text: str, section: str, key: str, value: str) -> str:
+    """Set one key. A missing key goes right under its section header and a missing section at the end of the
+    file (the hook DLL's [home] keys are often absent, which means their defaults); the snapshot taken first
+    puts the file back on `config-restore`."""
+    newline = "\r\n" if "\r\n" in text else "\n"
     start = re.search(rf"^\[{re.escape(section)}\][ \t]*\r?$", text, re.M | re.I)
     if start is None:
-        raise KeyError(f"config.ini has no section [{section}]")
+        return f"{text.rstrip(chr(13) + chr(10))}{newline}{newline}[{section}]{newline}{key} = {value}{newline}"
     end = re.compile(r"^\[", re.M).search(text, start.end())
     stop = end.start() if end else len(text)
     line = re.compile(rf"^{re.escape(key)}[ \t]*=[^\r\n]*", re.M | re.I)
     match = line.search(text, start.end(), stop)
     if match is None:
-        raise KeyError(f"[{section}] has no key {key}")
+        line_end = text.find("\n", start.end())
+        if line_end < 0:
+            return f"{text}{newline}{key} = {value}{newline}"
+        return f"{text[:line_end + 1]}{key} = {value}{newline}{text[line_end + 1:]}"
     return f"{text[:match.start()]}{key} = {value}{text[match.end():]}"
+
+
+def read_key(section: str, key: str) -> str | None:
+    """Value of one config.ini key, or None when the section or the key is absent."""
+    text = CONFIG_FILE.read_bytes().decode("utf-8", "surrogateescape")
+    start = re.search(rf"^\[{re.escape(section)}\][ \t]*\r?$", text, re.M | re.I)
+    if start is None:
+        return None
+    end = re.compile(r"^\[", re.M).search(text, start.end())
+    stop = end.start() if end else len(text)
+    line = re.compile(rf"^{re.escape(key)}[ \t]*=[ \t]*([^\r\n]*)", re.M | re.I)
+    match = line.search(text, start.end(), stop)
+    return match.group(1).strip() if match else None
 
 
 def restore_config() -> str:

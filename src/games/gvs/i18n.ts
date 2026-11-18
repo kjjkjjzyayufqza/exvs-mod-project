@@ -16,7 +16,8 @@
 import { registerWorkspaceBundles } from "../ps4-common/i18n";
 import enUS from "./i18n/en-US.json";
 import zhCN from "./i18n/zh-CN.json";
+import jaJP from "./i18n/ja-JP.json";
 
 export const GVS_NAMESPACE = "gvs-workspace";
 
-registerWorkspaceBundles(GVS_NAMESPACE, { "en-US": enUS, "zh-CN": zhCN });
+registerWorkspaceBundles(GVS_NAMESPACE, { "en-US": enUS, "zh-CN": zhCN, "ja-JP": jaJP });

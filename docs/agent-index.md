@@ -26,7 +26,7 @@ Decision: `docs/adr/0011-autoload-contract-without-research-map.md`.
   - `tools/` — Python-based MSC bytecode toolchain (`mscdec.py`, `msclang.py`,
     `disasmlib.py`, `msc_core.py`, `msc_cfg.py`).
   - `src-tauri/` — Tauri Rust backend, including agent-facing CLIs `exvs2-json`
-    (`exvs2_json`) and `fhm2d-extract` (`fhm2d_extract`); see
+    (`exvs2_json`) and `fhm2d_tool extract` (`fhm2d_tool extract`); see
     [CLI Tools](#cli-tools-agent-facing).
   - `src/page/` — React page components. `TestEditor/` is the EXVS2 Workspace page
     (route `/`, MSC workspace and all pack editors); also `Extract/` (Single FHM2D),
@@ -284,6 +284,9 @@ Use `docs/` as the first source of project truth:
 - `docs/exvs2-json-cli.md` — `exvs2-json` CLI for EXVS2 binary resource
   inspection, scoped JSON-driven editing, and correlation JSON (implementation
   in `src-tauri/`).
+- `docs/exvs2-json-numatb-folder-merge-gap.md` — `exvs2-json` cannot take one
+  JSON file and merge a source model folder's `.numatb` entries into a target
+  folder's `.numatb`. Not implemented.
 - `docs/nuanmb-ath-helper-bone-policy.md` — homemade NUANMB must **not**
   author/edit/convert `ATH_*` helper bones; writer omits whole Transform
   nodes (NUHLPB + rest only). Code: `ssbh_motion_interchange/nuanmb.rs`.
@@ -292,7 +295,7 @@ Use `docs/` as the first source of project truth:
   critical shot fix**; also CompScale/Visibility shell + hygiene (no ATH /
   residual / wrong source); **full Translate on every bone** (omit-limb-T not
   required). Import FBX write path. Code: `ssbh_motion_interchange/nuanmb.rs`.
-- `docs/fhm2d-extract-cli.md` — `fhm2d-extract` CLI for unpacking OB `.fhm2d`
+- `docs/fhm2d-extract-cli.md` — `fhm2d_tool extract` CLI for unpacking OB `.fhm2d`
   with required `--type` / `--layout`; agent outputs must stay under `tmp/`
   (see `.cursor/rules/fhm2d-extract-artifacts.mdc`).
 - characterparam empirical field identity: `lockOnDistanceMax` +
@@ -324,6 +327,13 @@ Use `docs/` as the first source of project truth:
   Param Editor labels, Extract→Workspace).
 - `docs/param-editor-typed-labels-notes.md` — typed Param Editor list labels
   (kind-7 string/offset) and Extract-to-Workspace behavior.
+- `docs/agent-sessions/2026-11-11-gvs-rx78-body-load-crash.md` — GVS
+  RX-78 `body_normal` load crash. Confirmed cause is Nust `BaseColorMap`
+  (361) / `MetallicMap` (363) / `UseMetallicMap` (360); stock uses
+  `DiffuseMap` (30) and `SpecularMap` (31). Same `std::out_of_range` line
+  also came from a one-entry `.numdlb` material list and from SARM meshes
+  exported without an Armature modifier. Extra `colorSet0` matched the
+  stock layout gap and was falsified in game.
 - `docs/mbon-gvs/README.md` — isolated PS4 MBON / GVS workspaces: data init,
   single unpack / repack, repack changes into `<mod>/XX/HASH.bin` mod
   folders, name tables, `mbon_tool` / `gvs_tool` CLI. Decision record
@@ -336,7 +346,7 @@ Use `docs/` as the first source of project truth:
   TAURI and EXVS2-Audio-Editor, inventory of 159 slots and 135
   `character_list` rows.
 - `docs/mbon-gvs/pilot-voice-port-process.md` — how the GVS voice port was
-  built (`src-tauri/src/gvs/voice_port/`, `gvs_voice_port` CLI, GVS Voice
+  built (`src-tauri/src/gvs/voice_port/`, `gvs_tool voice-port` CLI, GVS Voice
   port tab, Audio Editor `--convert-bnsf-dir`), the 2026-10-17 run results and
   the `E:\XB\mod\gvs_voice` layout for later edits.
 - `docs/mbon-gvs/mission-scripts.md` — GVS mission scripts: `sceneidtable`
@@ -368,8 +378,18 @@ Use `docs/` as the first source of project truth:
   layouts, element kind → particle class map, emitter and particle field semantics,
   native anchors in MB `GAME_final.elf` and MBON, open questions toward EFXBN
   conversion. Read it before any ALEO/OELA effect work.
+- MBON (and MB) unit → Over Boost unit port: local skill and guide in
+  `local-note/skills/mbon-unit-port/` (`SKILL.md`, `guide.md`; local only, never
+  committed) — component map, the 13-step pipeline of the research tools in
+  `local-note/mbon-unit-port/tools/`, the in-game test loop, per-unit decisions,
+  rules from in-game failures, evidence practice, MB gaps.
+- `docs/mbon-native/README.md` — MBON eboot C++ classes from Itanium RTTI
+  (`tools/mbon_native_dump.py`, IDA headless): unit tasks
+  `GAM::CUnitManipulator*`, `CCmdAction*`, vtables, slot owners, PS4 RTTI
+  traps. Committed: metadata `class-catalog.tsv`; Hex-Rays listings stay in
+  gitignored `local/mbon-native/` (publisher code, `ACCEPTABLE_USE.md`).
 - `docs/mbon-gvs/stage-port.md` — MBON stage → Over Boost stage port
-  (`mbon_stage_port` CLI): stage list / package / manifest / VCL / STPP / STGP /
+  (`mbon_tool stage-port` CLI): stage list / package / manifest / VCL / STPP / STGP /
   object layouts, NUD vertex-clump fix, material recipes, `plan_param.spbin`
   mapping, in-game test plan. Handoff
   `docs/agent-sessions/2026-10-10-mbon-stage-port.md`.
@@ -415,6 +435,10 @@ Key design decisions:
   stack simulation to resolve script references.
 
 ## CLI Tools (Agent-Facing)
+
+Grouped executable inventory and every command: `docs/cli-tools.md`.
+Build all grouped executables from the root `app` Cargo package. PS4 native
+CLI implementations remain in their format libraries, with no OB dependency.
 
 ### `exvs2-json` (Cargo binary: `exvs2_json`)
 
@@ -481,28 +505,28 @@ cargo build --bin exvs2_json
 JSON output envelope always sets `"tool": "exvs2-json"`. Reuses the same Rust
 parsers as the desktop editor backend.
 
-### `fhm2d-extract` (Cargo binary: `fhm2d_extract`)
+### `fhm2d_tool extract` (Cargo binary: `fhm2d_tool`)
 
 Standalone OB `.fhm2d` unpacker with **required** `--type` naming and explicit
 `--layout folder|flat`. Same thin-bin + library CLI core pattern as `exvs2-json`.
 Prefer this CLI for agent-side FHM2D unpack; do not use legacy
-`fhm2d_extract_folder` unless the user asks.
+`fhm2d_tool folder` unless the user asks.
 
 | Item | Path |
 |------|------|
 | Full spec | `docs/fhm2d-extract-cli.md` |
 | CLI core | `src-tauri/src/fhm2d_extract_cli/` |
-| Binary entry | `src-tauri/src/bin/fhm2d_extract.rs` |
+| Binary entry | `src-tauri/src/bin/fhm2d_tool.rs` |
 | Extract engine | `src-tauri/src/format/fhm2d.rs` |
 | Integration tests | `src-tauri/tests/fhm2d_extract_cli_test.rs` |
-| Debug executable (agent default) | `src-tauri/target/debug/fhm2d_extract.exe` |
+| Debug executable (agent default) | `src-tauri/target/debug/fhm2d_tool.exe` (`extract` subcommand) |
 | Artifact isolation rule | `.cursor/rules/fhm2d-extract-artifacts.mdc` |
 
 **Agent build policy (mandatory):** Debug only. See
 `.cursor/rules/no-release-builds.mdc` and `.cursor/rules/custom-rules.mdc` §7a.
 
 **Artifact location policy (mandatory):** Every persisted artifact created while
-preparing, running, or validating `fhm2d-extract` must be placed under the
+preparing, running, or validating `fhm2d_tool extract` must be placed under the
 repository-root `tmp/` directory. Prefer a task-scoped directory such as
 `tmp/fhm2d-extract/<task>/`. This includes `--output` extract folders, sibling
 `*_structure.json`, `meta.bin`, redirected logs, reports, and temporary
@@ -515,16 +539,16 @@ requests that path. Paths are relative to the current working directory: use
 **Run** (from `src-tauri/`; **debug only**):
 
 ```powershell
-cargo build --bin fhm2d_extract
+cargo build --bin fhm2d_tool
 $task = "..\tmp\fhm2d-extract\<task>"
 New-Item -ItemType Directory -Force $task | Out-Null
-.\target\debug\fhm2d_extract.exe "<source.fhm2d>" `
+.\target\debug\fhm2d_tool.exe extract "<source.fhm2d>" `
   --output "$task\pack" `
   --type motion `
   --layout folder `
   2>&1 | Tee-Object -FilePath "$task\extract.log"
 # flat example:
-.\target\debug\fhm2d_extract.exe "<source.fhm2d>" -o "$task\pack_flat" -t character -l flat
+.\target\debug\fhm2d_tool.exe extract "<source.fhm2d>" -o "$task\pack_flat" -t character -l flat
 ```
 
 **Required flags (no silent defaults):** `--type` / `-t` and `--layout` / `-l`
@@ -550,12 +574,13 @@ Current project rule entry points:
 - Target version scope: `.cursor/rules/version-scope.mdc`
 - GPT fast verification: `.cursor/rules/gpt-fast-verification.mdc`
 - `exvs2-json` artifact isolation: `.cursor/rules/exvs2-json-artifacts.mdc`
-- `fhm2d-extract` artifact isolation: `.cursor/rules/fhm2d-extract-artifacts.mdc`
+- `fhm2d_tool extract` artifact isolation: `.cursor/rules/fhm2d-extract-artifacts.mdc`
 - No release builds: `.cursor/rules/no-release-builds.mdc`
 - Rust warnings: `.cursor/rules/rust-no-warnings.mdc`
 - English-only GitHub release notes: `.cursor/rules/release-notes-english.mdc`
 - MSC research cluster routing: `.cursor/rules/msc-research-index.mdc`
 - EXVS2-POC notes stay local: `.cursor/rules/exvs2-poc-local-only.mdc`
+- Sibling local workspaces (hook DLL, GUI research, UI design kit, unpacked mod tree) and what to read in each: `local-note/workspace-index.md` (local only, never committed)
 - Homemade NUANMB motion clock: `.cursor/rules/msc-homemade-motion-clock.mdc`
 - Cross-agent hub: `AGENTS.md`
 - Same contract, also loaded by filename: `CLAUDE.md`, `GEMINI.md`, `.github/copilot-instructions.md`
@@ -567,8 +592,12 @@ Project skills (domain):
 - MSC research cluster index: `.cursor/skills/msc-research-index/SKILL.md`
 - MSC evidence grading + in-game audit: `.cursor/skills/msc-ingame-audit/SKILL.md`
 - AI-driven game test (launch, drive and read the game yourself, background by default): `.cursor/skills/ai-game-test/SKILL.md`; design note `docs/ai-game-test.md`
+- Mod weapon / funnel / shield trajectory preview (spec JSON -> option comparison PNG + HTML player): `.cursor/skills/mod-trajectory-preview/SKILL.md`; per-unit specs and decisions stay local in `local-note/mod-preview/` (index `README.md`)
 - Mission script slots, map, BGM, and win flags: `.cursor/skills/mission-script-msc/SKILL.md`
 - FHM2D stage pack/extract: `.cursor/skills/fhm2d-format/SKILL.md`
+- MBON / MB unit port to OB: `local-note/skills/mbon-unit-port/SKILL.md` (local only)
+- Unit body_px registration, runtime selection and inherited equipment: `.cursor/skills/exvs-unit-body-px-pack/SKILL.md`
+- Coupled motion/body precedents and native vernier/dust: `.cursor/skills/msc-research-index/references/age2-phoenix-integration.md` and `references/vernier-dust.md` in that skill; reusable gates are `tools/check_fhm2d_structure.py` and `tools/check_vernier_bindings.py`.
 - Stage numatb color-only materials: `.cursor/skills/exvs-stage-numatb/SKILL.md`
 - Tauri large binary IPC: `.cursor/skills/tauri-ipc-large-binary/SKILL.md`
 - Body/wing motion FBX split export: `.cursor/skills/exvs2-body-wing-fbx-export/SKILL.md`
@@ -604,20 +633,20 @@ Project skills (domain):
   `python .\tools\check_msc_opaque_func_ptrs.py "<file>" --fix --write`.
   Full bug report: `docs/agent-sessions/2026-08-13-msc-0c-function-pointer-offset-bug.md`.
 - **MSC action shape is corpus-measured, not opinion.** After editing any `2.c`,
-  run `python .	ools\check_msc_action_shape.py "<modified 2.c>"`. It errors only
+  run `python .\tools\check_msc_action_shape.py "<modified 2.c>"`. It errors only
   on invariants with zero counterexamples across 538 vanilla units / 1881 action
   bodies: `callFunc3` at most once per action body, its argument a bare function
   identifier defined in the same file, no `callFunc` / `callFunc2` / `set_main`
   in an action body, and `func_586()` before the first `global676` write.
   Everything else is an informational note, because vanilla violates it.
   Before writing down any new MSC prohibition, look for counterexamples with
-  `python .	ools\check_msc_action_shape.py --corpus-report --scan-dir E:\XB\mod msc`.
+  `python .\tools\check_msc_action_shape.py --corpus-report --scan-dir E:\XB\mod msc`.
 - **Every decompiled `X.c` carries a reading contract banner.** `mscdec.py` emits
   it; it is comment-only, so the compiled bytecode is byte-identical (verified by
   recompiling a stamped and an unstamped copy of the same file). Do not delete it
   — skills and rules stay in this harness, but the banner travels with the file to
   any external model. Stamp older files with
-  `python .	ools\msc_ai_header.py --stamp "<X.c>"`; verify with `--check`.
+  `python .\tools\msc_ai_header.py --stamp "<X.c>"`; verify with `--check`.
   The full paste-able version is `docs/msc-research/MSC_AI_PRIMER.md`.
 - When adding symbols to MSC decompiled `X.c` files, work as a reverse engineer:
   preserve existing decompiler names when reading old code, but never invent new

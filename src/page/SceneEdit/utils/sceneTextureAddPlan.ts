@@ -38,6 +38,8 @@ export interface AnalyzedAddCandidate {
   duplicateReason: DuplicateReason | null;
   /** The existing/earlier texture name this candidate collides with. */
   duplicateOf: string | null;
+  /** A format adapter can retain an existing payload without supporting replacement. */
+  replaceBlockedReason?: string;
 }
 
 export type InternalNameReader = (path: string) => Promise<string | null>;
@@ -192,6 +194,7 @@ export async function analyzeTextureAddCandidates(
 export function isReplaceableDuplicate(candidate: AnalyzedAddCandidate): boolean {
   return (
     candidate.duplicate &&
+    !candidate.replaceBlockedReason &&
     candidate.duplicateReason !== null &&
     candidate.duplicateReason !== "batch-duplicate"
   );
@@ -220,6 +223,7 @@ export function findTextureEntryForDuplicate(
 /** Human-readable explanation for a duplicate candidate. */
 export function describeDuplicate(candidate: AnalyzedAddCandidate): string {
   if (!candidate.duplicate) return "";
+  if (candidate.replaceBlockedReason) return candidate.replaceBlockedReason;
   const target = candidate.duplicateOf ?? "an existing texture";
   switch (candidate.duplicateReason) {
     case "internal-name":

@@ -37,6 +37,7 @@ function TextureList({ items }: { items: string[] }) {
 }
 
 type UnitModelSourceValidationPreviewProps = {
+  type?: "exvs2" | "gvs";
   validation: UnitModelSourceValidation;
   /** True when a model with this name already exists in the package (add would be rejected). */
   duplicateName?: boolean;
@@ -53,6 +54,7 @@ export function UnitModelSourceValidationPreview({
   duplicateName = false,
   mode = "add",
   texturePlan = null,
+  type = "exvs2",
 }: UnitModelSourceValidationPreviewProps) {
   const { t } = useTranslation("unit-source-tree");
   const copied = texturePlan?.copiedFromSource ?? validation.sourceTexturesFound;
@@ -126,7 +128,7 @@ export function UnitModelSourceValidationPreview({
 
       <p className="flex items-start gap-1.5 text-[10px] text-muted-foreground">
         <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
-        {createsEmptyNuhlpb
+        {type === "gvs" ? t("validation.nuhlpb.gvs", { defaultValue: "GVS helper members remain independent. Import does not create an EXVS2 empty helper." }) : createsEmptyNuhlpb
           ? validation.ignoredSourceNuhlpb
             ? t("validation.nuhlpb.addIgnored")
             : t("validation.nuhlpb.add")

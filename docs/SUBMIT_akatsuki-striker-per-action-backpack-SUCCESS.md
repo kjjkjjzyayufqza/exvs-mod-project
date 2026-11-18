@@ -32,7 +32,7 @@ records 32 B: modelId, modelType, folderIndex, slotIndex, w0, w3, u4, u5
 [5] 0xC8037486 type=3 folder=6 slot=1 w0=6   ★ Shiranui backpack (added by us)
 ```
 
-- `folderIndex` was confirmed to be **the name of the packed `0\0\<N>\` sub-directory** (checked by unpacking with `fhm2d_extract.exe -t character -l folder`): in this pack `0\0\6` = `wep_shiranui00`.
+- `folderIndex` was confirmed to be **the name of the packed `0\0\<N>\` sub-directory** (checked by unpacking with `fhm2d_tool.exe extract -t character -l folder`): in this pack `0\0\6` = `wep_shiranui00`.
 - `+0x0C` was set to 7 (= record count + 1); `+0x10` was left at the pack's own value (`0x3F5A73D4`, which is also the 5th argument of every `sys_4B(0x2, …)` call in this pack).
 - Consistent with the earlier analysis: **no other table needs to be synchronised**; `modelId` is just a key.
 
@@ -156,5 +156,5 @@ The same two entries were fixed in `akzmodel_structure.json`. After the fix, the
 Unpack command used for verification:
 
 ```
-fhm2d_extract.exe <pkg> -o <dir> -t character -l folder 2> stderr.txt
+fhm2d_tool.exe extract <pkg> -o <dir> -t character -l folder 2> stderr.txt
 ```

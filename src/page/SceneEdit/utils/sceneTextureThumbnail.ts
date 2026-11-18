@@ -123,6 +123,11 @@ export async function ensureSceneTextureThumbnailDataUrl(
 
   const task = (async () => {
     try {
+      if (decodeContext.resolvePreviewDataUrl) {
+        const dataUrl = await decodeContext.resolvePreviewDataUrl(path, THUMB_MAX_DIM);
+        thumbnailCache.set(key, dataUrl);
+        return dataUrl;
+      }
       const rgba = await decodeSceneNutexbRgba(path, decodeContext);
       const dataUrl = rgbaToPngDataUrl(rgba.width, rgba.height, rgba.rgba, THUMB_MAX_DIM);
       thumbnailCache.set(key, dataUrl);
@@ -149,6 +154,12 @@ export async function resolveSceneTexturePreviewDataUrl(
   const previewKey = cacheKeyForPath(path, PREVIEW_MAX_DIM);
   const cachedPreview = previewCache.get(previewKey);
   if (cachedPreview) return cachedPreview;
+
+  if (decodeContext.resolvePreviewDataUrl) {
+    const dataUrl = await decodeContext.resolvePreviewDataUrl(path, PREVIEW_MAX_DIM);
+    previewCache.set(previewKey, dataUrl);
+    return dataUrl;
+  }
 
   let rgba = extractRgbaFromTextureData(lookupSceneTextureData(textureDataMap, path));
   if (!rgba) {

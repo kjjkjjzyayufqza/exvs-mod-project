@@ -297,6 +297,22 @@ export interface GvsModelBundleView {
   features: GvsOtherFeature[];
 }
 
+export interface GvsUnitModelIssue {
+  phase: string;
+  path: string | null;
+  message: string;
+}
+
+/** GVS package validation; never an EXVS2 FHM2D validation result. */
+export interface GvsUnitModelValidation {
+  format: "gvs";
+  valid: boolean;
+  errors: GvsUnitModelIssue[];
+  warnings: GvsUnitModelIssue[];
+  counts: { files: number; models: number; params: number; motions: number; msc: number; other: number };
+  checkedBytes: number;
+}
+
 export interface GvsParamTable {
   index: number;
   member: string;

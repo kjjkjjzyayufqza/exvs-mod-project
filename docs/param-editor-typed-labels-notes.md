@@ -19,7 +19,7 @@
 
 **Decode rules**
 
-1. Prefer already-decoded **strings** (`actionLabel` / `resourceLabel`, as speedparam JSON emits).
+1. Prefer already-decoded **strings** (`actionLabel` / `resourceLabel`, as speedparam / armsparam JSON emits; characterparam JSON emits them too, next to the raw `*Offset` keys, since 2026-10-23).
 2. Else accept string values under `actionLabelOffset` / `resourceLabelOffset` names.
 3. Else, if `fileBytes` provided, treat numeric kind-7 values as **absolute file offsets** into the obfuscated trailing pool (characterparam path). Rebuild file view: zeros through entry region + `trailingData` at `entriesEnd`.
 

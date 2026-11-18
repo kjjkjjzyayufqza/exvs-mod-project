@@ -14,6 +14,14 @@ autobins = false
 autoexamples = false
 autotests = false
 
+[[test]]
+name = "gvs_shl_extreme_test"
+path = "tests/gvs_shl_extreme_test.rs"
+
+[[test]]
+name = "gvs_directory_role_test"
+path = "tests/gvs_directory_role_test.rs"
+
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
 [features]
@@ -59,24 +67,8 @@ test = false
 required-features = ["legacy-cli-tools"]
 
 [[bin]]
-name = "debug_hkt_to_obj"
-path = "legacy-bin/debug_hkt_to_obj.rs"
-test = false
-required-features = ["legacy-cli-tools"]
-
-[[bin]]
 name = "exvs2_json"
 path = "src/bin/exvs2_json.rs"
-test = false
-
-[[bin]]
-name = "fhm2d_extract"
-path = "src/bin/fhm2d_extract.rs"
-test = false
-
-[[bin]]
-name = "mbon_stage_port"
-path = "src/bin/mbon_stage_port.rs"
 test = false
 
 [[bin]]
@@ -85,73 +77,8 @@ path = "src/bin/ale_port.rs"
 test = false
 
 [[bin]]
-name = "gvs_voice_port"
-path = "src/bin/gvs_voice_port.rs"
-test = false
-
-[[bin]]
-name = "fhm2d_extract_folder"
-path = "legacy-bin/fhm2d_extract_folder.rs"
-test = false
-required-features = ["legacy-cli-tools"]
-
-[[bin]]
-name = "fhm2d_named_tree"
-path = "legacy-bin/fhm2d_named_tree.rs"
-test = false
-required-features = ["legacy-cli-tools"]
-
-[[bin]]
-name = "gen_hkt_from_import"
-path = "legacy-bin/gen_hkt_from_import.rs"
-test = false
-required-features = ["legacy-cli-tools"]
-
-[[bin]]
-name = "gen_hkt_variants"
-path = "legacy-bin/gen_hkt_variants.rs"
-test = false
-required-features = ["legacy-cli-tools"]
-
-[[bin]]
-name = "gen_simple_hkt"
-path = "legacy-bin/gen_simple_hkt.rs"
-test = false
-required-features = ["legacy-cli-tools"]
-
-[[bin]]
-name = "hkt_compress_compare"
-path = "legacy-bin/hkt_compress_compare.rs"
-test = false
-required-features = ["legacy-cli-tools"]
-
-[[bin]]
-name = "hkt_xml_to_obj"
-path = "legacy-bin/hkt_xml_to_obj.rs"
-test = false
-required-features = ["legacy-cli-tools"]
-
-[[bin]]
-name = "perf_preview_hkt"
-path = "legacy-bin/perf_preview_hkt.rs"
-test = false
-required-features = ["legacy-cli-tools"]
-
-[[bin]]
-name = "stage_texture_roundtrip_check"
-path = "legacy-bin/stage_texture_roundtrip_check.rs"
-test = false
-required-features = ["legacy-cli-tools"]
-
-[[bin]]
 name = "force_stage_sample"
 path = "legacy-bin/force_stage_sample.rs"
-test = false
-required-features = ["legacy-cli-tools"]
-
-[[bin]]
-name = "unit_model_repack_roundtrip"
-path = "legacy-bin/unit_model_repack_roundtrip.rs"
 test = false
 required-features = ["legacy-cli-tools"]
 
@@ -167,7 +94,100 @@ path = "legacy-bin/msclang.rs"
 test = false
 required-features = ["legacy-cli-tools"]
 
+[[bin]]
+name = "fhm2d_tool"
+path = "src/bin/fhm2d_tool.rs"
+test = false
+
+[[bin]]
+name = "gvs_tool"
+path = "src/bin/gvs_tool.rs"
+test = false
+
+[[bin]]
+name = "mbon_tool"
+path = "src/bin/mbon_tool.rs"
+test = false
+
+[[bin]]
+name = "hkt_tool"
+path = "src/bin/hkt_tool.rs"
+test = false
+
+[[bin]]
+name = "asset_check"
+path = "src/bin/asset_check.rs"
+test = false
+
 # Default `cargo test` suite (agent-facing CLIs only — keep this list short).
+[[test]]
+name = "force_formats_test"
+path = "tests/force_formats_test.rs"
+
+[[test]]
+name = "force_effect_conversion_test"
+path = "tests/force_effect_conversion_test.rs"
+
+[[test]]
+name = "force_msc_execution_test"
+path = "tests/force_msc_execution_test.rs"
+
+[[test]]
+name = "force_msc_bindings_test"
+path = "tests/force_msc_bindings_test.rs"
+
+[[test]]
+name = "force_effect_render_test"
+path = "tests/force_effect_render_test.rs"
+
+[[test]]
+name = "force_efxbn_compile_test"
+path = "tests/force_efxbn_compile_test.rs"
+
+[[test]]
+name = "force_efxbn_profile_test"
+path = "tests/force_efxbn_profile_test.rs"
+
+[[test]]
+name = "force_effect_clock_test"
+path = "tests/force_effect_clock_test.rs"
+
+[[test]]
+name = "force_effect_shader_test"
+path = "tests/force_effect_shader_test.rs"
+
+[[test]]
+name = "force_msc_ob_test"
+path = "tests/force_msc_ob_test.rs"
+
+[[test]]
+name = "force_native_reloc_test"
+path = "tests/force_native_reloc_test.rs"
+
+[[test]]
+name = "force_arm_test"
+path = "tests/force_arm_test.rs"
+
+[[test]]
+name = "force_arm_decode_test"
+path = "tests/force_arm_decode_test.rs"
+
+[[test]]
+name = "force_arm_native_session_test"
+path = "tests/force_arm_native_session_test.rs"
+
+[[test]]
+name = "force_effect_update_test"
+path = "tests/force_effect_update_test.rs"
+
+[[test]]
+name = "force_effect_lifecycle_test"
+path = "tests/force_effect_lifecycle_test.rs"
+
+[[test]]
+name = "force_msc_ob_native_test"
+path = "tests/force_msc_ob_native_test.rs"
+
 [[test]]
 name = "scene_nutexb_png_cache_test"
 path = "tests/scene_nutexb_png_cache_test.rs"
@@ -181,8 +201,16 @@ name = "msc_toolchain_tdd_test"
 path = "tests/msc_toolchain_tdd_test.rs"
 
 [[test]]
+name = "gvs_msc_extreme_test"
+path = "tests/gvs_msc_extreme_test.rs"
+
+[[test]]
 name = "replace_unit_model_numshb"
 path = "tests/replace_unit_model_numshb.rs"
+
+[[test]]
+name = "import_scene_tangents_test"
+path = "tests/import_scene_tangents_test.rs"
 
 [[test]]
 name = "unit_model_weapon_icons_test"
@@ -191,6 +219,10 @@ path = "tests/unit_model_weapon_icons_test.rs"
 [[test]]
 name = "exvs2_json_cli_test"
 path = "tests/exvs2_json_cli_test.rs"
+
+[[test]]
+name = "characterparam_labels_test"
+path = "tests/characterparam_labels_test.rs"
 
 [[test]]
 name = "chrsysparam_format_test"
@@ -263,6 +295,14 @@ path = "tests/voice_order_table_format_test.rs"
 [[test]]
 name = "gvs_voice_port_test"
 path = "tests/gvs_voice_port_test.rs"
+
+[[test]]
+name = "gvs_model_editor_native_test"
+path = "tests/gvs_model_editor_native_test.rs"
+
+[[test]]
+name = "gvs_unit_model_modding_test"
+path = "tests/gvs_unit_model_modding_test.rs"
 
 [[test]]
 name = "voice_category_table_format_test"
@@ -349,6 +389,10 @@ name = "effect_folder_packer_order_test"
 path = "tests/effect_folder_packer_order_test.rs"
 
 [[test]]
+name = "effect_folder_validation_test"
+path = "tests/effect_folder_validation_test.rs"
+
+[[test]]
 name = "fhm2d_pack_order_test"
 path = "tests/fhm2d_pack_order_test.rs"
 
@@ -380,6 +424,7 @@ required-features = ["motion-tests"]
 tauri-build = { version = "2.6.1", features = [] }
 
 [dependencies]
+nus3audio = "=1.2.0"
 serde_json = { version = "1.0", features = ["preserve_order"] }
 serde = { version = "1.0", features = ["derive"] }
 clap = { version = "4", features = ["derive"] }
@@ -432,12 +477,25 @@ rayon = "1.10"
 chull = "0.2.4"
 sha1 = "0.10"
 sha2 = "0.10"
+yaxpeax-arm = { version = "=0.5.0", default-features = false, features = ["std", "fmt", "non-exhaustive-enums"] }
+yaxpeax-arch = { version = "=0.3.3", default-features = false, features = ["std"] }
 
 # Isolated PS4 workspaces (MBON / GVS). They never import OB modules and OB
 # modules never import them; see docs/adr/0010-mbon-gvs-isolated-workspaces.md.
 exvs_ps4_common = { path = "crates/ps4_common" }
 exvs_mbon = { path = "crates/mbon" }
 exvs_gvs = { path = "crates/gvs" }
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "=0.61.3", default-features = false, features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Direct3D",
+    "Win32_Graphics_Direct3D11",
+    "Win32_Graphics_Dxgi",
+    "Win32_Graphics_Dxgi_Common",
+    "Win32_Security",
+    "Win32_System_JobObjects",
+] }
 
 [workspace]
 members = ["crates/ps4_common", "crates/mbon", "crates/gvs"]
@@ -473,6 +531,18 @@ strip = true
 
 
 [[example]]
+name = "pack_body_px"
+path = "examples/pack_body_px.rs"
+
+[[example]]
+name = "strip_age2_px_kata_skin"
+path = "examples/strip_age2_px_kata_skin.rs"
+
+[[example]]
+name = "pack_phoenix_funnel"
+path = "examples/pack_phoenix_funnel.rs"
+
+[[example]]
 name = "repack_fhm2d"
 path = "examples/repack_fhm2d.rs"
 
@@ -506,6 +576,16 @@ path = "examples/nuanmb_compare_two.rs"
 required-features = ["nuanmb-examples"]
 
 [[example]]
+name = "fix_age2_phoenix_shoulders_neck"
+path = "examples/fix_age2_phoenix_shoulders_neck.rs"
+required-features = ["nuanmb-examples"]
+
+[[example]]
+name = "patch_age2_phoenix_neck"
+path = "examples/patch_age2_phoenix_neck.rs"
+required-features = ["nuanmb-examples"]
+
+[[example]]
 name = "nuanmb_pack_for_game"
 path = "examples/nuanmb_pack_for_game.rs"
 required-features = ["nuanmb-examples"]
@@ -534,6 +614,82 @@ required-features = ["nuanmb-examples"]
 name = "nuanmb_stockify_flags"
 path = "examples/nuanmb_stockify_flags.rs"
 required-features = ["nuanmb-examples"]
+
+[[test]]
+name = "force_msc_controller_test"
+path = "tests/force_msc_controller_test.rs"
+
+[[test]]
+name = "force_dxbc_test"
+path = "tests/force_dxbc_test.rs"
+
+[[test]]
+name = "force_effect_compute_test"
+path = "tests/force_effect_compute_test.rs"
+
+[[test]]
+name = "force_arm_continuation_test"
+path = "tests/force_arm_continuation_test.rs"
+
+[[test]]
+name = "force_effect_host_test"
+path = "tests/force_effect_host_test.rs"
+
+[[test]]
+name = "force_effect_motion_test"
+path = "tests/force_effect_motion_test.rs"
+
+[[test]]
+name = "force_input_stream_test"
+path = "tests/force_input_stream_test.rs"
+
+[[test]]
+name = "force_software_worker_test"
+path = "tests/force_software_worker_test.rs"
+
+[[test]]
+name = "force_effect_draw_test"
+path = "tests/force_effect_draw_test.rs"
+
+[[test]]
+name = "force_effect_color_test"
+path = "tests/force_effect_color_test.rs"
+
+[[test]]
+name = "force_effect_pipeline_test"
+path = "tests/force_effect_pipeline_test.rs"
+
+[[test]]
+name = "force_effect_program_test"
+path = "tests/force_effect_program_test.rs"
+
+[[test]]
+name = "force_nushdb_test"
+path = "tests/force_nushdb_test.rs"
+
+[[test]]
+name = "force_native_lift_test"
+path = "tests/force_native_lift_test.rs"
+
+[[test]]
+name = "force_audio_test"
+path = "tests/force_audio_test.rs"
+
+[[test]]
+name = "force_motion_test"
+path = "tests/force_motion_test.rs"
+
+[[test]]
+name = "force_texture_test"
+path = "tests/force_texture_test.rs"
+
+[[test]]
+name = "gvs_texture_registration_test"
+path = "tests/gvs_texture_registration_test.rs"
+
+[[test]]
+name = "gvs_static_mesh_stage_test"
+path = "tests/gvs_static_mesh_stage_test.rs"
 
 [[example]]
 name = "nuanmb_sparse_uncompressed"
@@ -590,5 +746,14 @@ name = "nuanmb_dump_rot_hdr"
 path = "examples/nuanmb_dump_rot_hdr.rs"
 required-features = ["nuanmb-examples"]
 
+[[example]]
+name = "nuanmb_splice_neck_rotate"
+path = "examples/nuanmb_splice_neck_rotate.rs"
+required-features = ["nuanmb-examples"]
 
 
+
+
+[[test]]
+name = "gvs_write_coordination_test"
+path = "tests/gvs_write_coordination_test.rs"

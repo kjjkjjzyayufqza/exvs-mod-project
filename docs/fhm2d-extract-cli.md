@@ -1,8 +1,10 @@
-# FHM2D Extract CLI (`fhm2d-extract`)
+# FHM2D Tool CLI (`fhm2d_tool`)
 
-Standalone CLI for unpacking OB `.fhm2d` archives with **required** naming type
+The `extract` command unpacks OB `.fhm2d` archives with **required** naming type
 and explicit **folder** / **flat** disk layout. Mirrors the thin-bin + library
-CLI core pattern used by `exvs2-json`.
+CLI core pattern used by `exvs2-json`. The same executable also provides
+`folder` for the legacy positional interface and `tree` for a read-only named
+stage tree. See [all grouped tools](cli-tools.md).
 
 Cross-agent hub: `AGENTS.md` · Artifact rule:
 `.cursor/rules/fhm2d-extract-artifacts.mdc` · Global: custom-rules §7c.
@@ -10,16 +12,16 @@ Cross-agent hub: `AGENTS.md` · Artifact rule:
 | Path | Role |
 |------|------|
 | `src-tauri/src/fhm2d_extract_cli/` | Shared CLI core (args, usage, run) |
-| `src-tauri/src/bin/fhm2d_extract.rs` | Binary entry |
+| `src-tauri/src/bin/fhm2d_tool.rs` | Binary entry |
 | `src-tauri/src/format/fhm2d.rs` | Extract + naming + write layout |
 | `src-tauri/tests/fhm2d_extract_cli_test.rs` | Integration tests |
-| `src-tauri/target/debug/fhm2d_extract.exe` | Agent default binary |
+| `src-tauri/target/debug/fhm2d_tool.exe` | Grouped executable; use `extract` |
 
 ## Agent policy (mandatory)
 
 1. **Prefer this CLI** for terminal / agent unpack of OB `.fhm2d`. Do not use
-   legacy `fhm2d_extract_folder` unless the user asks (`legacy-cli-tools`).
-2. **Debug only** for normal work: `cargo build --bin fhm2d_extract` (no
+   legacy `fhm2d_tool folder` unless the user asks. All four commands (`extract`, `folder`, `tree`, `pack`) are available in the default build.
+2. **Debug only** for normal work: `cargo build --bin fhm2d_tool` (no
    `--release` unless the user requests it).
 3. **All outputs under `tmp/`**: every persisted artifact from preparing,
    running, or validating this CLI must go under the repository-root `tmp/`
@@ -37,19 +39,19 @@ redirected stdout/stderr logs, reports, diffs, and temporary fixtures.
 From `src-tauri/` (debug only for normal agent work):
 
 ```powershell
-cargo build --bin fhm2d_extract
-cargo run --bin fhm2d_extract -- --help
+cargo build --bin fhm2d_tool
+cargo run --bin fhm2d_tool -- extract --help
 
 $task = "..\tmp\fhm2d-extract\<task>"
 New-Item -ItemType Directory -Force $task | Out-Null
 
-.\target\debug\fhm2d_extract.exe "<source.fhm2d>" `
+.\target\debug\fhm2d_tool.exe extract "<source.fhm2d>" `
   --output "$task\pack" `
   --type motion `
   --layout folder `
   2>&1 | Tee-Object -FilePath "$task\extract.log"
 
-.\target\debug\fhm2d_extract.exe "<source.fhm2d>" `
+.\target\debug\fhm2d_tool.exe extract "<source.fhm2d>" `
   -o "$task\pack_flat" `
   -t character `
   -l flat
@@ -97,5 +99,16 @@ Layout is independent of type: any type can use folder or flat.
   to configured workspace/extract folders, not this agent `tmp/` policy.
 - Stage SceneEdit rename extract and unit-model regroup extract are separate
   commands; format pitfalls live in `.cursor/skills/fhm2d-format/SKILL.md`.
-- Legacy bin `fhm2d_extract_folder` remains behind `legacy-cli-tools` and is not
-  the default agent CLI.
+- `fhm2d_tool folder` is the legacy positional command in the same executable.
+  It is not the default agent unpack path; no feature flag is required.
+
+## Repack (`pack`)
+
+`fhm2d_tool pack <structure.json> --output <path>` rebuilds an archive from an
+`extract` sidecar with the project packer
+(`format::fhm2d_pack::repack_fhm2d_from_structure`); sub-files resolve next to
+the structure JSON, so edit them in the extract folder first. A structure with
+a `HashName` writes `<HashName>.fhm2d` beside `--output`, so give an output
+path inside its own `tmp/` folder. Check: repacking an unedited extract of a
+pack must reproduce the original bytes (verified on `0x036B9E67`, the
+`character_id_table` pack: identical MD5).

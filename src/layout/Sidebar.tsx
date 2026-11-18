@@ -10,7 +10,7 @@ import { NavigationGuardProvider } from "@/layout/NavigationGuardContext"
 
 export default function SidebarLayout() {
   const location = useLocation()
-  const fullBleedEditor = location.pathname === "/SceneEdit" || location.pathname === "/UnitModelEdit" || location.pathname === "/MissionNodeEditor"
+  const fullBleedEditor = location.pathname === "/SceneEdit" || location.pathname === "/UnitModelEdit" || location.pathname === "/GvsUnitModelEdit" || location.pathname === "/MissionNodeEditor"
 
   const storeSidebarOpen = useConfigStore((s) => s.sidebarOpen)
   const setSidebarOpen = useConfigStore((s) => s.setSidebarOpen)

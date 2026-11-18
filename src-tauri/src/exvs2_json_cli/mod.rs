@@ -11,6 +11,7 @@ mod chrsysparam;
 mod correlate;
 mod edit;
 mod inspect;
+mod motion;
 mod ssbh;
 mod types;
 mod util;
@@ -52,6 +53,11 @@ where
         ParseOutcome::Command(ParsedCommand::Edit(source_path, options)) => {
             let pretty = options.pretty;
             let report = edit_path(&source_path, options)?;
+            format_json(&report, pretty)
+        }
+        ParseOutcome::Command(ParsedCommand::AddMotion(options)) => {
+            let pretty = options.pretty;
+            let report = motion::add_motion(options)?;
             format_json(&report, pretty)
         }
     }
@@ -102,6 +108,8 @@ mod tests {
         assert_eq!(InspectType::parse("nusktb").unwrap(), InspectType::Nusktb);
         assert_eq!(InspectType::parse("numshb").unwrap(), InspectType::Numshb);
         assert_eq!(InspectType::parse("numdlb").unwrap(), InspectType::Numdlb);
+        assert_eq!(InspectType::parse("nuanmb").unwrap(), InspectType::Nuanmb);
+        assert_eq!(InspectType::parse("vot").unwrap(), InspectType::Vot);
     }
 
     #[test]

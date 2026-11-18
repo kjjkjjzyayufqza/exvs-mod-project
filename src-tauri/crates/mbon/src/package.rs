@@ -19,9 +19,9 @@
 //! A package folder mirrors the two layers of a PS4 MBON file:
 //!
 //! ```text
-//! <package>/mbon_package.json      manifest (container header, tree, FHM trees)
-//! <package>/0000.fhm/001.bin       payload 0 is an FHM archive, expanded
-//! <package>/0000.fhm/002/001.nud   nested FHM (load type 3) as a sub folder
+//! <parent>/<package>_structure.json   container, FHM trees and change baseline
+//! <package>/001.bin               sole FHM payload expanded at the package root
+//! <package>/002/001.nud           nested FHM (load type 3) as a subfolder
 //! <package>/0001.nut               payload 1 is a raw file
 //! ```
 //!
@@ -30,7 +30,7 @@
 //! original FHM point at the same path, so aliases survive. Rebuilding an
 //! unedited package reproduces the original bytes exactly.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Component, Path, PathBuf};
 
 use exvs_ps4_common::archive::{ArchiveHeader, ArchiveIndex, TreeNode};
@@ -40,7 +40,7 @@ use exvs_ps4_common::error::{Error, Result};
 use exvs_ps4_common::names::{parse_hash, safe_relative_dir};
 use exvs_ps4_common::packages::{self as kit, PackageFormat, PackageStatus, RepackTargets};
 use exvs_ps4_common::provenance::{self, Provenance};
-use exvs_ps4_common::workspace::{mod_bucket_path, PackageChanges};
+use exvs_ps4_common::workspace::{mod_bucket_path, Baseline, PackageChanges};
 use serde::{Deserialize, Serialize};
 
 use crate::fhm::{FhmContent, FhmDocument, FhmEntry, FhmNode, LOAD_CONTAINER};
@@ -52,6 +52,28 @@ pub const MANIFEST_VERSION: u32 = 1;
 /// Change baseline beside the manifest (see `exvs_ps4_common::workspace`).
 pub const STATE_NAME: &str = "mbon_package.state.json";
 
+/// Structural metadata beside the asset folder, matching the OB/GVS layout.
+pub fn structure_sidecar(package_dir: &Path) -> PathBuf {
+    let mut name = package_dir.file_name().unwrap_or_default().to_os_string();
+    name.push("_structure.json");
+    package_dir.parent().unwrap_or_else(|| Path::new("")).join(name)
+}
+
+fn manifest_path(package_dir: &Path) -> PathBuf {
+    let sidecar = structure_sidecar(package_dir);
+    if sidecar.is_file() || !package_dir.join(MANIFEST_NAME).is_file() {
+        sidecar
+    } else {
+        package_dir.join(MANIFEST_NAME)
+    }
+}
+
+fn is_manifest_file(path: &Path) -> bool {
+    std::fs::read_to_string(path).ok()
+        .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
+        .is_some_and(|value| value.get("format").and_then(|v| v.as_str()) == Some(MANIFEST_FORMAT))
+}
+
 /// MBON package folders for the shared bookkeeping.
 pub struct MbonFormat;
 
@@ -62,6 +84,50 @@ impl PackageFormat for MbonFormat {
 
     fn state_name(&self) -> &'static str {
         STATE_NAME
+    }
+
+    fn manifest_path(&self, package_dir: &Path) -> PathBuf {
+        manifest_path(package_dir)
+    }
+
+    fn is_package_dir(&self, package_dir: &Path) -> bool {
+        is_manifest_file(&structure_sidecar(package_dir)) || is_manifest_file(&package_dir.join(MANIFEST_NAME))
+    }
+
+    fn locate_packages(&self, workspace: &Path) -> Vec<PathBuf> {
+        exvs_ps4_common::workspace::discover_package_dirs(
+            workspace, exvs_ps4_common::workspace::PACKAGE_SEARCH_DEPTH,
+            &|dir| self.is_package_dir(dir),
+        )
+    }
+
+    fn manifest_digest(&self, package_dir: &Path) -> Result<String> {
+        if !structure_sidecar(package_dir).is_file() {
+            return sha256_file(&manifest_path(package_dir));
+        }
+        let mut manifest = load_manifest(package_dir)?;
+        manifest.baseline = None;
+        let bytes = serde_json::to_vec(&manifest).map_err(|error| Error::format(error.to_string()))?;
+        Ok(sha256_hex(&bytes))
+    }
+
+    fn load_change_baseline(&self, package_dir: &Path) -> Result<Option<Baseline>> {
+        let manifest = load_manifest(package_dir)?;
+        if structure_sidecar(package_dir).is_file() {
+            Ok(manifest.baseline)
+        } else {
+            exvs_ps4_common::workspace::load_baseline(package_dir, STATE_NAME)
+        }
+    }
+
+    fn save_change_baseline(&self, package_dir: &Path, baseline: &Baseline) -> Result<()> {
+        if structure_sidecar(package_dir).is_file() {
+            let mut manifest = load_manifest(package_dir)?;
+            manifest.baseline = Some(baseline.clone());
+            save_manifest(package_dir, &manifest)
+        } else {
+            exvs_ps4_common::workspace::save_baseline(package_dir, STATE_NAME, baseline)
+        }
     }
 
     fn source_name(&self, package_dir: &Path) -> Result<String> {
@@ -134,6 +200,10 @@ pub struct PackageManifest {
     pub source_sha256: Option<String>,
     pub container: Option<ContainerManifest>,
     pub payloads: Vec<PayloadManifest>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub baseline: Option<Baseline>,
+    #[serde(flatten, default)]
+    pub extra: BTreeMap<String, serde_json::Value>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -265,6 +335,10 @@ fn write_file(path: &Path, bytes: &[u8], written: &mut (usize, u64)) -> Result<(
     Ok(())
 }
 
+fn entry_stem(folder: &str, index: usize) -> String {
+    if folder.is_empty() { format!("{index:03}") } else { format!("{folder}/{index:03}") }
+}
+
 /// Write an FHM tree under `folder` and describe it.
 fn expand_fhm(
     document: &FhmDocument,
@@ -280,7 +354,7 @@ fn expand_fhm(
     let mut entries = Vec::with_capacity(node.entries.len());
     for (index, entry) in node.entries.iter().enumerate() {
         *entry_count += 1;
-        let stem = format!("{folder}/{:03}", index + 1);
+        let stem = entry_stem(folder, index + 1);
         match &entry.content {
             FhmContent::Nested { size_word, node: nested } => {
                 let child = expand_fhm(document, nested, package_dir, &stem, blob_paths, written, entry_count)?;
@@ -324,12 +398,13 @@ fn describe_payload(
     bytes: &[u8],
     package_dir: &Path,
     name: &str,
+    flatten_fhm: bool,
     written: &mut (usize, u64),
     entry_count: &mut usize,
 ) -> Result<PayloadManifest> {
     if classify(bytes) == MbonKind::Fhm {
         let document = FhmDocument::parse(bytes)?;
-        let folder = format!("{name}.fhm");
+        let folder = if flatten_fhm { String::new() } else { name.parse::<usize>().unwrap_or(0).to_string() };
         let mut blob_paths = HashMap::new();
         let node = expand_fhm(&document, &document.root, package_dir, &folder, &mut blob_paths, written, entry_count)?;
         Ok(PayloadManifest {
@@ -350,7 +425,11 @@ fn describe_payload(
 
 /// Extract `source` (a PS4 archive or a raw MBON payload) into `package_dir`.
 pub fn extract_package(source: &Path, package_dir: &Path, options: &ExtractOptions) -> Result<ExtractReport> {
-    if package_dir.join(MANIFEST_NAME).exists() && !options.overwrite {
+    let sidecar = structure_sidecar(package_dir);
+    if sidecar.exists() && !is_manifest_file(&sidecar) {
+        return Err(Error::invalid(format!("{} is not an MBON structure", sidecar.display())));
+    }
+    if MbonFormat.is_package_dir(package_dir) && !options.overwrite {
         return Err(Error::invalid(format!(
             "{} already holds a package; enable overwrite to replace it",
             package_dir.display()
@@ -384,7 +463,7 @@ pub fn extract_package(source: &Path, package_dir: &Path, options: &ExtractOptio
         for file in &index.files {
             let bytes = index.read_file(source, file.index)?;
             let name = format!("{:04}", file.index);
-            payloads.push(describe_payload(&bytes, package_dir, &name, &mut written, &mut entry_count)?);
+            payloads.push(describe_payload(&bytes, package_dir, &name, file.index == 0, &mut written, &mut entry_count)?);
             files.push(ContainerFileManifest {
                 type_id: file.type_id,
                 payload: payloads.len() - 1,
@@ -403,7 +482,7 @@ pub fn extract_package(source: &Path, package_dir: &Path, options: &ExtractOptio
         let bytes = std::fs::read(source).map_err(|error| Error::io(source.display(), error))?;
         (
             None,
-            vec![describe_payload(&bytes, package_dir, "0000", &mut written, &mut entry_count)?],
+            vec![describe_payload(&bytes, package_dir, "0000", true, &mut written, &mut entry_count)?],
         )
     };
 
@@ -416,6 +495,8 @@ pub fn extract_package(source: &Path, package_dir: &Path, options: &ExtractOptio
         source_sha256: Some(sha256_file(source)?),
         container,
         payloads,
+        baseline: None,
+        extra: BTreeMap::new(),
     };
     save_manifest(package_dir, &manifest)?;
     kit::refresh_baseline(&MbonFormat, package_dir, "extract")?;
@@ -498,7 +579,7 @@ pub fn output_extension(manifest: &PackageManifest) -> &'static str {
 }
 
 pub fn load_manifest(package_dir: &Path) -> Result<PackageManifest> {
-    let path = package_dir.join(MANIFEST_NAME);
+    let path = manifest_path(package_dir);
     let text = std::fs::read_to_string(&path).map_err(|error| Error::io(path.display(), error))?;
     let manifest: PackageManifest = serde_json::from_str(&text)
         .map_err(|error| Error::format(format!("{}: {error}", path.display())))?;
@@ -509,11 +590,104 @@ pub fn load_manifest(package_dir: &Path) -> Result<PackageManifest> {
 }
 
 pub fn save_manifest(package_dir: &Path, manifest: &PackageManifest) -> Result<()> {
-    let path = package_dir.join(MANIFEST_NAME);
+    let path = manifest_path(package_dir);
+    write_manifest(&path, manifest)
+}
+
+fn write_manifest(path: &Path, manifest: &PackageManifest) -> Result<()> {
     let text = serde_json::to_string_pretty(manifest).map_err(|error| Error::format(error.to_string()))?;
     let temp = path.with_extension("json.tmp");
     std::fs::write(&temp, text).map_err(|error| Error::io(temp.display(), error))?;
     std::fs::rename(&temp, &path).map_err(|error| Error::io(path.display(), error))
+}
+
+/// Explicitly flatten an old workspace package without re-extracting or losing edits.
+/// Source archives and unlisted files are preserved; collisions fail before moving files.
+pub fn migrate_layout(package_dir: &Path) -> Result<PathBuf> {
+    let mut manifest = load_manifest(package_dir)?;
+    let manifest_was_changed = package_changes(package_dir)?.manifest_changed;
+    let sidecar = structure_sidecar(package_dir);
+    if sidecar.exists() && !is_manifest_file(&sidecar) {
+        return Err(Error::invalid(format!("{} is not an MBON structure", sidecar.display())));
+    }
+    let root_folder = manifest.payloads.first()
+        .filter(|payload| payload.fhm.is_some() && !payload.path.is_empty())
+        .map(|payload| payload.path.clone());
+    let mut moves = Vec::new();
+    if let Some(folder) = &root_folder {
+        let source_dir = safe_join(package_dir, folder)?;
+        for entry in std::fs::read_dir(&source_dir).map_err(|error| Error::io(source_dir.display(), error))? {
+            let entry = entry.map_err(|error| Error::io(source_dir.display(), error))?;
+            let target = package_dir.join(entry.file_name());
+            if target.exists() {
+                return Err(Error::invalid(format!("layout migration would replace {}", target.display())));
+            }
+            moves.push((entry.path(), target));
+        }
+    }
+    let mut baseline = MbonFormat.load_change_baseline(package_dir)?;
+    if let Some(folder) = &root_folder {
+        fn strip(node: &mut FhmManifestNode, prefix: &str) {
+            for entry in &mut node.entries {
+                if let Some(path) = entry.path.strip_prefix(prefix) {
+                    entry.path = path.to_string();
+                }
+                if let Some(nested) = &mut entry.nested {
+                    strip(&mut nested.node, prefix);
+                }
+            }
+        }
+        let prefix = format!("{folder}/");
+        if let Some(payload) = manifest.payloads.first_mut() {
+            payload.path.clear();
+            if let Some(node) = &mut payload.fhm {
+                strip(node, &prefix);
+            }
+        }
+        if let Some(baseline) = &mut baseline {
+            for file in &mut baseline.files {
+                if let Some(path) = file.path.strip_prefix(&prefix) {
+                    file.path = path.to_string();
+                }
+            }
+        }
+    }
+    manifest.baseline = None;
+    if let Some(baseline) = &mut baseline {
+        let bytes = serde_json::to_vec(&manifest).map_err(|error| Error::format(error.to_string()))?;
+        if !manifest_was_changed {
+            baseline.manifest_sha256 = sha256_hex(&bytes);
+        }
+    }
+    manifest.baseline = baseline;
+    // Roll back moves if any rename fails. No source file is deleted.
+    let mut moved: Vec<(PathBuf, PathBuf)> = Vec::new();
+    for (source, target) in moves {
+        if let Err(error) = std::fs::rename(&source, &target) {
+            for (old, new) in moved.iter().rev() {
+                let _ = std::fs::rename(new, old);
+            }
+            return Err(Error::io(source.display(), error));
+        }
+        moved.push((source, target));
+    }
+    if let Err(error) = write_manifest(&sidecar, &manifest) {
+        for (old, new) in moved.iter().rev() {
+            let _ = std::fs::rename(new, old);
+        }
+        return Err(error);
+    }
+    if let Some(folder) = root_folder {
+        let path = safe_join(package_dir, &folder)?;
+        std::fs::remove_dir(&path).map_err(|error| Error::io(path.display(), error))?;
+    }
+    for name in [MANIFEST_NAME, STATE_NAME] {
+        let path = package_dir.join(name);
+        if path.is_file() {
+            std::fs::remove_file(&path).map_err(|error| Error::io(path.display(), error))?;
+        }
+    }
+    Ok(sidecar)
 }
 
 fn build_node(
@@ -656,7 +830,7 @@ fn find_node_mut<'a>(manifest: &'a mut PackageManifest, folder: &str) -> Option<
     for payload in &mut manifest.payloads {
         if let Some(node) = &mut payload.fhm {
             let root = payload.path.clone();
-            if folder == root || folder.starts_with(&(root.clone() + "/")) {
+            if root.is_empty() || folder == root || folder.starts_with(&(root.clone() + "/")) {
                 return walk(node, folder, &root);
             }
         }
@@ -679,7 +853,7 @@ pub fn add_entry(package_dir: &Path, folder: &str, file: &Path, load_type: Optio
         return Err(Error::invalid("use a nested folder for load type 3 entries"));
     }
     let index = node.entries.len() + 1;
-    let path = format!("{folder}/{index:03}.{}", entry_extension(&data, load_type));
+    let path = format!("{}.{}", entry_stem(folder, index), entry_extension(&data, load_type));
     let target = safe_join(package_dir, &path)?;
     if target.exists() {
         return Err(Error::invalid(format!("{path} already exists")));
@@ -752,9 +926,10 @@ pub fn replace_entry(package_dir: &Path, folder: &str, index: usize, file: &Path
     let users = count_path_users(&manifest, &shared_count);
     let target_path = if detach && users > 1 {
         let node = find_node_mut(&mut manifest, folder).expect("checked above");
-        let fresh = format!("{folder}/{:03}.{}", index + 1, entry_extension(&data, node.entries[index].load_type));
+        let stem = entry_stem(folder, index + 1);
+        let fresh = format!("{stem}.{}", entry_extension(&data, node.entries[index].load_type));
         let fresh = if fresh == shared_count {
-            format!("{folder}/{:03}_own.{}", index + 1, entry_extension(&data, node.entries[index].load_type))
+            format!("{stem}_own.{}", entry_extension(&data, node.entries[index].load_type))
         } else {
             fresh
         };
@@ -831,10 +1006,10 @@ mod tests {
         let report = extract_package(&source, &package, &ExtractOptions::default()).unwrap();
         assert_eq!(report.payload_count, 1);
         assert_eq!(report.entry_count, 5);
-        assert!(package.join("0000.fhm/001.bin").is_file());
-        assert!(package.join("0000.fhm/002/001.nud").is_file());
-        assert!(package.join("0000.fhm/002/002.nut").is_file());
-        assert!(!package.join("0000.fhm/003.bin").exists(), "alias reuses 001.bin");
+        assert!(package.join("001.bin").is_file());
+        assert!(package.join("002/001.nud").is_file());
+        assert!(package.join("002/002.nut").is_file());
+        assert!(!package.join("003.bin").exists(), "alias reuses 001.bin");
 
         let output = dir.path().join("out.fhm");
         let repacked = repack_package(&package, &output).unwrap();
@@ -869,11 +1044,11 @@ mod tests {
 
         let replacement = dir.path().join("model.nud");
         std::fs::write(&replacement, b"NDP3changed").unwrap();
-        replace_entry(&package, "0000.fhm/002", 0, &replacement, false).unwrap();
+        replace_entry(&package, "002", 0, &replacement, false).unwrap();
         let added_file = dir.path().join("extra.bin");
         std::fs::write(&added_file, b"extra payload").unwrap();
-        let added = add_entry(&package, "0000.fhm", &added_file, None).unwrap();
-        assert_eq!(added, "0000.fhm/004.bin");
+        let added = add_entry(&package, "", &added_file, None).unwrap();
+        assert_eq!(added, "004.bin");
 
         let output = exvs_ps4_common::workspace::mod_output_path(&dir.path().join("ws/_out"), 0xEB3A9691);
         assert!(output.ends_with("_out/archives/EB/EB3A9691.bin"));
@@ -886,8 +1061,8 @@ mod tests {
         assert_eq!(fhm.blob_of(&[3]).unwrap(), b"extra payload");
         assert_eq!(fhm.root.entries.len(), 4);
 
-        remove_entry(&package, "0000.fhm", 3).unwrap();
-        assert!(!package.join("0000.fhm/004.bin").exists());
+        remove_entry(&package, "", 3).unwrap();
+        assert!(!package.join("004.bin").exists());
         let (bytes, _) = build_package_bytes(&package).unwrap();
         let index = ArchiveIndex::parse(&bytes).unwrap();
         let fhm = FhmDocument::parse(index.file_bytes(&bytes, 0).unwrap()).unwrap();
@@ -903,8 +1078,8 @@ mod tests {
         extract_package(&source, &package, &ExtractOptions::default()).unwrap();
         let replacement = dir.path().join("r.bin");
         std::fs::write(&replacement, b"only the alias").unwrap();
-        let path = replace_entry(&package, "0000.fhm", 2, &replacement, true).unwrap();
-        assert_eq!(path, "0000.fhm/003.bin");
+        let path = replace_entry(&package, "", 2, &replacement, true).unwrap();
+        assert_eq!(path, "003.bin");
         let document = FhmDocument::parse(&build_package_bytes(&package).unwrap().0).unwrap();
         assert_eq!(document.blob_of(&[0]).unwrap(), &[0x1A; 0x30][..]);
         assert_eq!(document.blob_of(&[2]).unwrap(), b"only the alias");
@@ -931,15 +1106,18 @@ mod tests {
         let report = extract_into_workspace(&source, &ws, None, &ExtractOptions::default()).unwrap();
         let package = ws.join("common/list_info");
         assert_eq!(PathBuf::from(&report.package_dir), package);
-        assert!(package.join(STATE_NAME).is_file());
+        assert!(structure_sidecar(&package).is_file());
+        assert!(!package.join(MANIFEST_NAME).exists());
+        assert!(!package.join(STATE_NAME).exists());
+        assert!(load_manifest(&package).unwrap().baseline.is_some());
         assert!(!package_changes(&package).unwrap().is_dirty());
         assert_eq!(list_packages(&ws).unwrap().len(), 1);
 
         let replacement = dir.path().join("model.nud");
         std::fs::write(&replacement, b"NDP3changed").unwrap();
-        replace_entry(&package, "0000.fhm/002", 0, &replacement, false).unwrap();
+        replace_entry(&package, "002", 0, &replacement, false).unwrap();
         let changes = package_changes(&package).unwrap();
-        assert_eq!(changes.changed, ["0000.fhm/002/001.nud"]);
+        assert_eq!(changes.changed, ["002/001.nud"]);
         assert!(!changes.manifest_changed);
         let status = workspace_status(&ws);
         assert_eq!((status[0].relative.as_str(), status[0].dirty), ("common/list_info", true));
@@ -981,6 +1159,46 @@ mod tests {
         let base = Path::new("/tmp/pkg");
         assert!(safe_join(base, "../escape.bin").is_err());
         assert!(safe_join(base, "/etc/passwd").is_err());
-        assert!(safe_join(base, "0000.fhm/001.bin").is_ok());
+        assert!(safe_join(base, "001.bin").is_ok());
+    }
+
+    #[test]
+    fn legacy_layout_migration_preserves_aliases_edits_and_baseline() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("AAAA0000.fhm");
+        std::fs::write(&source, sample_fhm()).unwrap();
+        let package = dir.path().join("pkg");
+        extract_package(&source, &package, &ExtractOptions::default()).unwrap();
+        let mut manifest = load_manifest(&package).unwrap();
+        fn prefix(node: &mut FhmManifestNode) {
+            for entry in &mut node.entries {
+                entry.path = format!("0000.fhm/{}", entry.path);
+                if let Some(nested) = &mut entry.nested { prefix(&mut nested.node); }
+            }
+        }
+        manifest.payloads[0].path = "0000.fhm".to_string();
+        prefix(manifest.payloads[0].fhm.as_mut().unwrap());
+        let nested = package.join("0000.fhm");
+        std::fs::create_dir(&nested).unwrap();
+        for name in ["001.bin", "002"] {
+            std::fs::rename(package.join(name), nested.join(name)).unwrap();
+        }
+        std::fs::write(package.join("0.c"), b"preserve source").unwrap();
+        manifest.baseline = None;
+        std::fs::remove_file(structure_sidecar(&package)).unwrap();
+        write_manifest(&package.join(MANIFEST_NAME), &manifest).unwrap();
+        mark_clean(&package).unwrap();
+        std::fs::write(nested.join("001.bin"), b"edited alias").unwrap();
+        let bytes_before = build_package_bytes(&package).unwrap().0;
+        let structure = migrate_layout(&package).unwrap();
+        assert_eq!(structure, structure_sidecar(&package));
+        assert!(!package.join(MANIFEST_NAME).exists());
+        assert!(!package.join(STATE_NAME).exists());
+        assert!(!nested.exists());
+        assert_eq!(std::fs::read(package.join("0.c")).unwrap(), b"preserve source");
+        assert_eq!(build_package_bytes(&package).unwrap().0, bytes_before);
+        assert_eq!(package_changes(&package).unwrap().changed, ["001.bin"]);
+        mark_clean(&package).unwrap();
+        assert!(!package_changes(&package).unwrap().is_dirty());
     }
 }

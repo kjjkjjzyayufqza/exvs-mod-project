@@ -9,7 +9,7 @@
 //!
 //! Audits the on-disk tree and the structure.json fileUrls after each path.
 //!
-//! Usage: cargo run --bin stage_texture_roundtrip_check -- <input.fhm2d> [workdir]
+//! Usage: cargo run --bin asset_check -- stage-textures <input.fhm2d> [workdir]
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -20,22 +20,25 @@ use app_lib::format::fhm2d_stage::{
     restore_shared_textures,
 };
 
-fn main() {
-    let preview: Vec<String> = std::env::args().skip(1).collect();
+pub fn run_with_args(arguments: &[String]) {
+    let preview: Vec<String> = arguments.iter().cloned().collect();
     if app_lib::cli_attribution::is_help_request(&preview) {
         app_lib::cli_attribution::print_help(
-            "Usage: stage_texture_roundtrip_check <input.fhm2d> [workdir]",
+            "Usage: asset_check stage-textures <input.fhm2d> <new_work_dir>",
         );
     }
-    let input = std::env::args()
-        .nth(1)
+    let input = arguments
+        .get(0)
+        .cloned()
         .unwrap_or_else(|| r"e:\XB\解包\com\test\0x16F73C97.fhm2d".to_string());
-    let workdir = std::env::args()
-        .nth(2)
+    let workdir = arguments
+        .get(1)
+        .cloned()
         .unwrap_or_else(|| r"e:\XB\解包\com\test\_roundtrip_check".to_string());
 
     if Path::new(&workdir).exists() {
-        fs::remove_dir_all(&workdir).expect("failed to clear workdir");
+        eprintln!("Work directory already exists; select a new work directory: {workdir}");
+        std::process::exit(1);
     }
     fs::create_dir_all(&workdir).expect("failed to create workdir");
 

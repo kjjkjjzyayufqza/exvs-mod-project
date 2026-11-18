@@ -4,7 +4,8 @@
   "identity": {
     "preserved": "保留目标标识",
     "index": "索引 {{index}}",
-    "help": "模型名称、顺序和 NUHLPB 将保留在目标上。"
+    "help": "模型名称、顺序和 NUHLPB 将保留在目标上。",
+    "gvsHelp": "保留目标模型标识及原生节点位置，独立的 GVS 辅助约束文件保持不变。"
   },
   "scope": {
     "label": "替换范围",
@@ -14,7 +15,8 @@
     },
     "numshb": {
       "title": "仅网格和材质球",
-      "help": "一起覆盖 NUMSHB、NUMDLB 和两个 NUMATB。骨架、JNTTBL、NUHLPB、纹理和结构 JSON 保持不变。"
+      "help": "一起覆盖 NUMSHB、NUMDLB 和两个 NUMATB。骨架、JNTTBL、NUHLPB、纹理和结构 JSON 保持不变。",
+      "gvsHelp": "替换网格、模型映射和材质配置；保留骨架、关节、辅助约束和纹理成员。"
     },
     "fullFbx": {
       "title": "从 FBX / DAE 完整替换",
@@ -41,7 +43,9 @@
     "untouched": "不变项：NUSKTB、JNTTBL、NUHLPB、纹理和结构 JSON。",
     "meshObjects": "网格对象与当前 NUMDLB 对比",
     "skinBones": "蒙皮骨骼与目标 NUSKTB 对比",
-    "skinBonesHelp": "只比骨头名字；目标骨架不替换。名字对不上只警告，不阻止确认。"
+    "skinBonesHelp": "只比骨头名字；目标骨架不替换。名字对不上只警告，不阻止确认。",
+    "gvsUntouched": "不修改：骨架、关节、辅助约束和纹理成员。",
+    "gvsSkinBonesHelp": "保留目标骨架。请核对骨名差异及下方验证问题。"
   },
   "counts": {
     "targetBones": "目标骨骼",

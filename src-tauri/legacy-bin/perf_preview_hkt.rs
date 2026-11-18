@@ -6,7 +6,7 @@
 //! `scene_preview_hkt_collision_mesh_path` runs.
 //!
 //! Usage:
-//!   cargo run --release --bin perf_preview_hkt -- <model.fbx> [hull_faces]
+//!   cargo run --release --bin asset_check -- hkt-preview <model.fbx> [hull_faces]
 //!
 //! Defaults: path = d:\output\minecraft\test3_plane.fbx, hull_faces = 80
 //! ("balanced" budget — the "外框 + 平均" strategy = ConvexHull + balanced).
@@ -21,12 +21,14 @@ use app_lib::collision_mesh::{
     CollisionSimplifyMode, CollisionSimplifyOptions,
 };
 
-fn main() {
-    let preview: Vec<String> = std::env::args().skip(1).collect();
+pub fn run_with_args(arguments: &[String]) {
+    let preview: Vec<String> = arguments.iter().cloned().collect();
     if app_lib::cli_attribution::is_help_request(&preview) {
-        app_lib::cli_attribution::print_help("Usage: perf_preview_hkt <model.fbx> [hull_faces]");
+        app_lib::cli_attribution::print_help(
+            "Usage: asset_check hkt-preview <model.fbx> [hull_faces]",
+        );
     }
-    let mut args = std::env::args().skip(1);
+    let mut args = arguments.iter().cloned();
     let path = args
         .next()
         .unwrap_or_else(|| r"d:\output\minecraft\test3_plane.fbx".to_string());

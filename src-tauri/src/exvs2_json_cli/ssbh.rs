@@ -1,6 +1,7 @@
 use std::io::Cursor;
 
 use serde_json::{json, Value};
+use ssbh_data::anim_data::AnimData;
 use ssbh_data::mesh_data::VectorData;
 use ssbh_data::prelude::{MeshData, ModlData, SkelData, SsbhData};
 
@@ -11,6 +12,7 @@ pub(crate) const SSBH_MAGIC: &[u8; 4] = b"HBSS";
 const SSBH_SKEL_TAG: &[u8; 4] = b"LEKS";
 const SSBH_MESH_TAG: &[u8; 4] = b"HSEM";
 const SSBH_MODL_TAG: &[u8; 4] = b"LDOM";
+const SSBH_ANIM_TAG: &[u8; 4] = b"MINA";
 const NUMSHB_LARGE_FILE_WARNING_BYTES: usize = 1_048_576;
 /// A vertex counts as a bone's geometry when that bone carries at least this share of its weight.
 const DOMINANT_BONE_WEIGHT: f32 = 0.5;
@@ -155,6 +157,38 @@ pub(crate) fn inspect_numdlb(
     Ok(data)
 }
 
+/// Decoded with the repository's ssbh_data fork (the same reader the motion tools use), so the
+/// tracks are the sampled values the game plays, including v1.2 compressed tracks.
+pub(crate) fn inspect_nuanmb(bytes: &[u8], options: &InspectOptions) -> Result<Value, String> {
+    let anim = read_ssbh::<AnimData>(bytes)?;
+    let mut data = if options.summary {
+        json!({
+            "majorVersion": anim.major_version,
+            "minorVersion": anim.minor_version,
+            "finalFrameIndex": anim.final_frame_index,
+            "groups": anim.groups.iter().map(|group| json!({
+                "groupType": format!("{:?}", group.group_type),
+                "nodes": group.nodes.iter().map(|node| json!({
+                    "name": node.name,
+                    "tracks": node.tracks.iter().map(|track| track.name.as_str()).collect::<Vec<_>>()
+                })).collect::<Vec<_>>()
+            })).collect::<Vec<_>>()
+        })
+    } else {
+        serde_json::to_value(&anim).map_err(|e| format!("Serialize nuanmb failed: {e}"))?
+    };
+
+    insert_object_field(
+        &mut data,
+        "fieldNotes",
+        json!({
+            "format": "SSBH Anim (.nuanmb). Transform tracks are bone-local (parent-relative), one value per frame or a single held value."
+        }),
+    )?;
+
+    Ok(data)
+}
+
 pub(crate) fn detect_ssbh_type(bytes: &[u8], source_path: &str) -> Option<InspectType> {
     if bytes.get(0..4) != Some(SSBH_MAGIC) {
         return None;
@@ -170,11 +204,15 @@ pub(crate) fn detect_ssbh_type(bytes: &[u8], source_path: &str) -> Option<Inspec
     if lower.ends_with(".numdlb") || lower.ends_with(".nusrcmdlb") {
         return Some(InspectType::Numdlb);
     }
+    if lower.ends_with(".nuanmb") {
+        return Some(InspectType::Nuanmb);
+    }
 
     match ssbh_data_tag(bytes) {
         Some("nusktb") => Some(InspectType::Nusktb),
         Some("numshb") => Some(InspectType::Numshb),
         Some("numdlb") => Some(InspectType::Numdlb),
+        Some("nuanmb") => Some(InspectType::Nuanmb),
         _ => None,
     }
 }
@@ -291,6 +329,8 @@ fn ssbh_data_tag(bytes: &[u8]) -> Option<&'static str> {
         Some("numshb")
     } else if tag == SSBH_MODL_TAG {
         Some("numdlb")
+    } else if tag == SSBH_ANIM_TAG {
+        Some("nuanmb")
     } else {
         None
     }

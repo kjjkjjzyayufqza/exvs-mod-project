@@ -5,7 +5,8 @@ be recognised and so a change to the tool does not bring them back.
 
 | Symptom | Cause | What the tool does / what to do |
 |---|---|---|
-| Red `21-01 LIVEMONITOR DISCONNECT` | The client needs a real LM process; its discovery packets stay unanswered otherwise | `ensure_lm` starts `Run_oboost_LM_mode_v4.exe`, waits for its window plus 15 s |
+| Red `21-01 LIVEMONITOR DISCONNECT` | Only with `[home] Standalone = false`: the client then needs a real LM process; its discovery packets stay unanswered otherwise | `ensure_lm` starts `Run_oboost_LM_mode_v4.exe`, waits for its window plus 15 s. With `Standalone` true or absent the client runs alone and `up` starts no LM |
+| `up` times out at the title | `[config] Enable30MinMode = true` stops the hook DLL (it conflicts with `[home] FreePlay` / `MenuAfterPlay`), or the title appeared later than 14 s after `registered locally` | keep `Enable30MinMode = false`; take a `shot`, `press start --menu` |
 | Client hangs on "しばらくお待ち下さい" after enabling `[lmemu]` | The LM emulator is not implemented for this build | Never enable it |
 | Client started as `vsac27_Release.exe` has no LM reply | The launchers set up the process | Always start through `Run_oboost_CLIENT_mode_v4.exe` |
 | Killing the game leaves a launcher | `Run_oboost_*` stays as parent | `stop_client` kills both |
@@ -29,3 +30,5 @@ be recognised and so a change to the tool does not bring them back.
 | IDA tools list no instance | No broker on port 13337: only editors start one | `gametest.py ida` starts it and presses Ctrl+Alt+M |
 | IDA opens with "Please confirm ... unpacked version" | A previous IDA was killed | Choose `Proceed with unpacked base` in the dialog: it holds the newest work |
 | `tmp/ai-game-test/config.ini.original` exists at the start of a session | An earlier session did not clean up | Check it, then `config-restore` |
+| `shot` / `burst --out name.jpg` files show up in `scripts/` | A bare `--out` name is relative to the current folder | Give `--out` a path under `tmp/ai-game-test/shots/`, or delete the files afterwards (never leave them in the skill folder) |
+| Hand edits to `config.ini` (a mod's tuning section) are gone, the file back to an older date | `config-restore` copies the whole `config.ini.original` snapshot back, so it also reverts every edit made after the snapshot outside the tool | Re-apply such edits after a restore, or make them before the session's first config change; check the section once a test session ends |

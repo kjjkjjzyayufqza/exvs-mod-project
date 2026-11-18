@@ -8,7 +8,8 @@
     "title": "Remove model?",
     "description": "You are about to remove {{name}} from this Unit model package.",
     "details": "This deletes the model's SSBH files, its paired NUHLPB, and any shared textures that become unreferenced. The package structure JSON will be rewritten.",
-    "loading": "Removing..."
+    "loading": "Removing...",
+    "gvsDetails": "This deletes resources owned only by this model. Shared textures and independent GVS helpers remain. The GVS manifest will be updated."
   },
   "confirm": {
     "title": "Permanently remove model?",

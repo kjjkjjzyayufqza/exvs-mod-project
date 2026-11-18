@@ -1071,6 +1071,14 @@ enum ParseToken {
     End,
 }
 
+/// Reuse the extractor's parse-tree schema when refreshing a metadata mirror.
+pub(crate) fn build_parse_tree_value(
+    entries: &[SubFileStructureEntry],
+) -> Result<serde_json::Value, String> {
+    serde_json::to_value(build_parse_tree(entries))
+        .map_err(|error| format!("Failed to serialize SubFileParseStructure: {error}"))
+}
+
 fn build_parse_tree(entries: &[SubFileStructureEntry]) -> ParseNode {
     let mut folder_counter: Vec<i32> = vec![0];
     let mut tokens = Vec::new();
@@ -2229,7 +2237,7 @@ mod tests {
         let map = build_folder_map(&root).expect("shared fileIndex is valid");
         assert_eq!(
             map.get(&402).map(Vec::as_slice),
-            Some(["0", "0"].as_slice())
+            Some(["0".to_string(), "0".to_string()].as_slice())
         );
         assert_eq!(map.len(), 1);
     }

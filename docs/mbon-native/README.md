@@ -11,7 +11,7 @@ projectile classes. MBON is an earlier revision than Over Boost and inside the s
   Written by `tools/mbon_native_catalog.py` (test `tools/mbon_native_catalog_test.py`).
 * Local only (gitignored, `/local/mbon-native/`): the Hex-Rays listings. They are publisher
   code; `ACCEPTABLE_USE.md` forbids committing full executable listings.
-* Consumers: `docs/mbon-gvs/unit-port.md` (unit port; native unit tasks such as the Perfect
+* Consumers: the unit port (local guide `local-note/skills/mbon-unit-port/guide.md`; native unit tasks such as the Perfect
   Gundam mines are not portable by data) and the EXVS2-POC projectile hook research
   (`E:\research\EXVS2-POC\xDocs\MbMbonProjectile_research\`, a separate repository).
 
@@ -54,8 +54,15 @@ Example chain (Perfect Gundam special-melee mines):
 `CUnitManipulatorProjectileIntersect` → `CUnitManipulatorProjectileAbstract` →
 `CUnitManipulatorAbstract` → `CUnitAbstract` → `ENG::CTaskAbstract` → `DEV::CFiberTaskAbstract`.
 The class itself implements 3 of its 144 slots (`vf1` deleting destructor, `vf38` forwarding to
-`CUnitManipulatorThrowMortar::vf38_shared`, `vf60` returning the constant `0x683513C2`, meaning
-not yet known); the behaviour lives in the bases and the data.
+`CUnitManipulatorThrowMortar::vf38_shared`, `vf60` returning the constant `0x683513C2`); the
+behaviour lives in the bases and the data.
+
+`vf60` of the automaton line (`CUnitManipulatorAutomataAbstract` and below; the base returns 0) is
+the hash of the model the projectile draws, an entry of the unit's model slot table. OB keeps that
+model in bulletparam field `0xD8F283FB`: over VSTG's 2 014 MBON / OB projectile pairs, a non-zero
+unit model goes with an OB row that has a body model in 384 of 386 pairs. The Arms line reuses
+slot 60 for something else (`CUnitManipulatorArmsAbstract::vf60_shared` returns a float member),
+and `CUnitManipulatorThrowRadiconAbstract` reads the model from a member object at run time.
 
 ## How the RTTI is laid out in this eboot
 

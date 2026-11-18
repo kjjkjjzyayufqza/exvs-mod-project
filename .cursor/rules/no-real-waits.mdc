@@ -1,0 +1,31 @@
+---
+description: Never sit in a real wait during tests or tooling - bypass it with a command, a setting or by stopping
+alwaysApply: true
+---
+
+# No Real Waits (RULE)
+
+**User (2026-11-14): every wait must be bypassed by some means; never actually wait and waste time.** The trigger
+was a 4-minute polling loop waiting for an online battle to reach GAME OVER, when the battle outcome was not even
+what the test checked.
+
+Before any step that would block (a sleep, a polling loop, a long `wait:` in a key script, a timer running out, a
+battle playing to its end, a load you only watch), pick one of these instead:
+
+1. **Not under test -> do not wait at all.** Once the evidence you need is in the log (the hook fired, the battle
+   loaded, no fault), stop the clients / end the step and move on. A flow already verified earlier does not need to
+   be replayed to its end.
+2. **End it with a hook test command.** The EXVS2-POC hook reads test commands from its remote input buffer
+   (`RemoteInputBuffer::homeTest`; gametest key `lose` ends a CPU course / Triad stage as a counted loss). When a
+   test would wait for something with no command yet (an online battle, a countdown, a CPU win), add one there.
+3. **Shorten it with a setting.** Battle time, menu timers (`[home] HideMenuTimer`, the countdown freeze), skips
+   (`D4` course skip, demo off) - set them for the test and restore them after.
+4. **Let the tool wait for an exact condition, not a fixed time.** Use the shortest `wait:` that the next key needs,
+   or a check that returns as soon as the log line appears (with a short cap); never a fixed long sleep "to be safe".
+5. **Run unavoidable long work in the background** (builds, a server, a long encode) and keep working; you are
+   notified when it ends.
+
+If none of these applies, say what is blocking instead of sitting in it.
+
+Related: the shortest-test-path memory (go straight to the screen under test) and
+`.cursor/skills/ai-game-test/references/game-flow.md` for the existing test commands.

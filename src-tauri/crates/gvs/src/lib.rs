@@ -12,9 +12,11 @@
 */
 
 pub mod archive_label;
+pub mod cli;
 pub mod content;
 pub mod edit;
 pub mod model_bundle;
+pub mod model_validation;
 pub mod inspect;
 pub mod kinds;
 pub mod names;

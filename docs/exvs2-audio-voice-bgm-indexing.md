@@ -201,7 +201,7 @@ vs2 count：82 / 318 / 48。
 
 ### `090sound` 根包子文件归位
 
-`fhm2d_extract -t sound -l flat` 会输出 `0.bin`..`6.bin`，按下表归位：
+`fhm2d_tool extract -t sound -l flat` 会输出 `0.bin`..`6.bin`，按下表归位：
 
 | 子文件 | OB 大小 | 判据 | 真名 |
 |---|---|---|---|

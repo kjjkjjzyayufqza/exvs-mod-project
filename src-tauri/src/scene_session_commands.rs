@@ -1886,6 +1886,17 @@ fn convert_import_path_to_ssbh_artifact_paths_with_geometry(
     ssbh_config: &crate::scene_memory_session::SsbhConvertConfig,
     include_geometry_names: &[String],
 ) -> Result<SsbhArtifactPaths, String> {
+    convert_import_path_to_ssbh_artifact_paths_with_material_writer(
+        source_path, ssbh_config, include_geometry_names, UnitModelStaticMeshModelType::Exvs2,
+    )
+}
+
+fn convert_import_path_to_ssbh_artifact_paths_with_material_writer(
+    source_path: &Path,
+    ssbh_config: &crate::scene_memory_session::SsbhConvertConfig,
+    include_geometry_names: &[String],
+    model_type: UnitModelStaticMeshModelType,
+) -> Result<SsbhArtifactPaths, String> {
     import_extension_from_path(source_path)?;
     let temp_dir = tempfile::Builder::new()
         .prefix("scene-import-ssbh-")
@@ -1921,12 +1932,17 @@ fn convert_import_path_to_ssbh_artifact_paths_with_geometry(
     );
 
     let (nust_payload, maya_payload) = resolve_session_numatb_profiles(ssbh_config);
-    let (numatb, maya_numatb) = build_session_numatb_artifacts(
+    let serialize = match model_type {
+        UnitModelStaticMeshModelType::Exvs2 => crate::ssbh_dae_cmd::serialize_numatb_from_json_value,
+        UnitModelStaticMeshModelType::Gvs => crate::gvs::model_preview::serialize_static_mesh_material,
+    };
+    let (numatb, maya_numatb) = crate::ssbh_dae_cmd::build_session_numatb_artifacts_with_serializer(
         &ssbh_config.base_filename,
         ssbh_config.write_numatb,
         ssbh_config.write_maya_profile,
         Some(&nust_payload),
         maya_payload.as_ref(),
+        serialize,
     )?;
     let numatb_path = write_optional_artifact(
         temp_dir.path(),
@@ -2744,9 +2760,19 @@ pub struct UnitModelStaticMeshImportOptions {
     pub exvs_common_model_id: Option<u32>,
 }
 
+#[derive(Debug, Clone, Copy, Default, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum UnitModelStaticMeshModelType {
+    #[default]
+    Exvs2,
+    Gvs,
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UnitModelStaticMeshStageOptions {
+    #[serde(default)]
+    pub model_type: UnitModelStaticMeshModelType,
     pub model_root: String,
     pub output_dir: String,
     pub source_path: String,
@@ -2940,11 +2966,13 @@ fn convert_and_stage_unit_model_source_folder(
     ssbh_config: &crate::scene_memory_session::SsbhConvertConfig,
     include_geometry_names: &[String],
     resolved_textures: &[(String, PathBuf)],
+    model_type: UnitModelStaticMeshModelType,
 ) -> Result<usize, String> {
-    let artifacts = convert_import_path_to_ssbh_artifact_paths_with_geometry(
+    let artifacts = convert_import_path_to_ssbh_artifact_paths_with_material_writer(
         source_path,
         ssbh_config,
         include_geometry_names,
+        model_type,
     )?;
     let artifact_root = artifacts.root_dir.clone();
     let staged = stage_unit_model_source_folder(
@@ -3135,11 +3163,17 @@ pub async fn unit_model_stage_static_mesh(
         send_static_mesh_source_progress(Some(&on_progress), &source_path, "read")?;
     let source_format = static_mesh_format_label(source_ext);
 
-    let resolved_textures = resolve_unit_model_static_mesh_textures(
-        options.model_root.trim(),
-        options.source_path.trim(),
-        &ssbh_config,
-    )?;
+    let resolved_textures = match options.model_type {
+        UnitModelStaticMeshModelType::Exvs2 => resolve_unit_model_static_mesh_textures(
+            options.model_root.trim(), options.source_path.trim(), &ssbh_config,
+        )?,
+        UnitModelStaticMeshModelType::Gvs => {
+            crate::gvs::model_preview::validate_static_mesh_staging_output(&model_root, &output_dir)?;
+            crate::gvs::model_preview::resolve_static_mesh_texture_references(
+                &model_root, &collect_ssbh_config_texture_references(&ssbh_config),
+            )?
+        }
+    };
 
     send_static_mesh_progress(
         Some(&on_progress),
@@ -3161,6 +3195,7 @@ pub async fn unit_model_stage_static_mesh(
     let output_for_stage = output_dir.clone();
     let ssbh_for_convert = ssbh_config.clone();
     let include_geometry_names = options.include_geometry_names.clone();
+    let model_type = options.model_type;
     let progress_for_task = on_progress.clone();
     let staged_file_count = tauri::async_runtime::spawn_blocking(move || {
         let staged_file_count = convert_and_stage_unit_model_source_folder(
@@ -3169,6 +3204,7 @@ pub async fn unit_model_stage_static_mesh(
             &ssbh_for_convert,
             &include_geometry_names,
             &resolved_textures,
+            model_type,
         )?;
         send_static_mesh_progress(
             Some(&progress_for_task),

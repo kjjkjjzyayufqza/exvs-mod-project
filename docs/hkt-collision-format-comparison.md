@@ -11,7 +11,7 @@ All numbers below are taken from real round-tripped files, not assumptions:
 - Game **complex** sample: `object19` in the `base/map_hit.hkt` template
   (values recorded in `docs/agent-sessions/havok-mesh-validation/process.md`)
 - Our **current** output: `e:\XB\解包\com\test\map_hit_sssssccccc_full.xml` / `.hkt`
-  produced by `cargo run --bin gen_simple_hkt`
+  produced by `cargo run --bin hkt_tool -- simple`
 
 ---
 
@@ -42,7 +42,7 @@ All numbers below are taken from real round-tripped files, not assumptions:
 
 ## 1. The four approaches side by side
 
-| | **Game — simple** | **Game — complex compressed** | **Our previous attempts** | **Our current (`gen_simple_hkt`)** |
+| | **Game — simple** | **Game — complex compressed** | **Our previous attempts** | **Our current (`hkt_tool simple`)** |
 |---|---|---|---|---|
 | Shape class | `hknpCompressedMeshShape` | `hknpCompressedMeshShape` | same | same |
 | Template shell | authentic game export | authentic game export | hand-built box template / real-base `Last` mode | authentic **simple** game export (`map_hit.xml`), data chain regenerated |
@@ -181,7 +181,7 @@ therefore no "fuller" version to port — building one by hand would be guesswor
 ### Resolution (applied)
 
 - The full multi-section encoder is now the **production default**
-  (`gen_simple_hkt`, no env var). It is the game-faithful path.
+  (`hkt_tool simple`, no env var). It is the game-faithful path.
 - The single-section fit is **analysis-only**, opt-in via `HKT_FIT=single`.
 - Shape-key space is primitive-key (game-native); geometry/tree encoding is
   byte-identical to DSMapStudio; `simdTree`/`connectivity`/`triangleIsInterior`

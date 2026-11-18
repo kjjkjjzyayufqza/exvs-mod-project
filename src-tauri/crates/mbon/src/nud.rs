@@ -111,7 +111,31 @@ pub struct NudMaterial {
     pub alpha_function: i8,
     pub ref_alpha: u16,
     pub cull_mode: u16,
+    /// Depth offset at material +0x18 (f32, the `zOffset` shader constant of the NU renderer;
+    /// MBON swaps it as one 32-bit word in `sub_F68B20`). The MB / MBON stage corpus holds 0,
+    /// -0.2, -0.5 or -0.7; the non-zero values sit on blended layers that lie on other surfaces
+    /// of the same model.
+    pub z_offset: f32,
     pub textures: Vec<NudTexture>,
+    /// Named shader constants after the texture list (`NU_VGM_TROLL0_VAL0`, `NU_VGM_BLK0`, ...).
+    pub properties: Vec<NudProperty>,
+}
+
+/// One material property: `u32 next` (0 = last), `u32 name offset` into the name table,
+/// three pad bytes, `u8 value count`, four pad bytes, then the values. A material without
+/// properties keeps one empty record (name 0, count 0).
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NudProperty {
+    pub name: String,
+    pub values: Vec<f32>,
+}
+
+impl NudMaterial {
+    /// The values of the property `name`, if the material carries it.
+    pub fn property(&self, name: &str) -> Option<&[f32]> {
+        self.properties.iter().find(|property| property.name == name).map(|property| property.values.as_slice())
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -248,7 +272,7 @@ impl Nud {
             let name = c_string(bytes, sections[3] + name_offset, 128).unwrap_or_default();
             let mut polygons = Vec::with_capacity(polygon_count);
             for polygon in 0..polygon_count {
-                let mut parsed = parse_polygon(bytes, endian, polygon_at + polygon * POLYGON_LEN)?;
+                let mut parsed = parse_polygon(bytes, endian, sections[3], polygon_at + polygon * POLYGON_LEN)?;
                 parsed.triangle_count = exact_triangle_count(bytes, endian, &sections, &parsed)?;
                 polygons.push(parsed);
             }
@@ -369,7 +393,7 @@ fn section_starts(sizes: [u32; 4]) -> [usize; 4] {
     [first, second, third, fourth]
 }
 
-fn parse_polygon(bytes: &[u8], endian: Endian, at: usize) -> Result<NudPolygon> {
+fn parse_polygon(bytes: &[u8], endian: Endian, names: usize, at: usize) -> Result<NudPolygon> {
     let vertex_flags = slice(bytes, at + 0x0E, 1)?[0];
     let uv_flags = slice(bytes, at + 0x0F, 1)?[0];
     let bone_type = vertex_flags >> 4;
@@ -388,7 +412,7 @@ fn parse_polygon(bytes: &[u8], endian: Endian, at: usize) -> Result<NudPolygon> 
     for slot in 0..4 {
         let offset = endian.u32(bytes, at + 0x10 + slot * 4)?;
         if offset != 0 {
-            materials.push(parse_material(bytes, endian, offset as usize)?);
+            materials.push(parse_material(bytes, endian, names, offset as usize)?);
         }
     }
     let index_count = endian.u16(bytes, at + 0x20)?;
@@ -430,7 +454,7 @@ fn exact_triangle_count(bytes: &[u8], endian: Endian, sections: &[usize; 4], pol
     Ok(read_indices(bytes, endian, sections, polygon)?.len() / 3)
 }
 
-fn parse_material(bytes: &[u8], endian: Endian, at: usize) -> Result<NudMaterial> {
+fn parse_material(bytes: &[u8], endian: Endian, names: usize, at: usize) -> Result<NudMaterial> {
     let texture_count = endian.u16(bytes, at + 0x0A)? as usize;
     if texture_count > 16 {
         return Err(Error::format(format!("material at 0x{at:X} lists {texture_count} textures")));
@@ -449,6 +473,7 @@ fn parse_material(bytes: &[u8], endian: Endian, at: usize) -> Result<NudMaterial
             mip_detail: byte(0x10)?,
         });
     }
+    let properties = parse_properties(bytes, endian, names, at + 0x20 + texture_count * 0x18)?;
     Ok(NudMaterial {
         offset: at as u32,
         flags: endian.u32(bytes, at)?,
@@ -458,8 +483,35 @@ fn parse_material(bytes: &[u8], endian: Endian, at: usize) -> Result<NudMaterial
         alpha_function: slice(bytes, at + 0x0F, 1)?[0] as i8,
         ref_alpha: endian.u16(bytes, at + 0x10)?,
         cull_mode: endian.u16(bytes, at + 0x12)?,
+        z_offset: endian.f32(bytes, at + 0x18)?,
         textures,
+        properties,
     })
+}
+
+/// Longest property chain a material may carry (the MB / MBON corpus has at most 9).
+const MAX_PROPERTIES: usize = 64;
+const PROPERTY_HEADER_LEN: usize = 0x10;
+
+fn parse_properties(bytes: &[u8], endian: Endian, names: usize, mut at: usize) -> Result<Vec<NudProperty>> {
+    let mut properties = Vec::new();
+    for _ in 0..MAX_PROPERTIES {
+        let next = endian.u32(bytes, at)? as usize;
+        let name_offset = endian.u32(bytes, at + 4)? as usize;
+        let count = usize::from(slice(bytes, at + 0x0B, 1)?[0]);
+        if name_offset != 0 || count != 0 {
+            let name = c_string(bytes, names + name_offset, 128)?;
+            let values = (0..count)
+                .map(|index| endian.f32(bytes, at + PROPERTY_HEADER_LEN + index * 4))
+                .collect::<Result<Vec<_>>>()?;
+            properties.push(NudProperty { name, values });
+        }
+        if next == 0 {
+            return Ok(properties);
+        }
+        at += next;
+    }
+    Err(Error::format(format!("material property chain at 0x{at:X} has more than {MAX_PROPERTIES} records")))
 }
 
 fn decode_polygon(

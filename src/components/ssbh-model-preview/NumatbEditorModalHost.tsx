@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { NumatbEditorModalWindow, type NumatbEditorWindowSession } from "./NumatbEditorModalWindow";
+import type { NumdlbMappingRow } from "./daeSsbhTypes";
 import type { NumatbModalBundle } from "./numatbEditorUtils";
 import type { ModalViewportSuspendInteraction } from "./SsbhEditorModalWindowShell";
 
@@ -13,6 +14,7 @@ type NumatbEditorModalHostProps = {
   onSave: (sessionId: string) => void;
   onReset: (sessionId: string) => void;
   viewportSuspend?: ModalViewportSuspendInteraction;
+  onImportNumdlbRows?: (numatbFilePath: string, rows: readonly NumdlbMappingRow[]) => number | Promise<number>;
 };
 
 export function NumatbEditorModalHost({
@@ -24,6 +26,7 @@ export function NumatbEditorModalHost({
   onSave,
   onReset,
   viewportSuspend,
+  onImportNumdlbRows,
 }: NumatbEditorModalHostProps) {
   const sorted = useMemo(
     () => [...sessions].sort((a, b) => a.zIndex - b.zIndex),
@@ -50,6 +53,7 @@ export function NumatbEditorModalHost({
             onDraftChange={(next) => onDraftChange(session.id, next)}
             onSave={() => onSave(session.id)}
             onReset={() => onReset(session.id)}
+            onImportNumdlbRows={onImportNumdlbRows}
             skipActivate={session.zIndex >= topZIndex}
             viewportSuspend={viewportSuspend}
           />

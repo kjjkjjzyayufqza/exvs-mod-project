@@ -9,16 +9,17 @@ use app_lib::format::fhm2d::extract_fhm2d_to_memory_impl;
 use app_lib::format::fhm2d_stage::{stage_rename_in_memory_numatb_based, StageVirtualTreeFolder};
 use std::fs;
 
-fn main() {
-    let preview: Vec<String> = std::env::args().skip(1).collect();
+pub fn run_with_args(arguments: &[String]) -> Result<(), String> {
+    let preview: Vec<String> = arguments.iter().cloned().collect();
     if app_lib::cli_attribution::is_help_request(&preview) {
-        app_lib::cli_attribution::print_help("Usage: fhm2d_named_tree <source.fhm2d>");
+        app_lib::cli_attribution::print_help("Usage: fhm2d_tool tree <source.fhm2d>");
     }
-    let path = std::env::args()
-        .nth(1)
-        .unwrap_or_else(|| r"E:\XB\解包\com\test\test.fhm2d".to_string());
-    let bytes = fs::read(&path).unwrap();
-    let extraction = extract_fhm2d_to_memory_impl(&bytes, "test", None).unwrap();
+    let path = arguments
+        .get(0)
+        .cloned()
+        .ok_or("A source .fhm2d path is required")?;
+    let bytes = fs::read(&path).map_err(|error| format!("Read {path}: {error}"))?;
+    let extraction = extract_fhm2d_to_memory_impl(&bytes, "test", None)?;
 
     // Check how many files and what types
     eprintln!("Total files: {}", extraction.files.len());
@@ -56,7 +57,7 @@ fn main() {
 
     let (tree, warnings) =
         stage_rename_in_memory_numatb_based(&extraction.files, &extraction.sub_file_structure)
-            .unwrap();
+            .map_err(|error| error.to_string())?;
     if !warnings.is_empty() {
         eprintln!("\nWarnings:");
         for w in &warnings {
@@ -65,6 +66,7 @@ fn main() {
     }
 
     println!("{}", render(&tree, "", true));
+    Ok(())
 }
 
 fn render(folder: &StageVirtualTreeFolder, prefix: &str, is_root: bool) -> String {

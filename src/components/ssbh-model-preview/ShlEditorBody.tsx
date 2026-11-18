@@ -79,6 +79,8 @@ type ShlEditorBodyProps = {
   /** Structure-JSON model folder names in order; index = folder_index. */
   modelFolderNames?: string[];
   bodySlotRequired?: boolean;
+  /** Keep archive-specific folder and slot ownership unchanged until its mapping is proven. */
+  structureLocked?: boolean;
 };
 
 export function ShlEditorBody({
@@ -87,6 +89,7 @@ export function ShlEditorBody({
   disabled = false,
   modelFolderNames,
   bodySlotRequired = true,
+  structureLocked = false,
 }: ShlEditorBodyProps) {
   const reactId = useId();
   const fid = formIdPart(reactId);
@@ -139,7 +142,7 @@ export function ShlEditorBody({
             type="number"
             min={0}
             className="h-8 font-mono text-[11px]"
-            disabled={disabled}
+            disabled={disabled || structureLocked}
             autoComplete="off"
             value={data.version}
             onChange={(e) => {
@@ -184,7 +187,7 @@ export function ShlEditorBody({
           variant="secondary"
           size="sm"
           className="h-8 gap-1 text-[10px]"
-          disabled={disabled}
+          disabled={disabled || structureLocked}
           onClick={addSlot}
         >
           <Plus className="h-3.5 w-3.5" />
@@ -236,7 +239,7 @@ export function ShlEditorBody({
                       id={`${fid}-folder-${rowIndex}`}
                       name={`${fid}-folder-${rowIndex}`}
                       className={cn(SELECT_CLASS, folderOutOfRange && "border-amber-500/60")}
-                      disabled={disabled}
+                      disabled={disabled || structureLocked}
                       value={String(folder)}
                       onChange={(e) => {
                         const nextFolder = Number.parseInt(e.target.value, 10) >>> 0;
@@ -323,7 +326,7 @@ export function ShlEditorBody({
                       variant="ghost"
                       size="icon"
                       className="h-8 w-8 text-destructive hover:text-destructive"
-                      disabled={disabled}
+                      disabled={disabled || structureLocked}
                       aria-label={`Remove slot ${rowIndex + 1}`}
                       onClick={() =>
                         onChange({ ...data, records: removeShlRecordAt(data.records, rowIndex) })

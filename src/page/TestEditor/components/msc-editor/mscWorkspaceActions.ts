@@ -17,21 +17,25 @@ export async function decompileMscScript(params: {
   inputPath: string;
   outputPath: string;
   logPath: string;
+  packageType?: "exvs2" | "gvs";
 }): Promise<void> {
-  await invoke("decompile_msc", {
+  await invoke(params.packageType === "gvs" ? "gvs_decompile_msc" : "decompile_msc", {
     inputPath: params.inputPath,
     outputPath: params.outputPath,
     logPath: params.logPath,
+    ...(params.packageType === "gvs" ? { type: "gvs" } : {}),
   });
 }
 
 export async function repackMscScript(params: {
   inputPath: string;
   outputPath: string;
+  packageType?: "exvs2" | "gvs";
 }): Promise<void> {
-  await invoke("compile_msc", {
+  await invoke(params.packageType === "gvs" ? "gvs_compile_msc" : "compile_msc", {
     inputPath: params.inputPath,
     outputPath: params.outputPath,
+    ...(params.packageType === "gvs" ? { type: "gvs" } : {}),
   });
 }
 
@@ -48,6 +52,7 @@ export interface MscRoundtripVerifyResult {
 export async function verifyMscRoundtrip(params: {
   cFilePath: string;
   mode?: MscWorkspaceMode;
+  packageType?: "exvs2" | "gvs";
 }): Promise<MscRoundtripVerifyResult> {
   const mode = params.mode ?? "unit";
   const candidatePaths =
@@ -67,9 +72,10 @@ export async function verifyMscRoundtrip(params: {
     );
   }
 
-  const report = await invoke<MscRoundtripCompareReport>("verify_msc_roundtrip_from_c", {
+  const report = await invoke<MscRoundtripCompareReport>(params.packageType === "gvs" ? "gvs_verify_msc_roundtrip_from_c" : "verify_msc_roundtrip_from_c", {
     cPath: params.cFilePath,
     originalPath,
+    ...(params.packageType === "gvs" ? { type: "gvs" } : {}),
   });
   return { report, originalPath };
 }

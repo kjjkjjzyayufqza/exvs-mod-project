@@ -1,5 +1,8 @@
 import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { EffectFolderDetailPanel } from "./EffectFolderDetailPanel";
+
+vi.mock("./EffectFolder3dPreview", () => ({ EffectFolder3dPreview: () => null }));
 import type {
   EffectFolderFileItem,
   EffectFolderHash,
@@ -67,6 +70,14 @@ function inventory(overrides: Partial<EffectFolderInventory> = {}): EffectFolder
 }
 
 describe("EffectFolderResolutionPanel", () => {
+  it("renders structured validation warning messages in the detail panel", () => {
+    render(<EffectFolderDetailPanel item={null} inventory={null} validation={{
+      valid: true, effectRoot: "E:/effect", structureJsonPath: "E:/effect_structure.json",
+      summary: { totalFiles: 0, efxbnCount: 0, modelCount: 0, textureCount: 0, unresolvedModelIdCount: 0 },
+      errors: [], warnings: [{ code: "duplicate-texture-hash", message: "Duplicate texture hash 0x00000001." }],
+    }} />);
+    expect(screen.getByText("Duplicate texture hash 0x00000001.")).toBeInTheDocument();
+  });
   it("reports what the shared pack supplied and where it lives", () => {
     render(
       <EffectFolderResolutionPanel
@@ -186,7 +197,7 @@ describe("EffectFolderResolutionPanel", () => {
   it("keeps unrelated inventory warnings in their own group", () => {
     render(
       <EffectFolderResolutionPanel
-        inventory={inventory({ warnings: ["Duplicate texture hash 0x00000001."] })}
+        inventory={inventory({ warnings: [{ code: "duplicate-texture-hash", message: "Duplicate texture hash 0x00000001." }] })}
       />,
     );
 

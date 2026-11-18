@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { open } from "@tauri-apps/plugin-dialog";
-import { readTextFile } from "@tauri-apps/plugin-fs";
 import { Boxes, Check, FileInput, FileJson, Loader2, Plus, RotateCw, Save, Search, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
@@ -15,7 +14,7 @@ import { useDaeSsbhSessionStore } from "../store/daeSsbhSessionStore";
 import type { NumatbProfileKind } from "../daeSsbhTypes";
 import { NumatbMaterialEntryEditor } from "./NumatbMaterialEntryEditor";
 import { ssbhTemplateReadNumatb } from "../ssbhDaeIoService";
-import { parseNumatbProfilesJsonText } from "../copyNumatbProfilesJson";
+import { importNumatbTemplateJsonFile } from "../importNumatbTemplateJson";
 import { SsbhEditorThemeScope, type SsbhEditorThemeVariant } from "./ssbhEditorTheme";
 
 /** Estimated pixel height of a single material list row (label + shader). */
@@ -151,33 +150,10 @@ export function NumatbTemplateEditor({ themeVariant = "default" }: NumatbTemplat
   };
 
   const handleImportProfilesJson = async () => {
-    const selected = await open({
-      directory: false,
-      multiple: false,
-      filters: [{ name: "JSON", extensions: ["json"] }],
-      title: "Import Maya + Nust profiles from JSON",
-    });
-    if (typeof selected !== "string" || !selected.trim()) {
-      return;
-    }
-    try {
-      const raw = await readTextFile(selected.trim());
-      const payload = parseNumatbProfilesJsonText(raw);
-      setProfileFile("maya", payload.mayaProfile);
-      setProfileFile("nust", payload.nustProfile);
-      if (payload.mirrorTexturePathsAcrossProfiles !== undefined) {
-        setMirrorTexturePathsAcrossProfiles(payload.mirrorTexturePathsAcrossProfiles);
-      }
-      setSelectedMaterialByProfile({ maya: 0, nust: 0 });
-      setMaterialQuery("");
-      toast.success(
-        payload.modelName
-          ? `Imported NUMATB profiles for "${payload.modelName}"`
-          : "Imported NUMATB profiles from JSON",
-      );
-    } catch (error) {
-      toast.error(String(error));
-    }
+    const imported = await importNumatbTemplateJsonFile();
+    if (!imported) return;
+    setSelectedMaterialByProfile({ maya: 0, nust: 0 });
+    setMaterialQuery("");
   };
 
   const handleApplyTemplate = (templateId: string) => {

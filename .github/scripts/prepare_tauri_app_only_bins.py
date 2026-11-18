@@ -2,7 +2,7 @@
 """Keep only the `app` Cargo binary for the GitHub Actions NSIS bundle.
 
 Tauri CLI 2.11 builds `cargo build --bins` and then disk-scans src/bin.
-Agent CLIs (exvs2_json, fhm2d_extract) would otherwise be linked into the
+Agent CLIs (exvs2_json, fhm2d_tool and the grouped tools) would otherwise be linked into the
 installer. This rewrite is CI-only and mutates the checkout.
 """
 

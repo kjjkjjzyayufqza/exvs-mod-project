@@ -43,6 +43,51 @@ fn collect(path: &Path, files: &mut Vec<PathBuf>) -> Result<(), String> {
     Ok(())
 }
 
+/// Stage object clip `<model>__maya__.nuanmb`: every transform track drives a bone of the sibling
+/// `nusktb` with finite keys. Over Boost keys stage clips by u16 frame index (`sub_140055E80`), so
+/// a clip holds at most 65,536 frames (vanilla stage 213 starts clips 13,500 frames in).
+fn object_clip(path: &Path) -> Result<Value, String> {
+    use ssbh_data::anim_data::{AnimData, GroupType, TrackValues};
+    const MAX_STAGE_CLIP_FRAMES: usize = 1 << 16;
+    let raw = ssbh_lib::formats::anim::Anim::from_file(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let headroom = crate::format::ob_anim_converter::check_converter_capacity(&raw).map_err(|e| format!("{}: {e}", path.display()))?;
+    let animation = AnimData::from_file(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    // A model folder holds one skeleton; its clips may be several (keyed 1..N by the packer).
+    let folder = path.parent().ok_or("clip without a folder")?;
+    let skeletons: Vec<PathBuf> = std::fs::read_dir(folder)
+        .map_err(|e| format!("{}: {e}", folder.display()))?
+        .filter_map(|entry| entry.ok().map(|entry| entry.path()))
+        .filter(|candidate| candidate.extension().is_some_and(|ext| ext == "nusktb"))
+        .collect();
+    let [skeleton_path] = skeletons.as_slice() else {
+        return Err(format!("{} holds {} skeletons for its clips", folder.display(), skeletons.len()));
+    };
+    let skeleton = SkelData::from_file(skeleton_path).map_err(|e| format!("{}: {e}", skeleton_path.display()))?;
+    require(animation.final_frame_index.is_finite() && animation.final_frame_index >= 0.0, "invalid final frame")?;
+    let frames = animation.final_frame_index.floor() as usize + 1;
+    require(frames <= MAX_STAGE_CLIP_FRAMES, format!("stage clip has {frames} frames; u16 keys allow {MAX_STAGE_CLIP_FRAMES}"))?;
+    let bones: BTreeSet<&str> = skeleton.bones.iter().map(|bone| bone.name.as_str()).collect();
+    let mut tracks = 0;
+    for group in animation.groups.iter().filter(|group| group.group_type == GroupType::Transform) {
+        for node in &group.nodes {
+            require(bones.contains(node.name.as_str()), format!("track {} drives no skeleton bone", node.name))?;
+            for track in &node.tracks {
+                let TrackValues::Transform(values) = &track.values else {
+                    return Err(format!("track {} is not a transform track", node.name));
+                };
+                require(values.len() == frames || values.len() == 1, format!("track {} has {} keys for {frames} frames", node.name, values.len()))?;
+                require(
+                    values.iter().all(|v| v.scale.is_finite() && v.rotation.is_finite() && v.translation.is_finite()),
+                    format!("track {} has non-finite keys", node.name),
+                )?;
+                tracks += 1;
+            }
+        }
+    }
+    require(tracks > 0, "stage clip without transform tracks")?;
+    Ok(json!({"frames": frames, "tracks": tracks, "bones": bones.len(), "converterHeadroom": headroom}))
+}
+
 fn texture(path: &Path) -> Result<Value, String> {
     let data = read(path)?;
     let file = NutexbFile::read_from_file(path).map_err(|error| error.to_string())?;
@@ -281,6 +326,38 @@ fn model(path: &Path) -> Result<Value, String> {
     )
 }
 
+/// The stage's own effect package (`0/1`), beside the content folder `0/0`.
+const EFFECT_FOLDER: &str = "0/1/";
+
+/// An effect model draws with the material its EFXBN supplies, so it ships no numatb.
+fn effect_model(path: &Path) -> Result<Value, String> {
+    let file = ModlData::from_file(path).map_err(|error| error.to_string())?;
+    require(
+        (file.major_version, file.minor_version) == (1, 7),
+        "model is not v1.7",
+    )?;
+    let parent = path.parent().unwrap();
+    let resolve = |name: &str| parent.join(name.replace('\\', "/").rsplit('/').next().unwrap());
+    let mesh =
+        MeshData::from_file(resolve(&file.mesh_file_name)).map_err(|error| error.to_string())?;
+    SkelData::from_file(resolve(&file.skeleton_file_name)).map_err(|error| error.to_string())?;
+    let identities: BTreeSet<_> = mesh.objects.iter().map(|o| (&o.name, o.subindex)).collect();
+    require(
+        file.entries
+            .iter()
+            .all(|entry| identities.contains(&(&entry.mesh_object_name, entry.mesh_object_subindex))),
+        "model mesh target missing",
+    )?;
+    Ok(json!({"version":[file.major_version,file.minor_version],"entries":file.entries.len(),
+        "mesh":file.mesh_file_name,"skeleton":file.skeleton_file_name}))
+}
+
+fn efxbn(path: &Path) -> Result<Value, String> {
+    let data = read(path)?;
+    require(data.len() >= 4 && data[..4] == *b"EFXB", "EFXBN magic missing")?;
+    Ok(json!({"bytes":data.len()}))
+}
+
 pub fn stage(root: &Path) -> Result<Value, String> {
     let mut files = Vec::new();
     collect(root, &mut files)?;
@@ -295,7 +372,12 @@ pub fn stage(root: &Path) -> Result<Value, String> {
             .replace('\\', "/");
         let ext = path.extension().and_then(|s| s.to_str()).unwrap_or("");
         *counts.entry(ext.to_string()).or_insert(0usize) += 1;
+        let in_effects = relative.starts_with(EFFECT_FOLDER);
         let check=match ext {
+            "efxbn" if in_effects=>efxbn(&path),
+            "numdlb" if in_effects=>effect_model(&path),
+            "numshb" if in_effects=>MeshData::from_file(&path).map_err(|e|e.to_string()).map(|m|json!({"objects":m.objects.len()})),
+            "nusktb" if in_effects=>SkelData::from_file(&path).map_err(|e|e.to_string()).map(|s|json!({"bones":s.bones.len()})),
             "numshb"=>mesh(&path,relative.contains("/sky/")),
             "numatb"=>material(&path,root),
             "numdlb"=>model(&path),
@@ -306,9 +388,11 @@ pub fn stage(root: &Path) -> Result<Value, String> {
                 require(s.bones.iter().enumerate().all(|(i,b)|b.transform.is_finite()
                     && b.parent_index.is_none_or(|p|p<i)),"invalid skeleton transform/parent")?;
                 Ok(json!({"version":[s.major_version,s.minor_version],"bones":s.bones.len()}))}),
-            "nuanmb"=>crate::ssbh_motion_interchange::read_nuanmb_as_motion_clip(&path,
-                &path.with_extension("nusktb"),path.file_stem().unwrap().to_string_lossy().into_owned())
-                .map_err(|e|e.to_string()).map(|c|json!({"frames":c.frames.len(),"bones":c.skeleton.bones.len()})),
+            // Material (UV) animations: `<model>__nust__.nuanmb`, anim v1.2 `0x2200` translate tracks.
+            "nuanmb" if path.file_stem().is_some_and(|stem| stem.to_string_lossy().ends_with("__nust__"))=>read(&path)
+                .and_then(|bytes|super::uv_scroll::validate_material_animation(&bytes))
+                .map(|(tracks,keys,headroom)|json!({"materialTracks":tracks,"keys":keys,"converterHeadroom":headroom})),
+            "nuanmb"=>object_clip(&path),
             "nutexb"=>texture(&path),
             "jnttbl"=>read(&path).and_then(|b|{require(b.is_empty(),"static joint table is not empty")?;Ok(json!({"bytes":0}))}),
             "csv"=>read(&path).and_then(|b|{let text=std::str::from_utf8(&b).map_err(|e|e.to_string())?;
@@ -324,6 +408,10 @@ pub fn stage(root: &Path) -> Result<Value, String> {
                 entries.push(json!({"path":relative,"status":"FAIL","error":error}));
             }
         }
+    }
+    // Layout and per-kind hash uniqueness of a converted effect folder, as the packer reads it.
+    if let Err(error) = crate::format::fhm2d_stage_effect_folder::converted_effect_folder(root) {
+        errors.push(json!({"path":EFFECT_FOLDER,"error":error}));
     }
     Ok(
         json!({"valid":errors.is_empty(),"root":root,"counts":counts,"files":entries,"errors":errors}),

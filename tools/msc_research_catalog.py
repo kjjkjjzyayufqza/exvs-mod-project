@@ -60,6 +60,7 @@ CLUSTER_MESSALA = "unit-messala"
 CLUSTER_HAMBRABI = "unit-hambrabi"
 CLUSTER_GYAN = "gyan"
 CLUSTER_RX_78_2 = "unit-rx-78-2"
+CLUSTER_GVS_RX_78_2 = "unit-gvs-rx-78-2"
 CLUSTER_UNICORN = "unit-unicorn"
 CLUSTER_FULL_ARMOR_UNICORN = "unit-full-armor-unicorn"
 CLUSTER_KSHATRIYA = "unit-kshatriya"
@@ -69,6 +70,7 @@ CLUSTER_DELTA_KAI = "unit-delta-kai"
 CLUSTER_HYAKU_SHIKI = "unit-hyaku-shiki"
 CLUSTER_DIJEH = "unit-dijeh"
 CLUSTER_AGE_FX = "unit-age-fx"
+CLUSTER_AGE_2 = "unit-age-2"
 CLUSTER_G_SELF = "unit-g-self"
 CLUSTER_MACK_KNIFE = "unit-mack-knife"
 CLUSTER_NEXA_N = "unit-nexa-n"
@@ -748,12 +750,16 @@ CLUSTERS: tuple[Cluster, ...] = (
             "throwshield",
             "hammershot",
             "vtable",
+            "CUnitManipulator",
+            "MBON unit task",
+            "MBON native class",
         ),
         read_first=(
             "docs/unit-task-automata-deep-analysis.md",
             "docs/unit-task-automata-process.md",
         ),
         related=(
+            "docs/mbon-native/README.md",
             "docs/unit-task-automata-decompiled-analysis.md",
             "docs/unit-task-automata-ida-analysis.md",
             "docs/unit-task-automata-execute-analysis.md",
@@ -765,7 +771,7 @@ CLUSTERS: tuple[Cluster, ...] = (
         do_not=(
             "Do not route independent 5xxxxxxxx strikers or sys_51(0x20000, 0, 0x2, slot, type) here. That is cluster striker-sys51, not automata.",
         ),
-        notes="Native C++ unit-task layer for host weapons (throwshield, hammershot). Independent strikertable units are cluster striker-sys51.",
+        notes="Native C++ unit-task layer for host weapons (throwshield, hammershot). Independent strikertable units are cluster striker-sys51. MBON's unit tasks are GAM::CUnitManipulator* (class index docs/mbon-native/, listings local only).",
     ),
     Cluster(
         id=CLUSTER_STRIKER_SYS51,
@@ -1538,6 +1544,86 @@ CLUSTERS: tuple[Cluster, ...] = (
         read_first=(R("units/33004001-age-fx/README.md"),),
     ),
     Cluster(
+        id=CLUSTER_AGE_2,
+        title="33002001 Gundam AGE-2 Normal body forms",
+        kind="unit",
+        aliases=(
+            "AGE-2",
+            "AGE2",
+            "gnage2",
+            "33002001",
+            "033gndage_002gnage2_001",
+            "body_db",
+            "body_tr",
+            "wep_head00",
+            "wep_mune200",
+            "phoenix_funnel",
+            "PHX_funnel",
+            "0x281d90ff",
+            "phoenix weapons",
+            "phoenix main shot",
+            "phoenix sub shot",
+            "phoenix special melee",
+            "phoenix entry",
+            "phoenix back burst",
+            "phoenix funnel allocation",
+            "phoenix implementation",
+            "900600001",
+        ),
+        read_first=(R("units/33002001-age-2/README.md"),),
+        docs=(R("units/33002001-age-2/phoenix-weapons/README.md"),
+              R("units/33002001-age-2/phoenix-weapons/main-shot.md"),
+              R("units/33002001-age-2/phoenix-weapons/sub-shot.md"),
+              R("units/33002001-age-2/phoenix-weapons/special-melee.md"),
+              R("units/33002001-age-2/phoenix-weapons/phoenix-entry.md"),
+              R("units/33002001-age-2/phoenix-weapons/awakening-back.md"),
+              R("units/33002001-age-2/phoenix-weapons/implementation-plan.md")),
+        related=(R("units/33004001-age-fx/README.md"),
+                 "docs/agent-sessions/2026-11-02-age2-phoenix-weapons.md",
+                 "docs/agent-sessions/2026-10-24-age2-phoenix-funnels.md",
+                 "docs/agent-sessions/2026-10-24-age2-phoenix-idle-aim.md"),
+        settled=(
+            "2026-11-02 E1/E2 implementation built and deployed: Phoenix main, five-direction sub, special melee, side-entry and back awakening use nine custom projectile ids, 86 bullet rows and three arms rows. Main emits from a no-body-action tick; native arms owns reload. Forced recall flies home rather than teleporting. First mode-1 side-entry test is E3-: all fourteen residents register, then initial motion writes through a missing service. Native animated shell-service type 2 repair is built/deployed and awaiting retest; other gameplay remains untested. Registry N5. This supersedes the older firing-unimplemented state, not the older in-game failure evidence. Owner: docs/agent-sessions/2026-11-02-age2-phoenix-weapons.md.",
+            "E1: body_normal 0x6ABAC5E0, body_tr 0x2B87E06B, and body_db 0x7CF2E25E are the three type-0 shells.",
+            "E1: func_1182, func_1183, and func_1185 write global143 0/1/2/3 alongside body_normal, body_tr, and body_db.",
+            "E1 untested 2026-10-24: form 4 is phoenix mode. Hash 0x50485831 is left or right special shot from global39 0 and 1. Entry retains func_1182 setup, clears old parts, selects existing body_px 0x58505831 with global20 synchronized, then sets global143 to 4. func_1176 and func_1178 treat 4 as mode 1. func_72 returns 0 when global39 is 4. Phoenix gameplay is not yet confirmed in game.",
+            "2026-10-24 body_px wiring deployed in 53B845B2: shell record 28 is main type 0, model/helper 17/17; all 84 inherited joint hashes map to the same original bone names. func_891 resets the active normal/px body, and func_887 preserves its existing global769 return path for px. Character/motion packages and restore/respawn functions unchanged. Runtime model/animation untested. Owner: docs/agent-sessions/2026-10-24-age2-phoenix-body-px.md. Use existing E:/XB/mod resources; user requests no further FHM2D extraction.",
+            "2026-10-24 normal shoulder exclusion deployed: phoenix form 4 skips wep_katanomal 0x65e49167/0xfcedc0dd in shared assembly and direct attack mounts (including func_1173), plus dependent effects/playback. Fifty calls guarded in 23 blocks; original source reproduced exactly by removing the guards. Compiled guards and package verified, original forms preserved; visible result untested. Owner: docs/agent-sessions/2026-10-24-age2-phoenix-no-katanomal.md.",
+            "2026-10-24 phoenix vernier/dust deployed: 4 px-only rows added, all original 19 row bytes preserved. Seven idle/entry start calls and four pre-form-overwrite paired stops retain native action writers. Chara DDD3E2A3 and MSC 53B845B2 payloads/references verified. OB27 native E2: hitgroupRef is model ID; 27 boolean fields are controller-state bucket membership, not literal rendering properties. Static tool: tools/check_vernier_bindings.py (11 regressions). First in-game look: idle showed jets, stick movement hid them, and the float clip still played ground footstep puffs. The author then removed the calf jets and asked for the continuous hover dust. The four px rows are gone and the original 19 rows match the pre-add backup. Phoenix idle, run, and step call sys_4A(5, 9) only. That dust mode uses common 000common_001 items 911, 912, 913, 914, and 916, the same controller Harute starts with func_494. func_349/func_350 stay skipped on form 4. Author confirmed that package in game: calf jets gone, no timed footsteps while moving, continuous common dust on float idle. Owner: docs/agent-sessions/2026-10-24-age2-phoenix-vernier-dust.md.",
+            "E1 untested 2026-10-24: form 4 locomotion uses 28 copied Harute body clips named phoenix_<stem>, with no unit prefix. The MSC hash is the IEEE CRC32 of that stem, and structure unk1 stores those four bytes little-endian. func_1212 writes them only when global143 is 4. Guard slots are body-only direct items. Motion archive rebuilt, resource/tree-verified and deployed; in-game recovery and playback await retest.",
+            "2026-10-24 ground idle wiring: Harute maps ground slots 0/8/0x50 and air slot 1 to the same body kamae_sht_air_fr. Phoenix now binds those ground slots in both groups 3/4 to existing 0xf2f0118e; no new clip is needed. Only six compiled ID operands changed (24 bytes); 53B845B2 rebuilt and installed. Playback/height remains untested. Owner: docs/agent-sessions/2026-10-24-age2-phoenix-ground-idle.md.",
+            "2026-10-24 author outline only, not implemented and not evidence: mode 1 and mode 2 enter phoenix only by left or right special shot, each with a new motion. Left special deploys the right arm's seven funnels; right special deploys the left arm's seven. They hold position and keep beaming. In phoenix, main shot is not stop-to-fire: four ammo, time reload, funnels stay beside the unit and beam quickly for a short time, using the fapt Full Armor Unicorn third-form modded main shot as the reference. Sub shots other than left/right are stop-to-fire and volley every funnel beside the unit to beam the enemy. Left and right sub shots use that same body motion while the funnels rotate. Phoenix special shot has one version and sends funnels to the enemy instead of keeping them beside the unit. Owner: docs/msc-research/units/33002001-age-2/README.md, phoenix weapon outline section.",
+            "2026-10-24 observed failure: F315CA20 crashed loading animations after EndMark(2) placed 28 phoenix Items at root (actual root/group 31/390, declared 3/418). Split the close around the new Items. All 710 packed payloads/references verified and repaired archive installed; runtime recovery untested. Owner: docs/agent-sessions/2026-10-24-age2-motion-load-crash.md. Gate: tools/check_fhm2d_structure.py --motion on source JSON and staged archive.",
+            "E1: ATAMA and ATH_HEAD have no skinned vertices; the head shell is wep_head00 and the chest plate is wep_mune200.",
+            "2026-10-24 mounted funnels deployed: 14 distinct SHLL IDs 0x4c4e4631-0x4c4e463e share model/helper 18. func_891 tail mounts them only for form 4 and px via parent JNTT keys 0xf0000055-0xf0000062 and dedicated static Anim 1.2 action 0x281d90ff. Fourteen locators were reparented from MUNE1 to pod skin owners ATH_IP_KARM_L/R, preserving bind world poses and first 85 bones. Original exit/respawn full clears retained. Chara/MSC/motion packs deployed; E1 compiled/static and E2 native verified, E3 pending. Firing/launch remains unimplemented. Owner: docs/agent-sessions/2026-10-24-age2-phoenix-funnels.md.",
+            "E1: func_1186 scales bone hashes that exist only on body_tr while the call names body_db.",
+            "2026-10-24 phoenix idle head shell E3-: func_892 and func_896 parent wep_head00 0x998168C8 to ATAMA 0xE at 100 percent. Author said it did nothing; idle still does not lock onto the enemy. The watched neck is KUBI, parent of ATAMA. Form 0 has the same zero ATAMA skin and does lock. Checker tools/check_age2_phoenix_idle_aim.py can still pass and is not this E3. Do not mount another shell for this symptom. Owner: docs/agent-sessions/2026-10-24-age2-phoenix-idle-aim.md. Registry N3.",
+            "2026-10-24 phoenix hover entry E3 partial: after body_px is selected, special_shot_transform_phoenix_mode clears effect group 0xa, zeroes both CENTER_RT offset channels with func_104(0,0,0) and func_107(0,0,0), sets global170 to 0, then calls func_1208. func_1208 writes global152 0 for form 4. Author: movement no longer bobs the head; idle still does not face the locked enemy; the head still looks down. Follow-up, in-game pending: phoenix_start_hover_vernier writes sys_47(0x10) on MUNE2 hash 0x4 with z -0x456 (-11.1 deg times 100) and phoenix_stop_hover_vernier clears it. Clips unchanged. MSC 53B845B2 SHA-256 FFA406352B06BD8EACF5E655C2125A290C9DBF06944DC4A6E58A2C7665F4E3AF.",
+        ),
+        do_not=(
+            "Do not copy body_tr ATH_S_DB_* / ATH_S_NO_* hashes onto body_db.",
+            "Do not run the Phoenix resident identity-motion step with the inherited non-animated FunnelModel shell service. 2026-11-02 E3- side-entry crash after all fourteen register; native animated-service repair awaits retest. Registry N5 and docs/agent-sessions/2026-11-02-age2-phoenix-weapons.md.",
+            "Do not reuse body_normal small bone hashes 0x8/0xE/0x19 on body_tr; the same numbers are different bones.",
+            "Do not treat this note as in-game proof that the idle suit shows wep_head00 or wep_mune200.",
+            "Do not mix this cluster with unit-age-fx.",
+            "Do not add a second flight entry for phoenix form 4. 0.c func_72 already returns 0 when global39 is 4. Shared mode-1 special melee still calls func_1185.",
+            "Phoenix form 4 now selects body_px 0x58505831 by the user's later request. Keep mode 1/2 and exit/respawn model restores independent; keep global20 synchronized with the active shell.",
+            "Keep wep_katanomal unmounted in phoenix form 4. Cover both common assembly and direct attack mounts such as func_1173, and skip its dependent effect/part-motion calls; retain the original-form resources and assembly.",
+            "Do not replace the mode 1 func_1212 hashes with the phoenix CRC hashes. Form 4 has its own early branch.",
+            "Do not prefix phoenix clip stems with 001hito_033gndage_002gnage2_001_. The file name is phoenix_<stem>.",
+            "Do not append phoenix Items after a double EndMark closes their motion group, or hide that placement by changing root/group counts to 31/390. Check flat and parsed trees and the actual packed archive; see falsified-negatives registry N1.",
+            "Do not splice AGE-2 KUBI/ATAMA Rotate buffers onto phoenix clips or run nuanmb_splice_neck_rotate. 2026-10-24 E3-: the head bobbed while moving and idle still did not lock onto the enemy. Registry N2. The installed clips are the pre-splice backup.",
+            "Do not parent another shell to ATAMA to make phoenix idle lock onto the enemy. 2026-10-24 E3-: wep_head00 on 0xE did nothing. Registry N3.",
+            "Do not treat publishing field 0x17 as 0, with script global143 left at 4, as the phoenix neck-aim cure. 2026-10-24 E3-: the packed 0.bscex and 2.dscex were verified and the head was unchanged. Registry N4.",
+            "2026-10-24 phoenix katanomal hands: shell skips and per-frame detach did not remove the shape. The body_px main mesh still had 364 vertices dominated by ATH_S_KATAL, ATH_S_KATAR, ATH_S_KATA0_L, and ATH_S_KATA0_R. Those vertices were deleted, 3154 to 2790. Character 0xDDD3E2A3 SHA-256 2272B29062E664105C94D559C4A3EED18E36E71B591F28B42AAF467611ADFC6F. MSC source remains E:/XB/mod/040msc/033gndage_002gnage2_001. In-game pending.",
+            "2026-10-24 phoenix publishes field 0x17 as 0 while script global143 stays 4, and publishes field 0x26 so 0.c func_72 still refuses flight. E3-: author said the head is unchanged and still does not lock onto the enemy. The installed 53B845B2 was extracted; 0.bscex and 2.dscex match the compiler output, so this is not a missed pack. SHA-256 F65033740D7C8B66873BC6C640C0DC94E9CA5F674A284977C90CAFDC685F51E8. Registry N4.",
+            "Keep phoenix ground idle slots 0/8/0x50 in both groups 3/4 bound to 0xf2f0118e, matching Harute's shared ground/air hover clip. The older 0x743eab00 bindings omitted grounded hover.",
+            "For phoenix vernier changes, verify px shell/joint/effect registration and native paired start/stop. Do not treat isEnabled=0 as an inert row or copy unloaded Harute GN effect IDs. Read the msc-research-index vernier-dust reference.",
+            "Do not treat the 2026-10-24 phoenix weapon outline as current 2.c behavior, and do not implement that firing, ammo, or reload design unless the user asks for it.",
+            "Mounting the 14 funnels is now authorized and implemented, but firing is a separate stage. Keep SHLL aliases on one resource, match parent JNTT keys and clip bone names, retain the locator-parent fix after future body exports, and deploy all three coupled packages.",
+        ),
+    ),
+    Cluster(
         id=CLUSTER_G_SELF,
         title="42001001 G-Self MSC",
         kind="unit",
@@ -1579,6 +1665,16 @@ CLUSTERS: tuple[Cluster, ...] = (
         aliases=("Darilbalde", "66003001", "Gusser Ishvara", "Daya Ambicar"),
         read_first=(R("units/66003001-darilbalde/README.md"),),
     ),
+    Cluster(
+        id=CLUSTER_GVS_RX_78_2,
+        title="GVS RX-78-2 backpack BD-sustain rotation",
+        kind="unit",
+        aliases=("GVS RX-78-2", "001gundam_001gundam_001", "ATH_SHIELDBACK", "0x7AE7EC6C", "GVS BD rotation"),
+        read_first=("docs/agent-sessions/2026-11-11-gvs-rx78-bd-shieldback-rotation.md",),
+        related=(R("movement-bd-modding-workbook.md"), "docs/exvs-msc-syscall-47-notes.md"),
+        settled=("E1: GVS func_37 commits global1 before func_813; sustain action 0x910F3FA7 maps to func_375/376 and slot 0x1e -> func_799. In-game rotation remains untested.",),
+        do_not=("Do not substitute OB RX-78-2 function numbers or claim GVS runtime confirmation from the OB native ABI reference.",),
+    ),
 )
 
 
@@ -1611,7 +1707,8 @@ def on_disk_msc_research_paths() -> set[str]:
     paths: set[str] = set()
     for path in MSC_RESEARCH_DIR.rglob("*.md"):
         rel = path.relative_to(REPO_ROOT).as_posix()
-        if rel.endswith("/INDEX.md"):
+        # Autoloaded agent contracts are instructions, not research notes.
+        if rel.endswith("/INDEX.md") or path.name in {"AGENTS.md", "CLAUDE.md", "GEMINI.md"}:
             continue
         paths.add(rel)
     return paths

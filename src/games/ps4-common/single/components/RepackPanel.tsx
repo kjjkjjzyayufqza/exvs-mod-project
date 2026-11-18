@@ -26,7 +26,9 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
+import { exists } from "@tauri-apps/plugin-fs";
 import { runOperation } from "../../activity";
+import { confirmRepack, repackChangeLine } from "../../repackConfirm";
 import { baseName, formatBytes, parentDir, shortDigest } from "../../format";
 import type { Ps4GameAdapter, RepackOutcome } from "../../gameAdapter";
 import { useAsync } from "../../useAsync";
@@ -153,7 +155,14 @@ export function RepackPanel({ adapter, workspace, modRoot, setModRoot }: RepackP
   };
 
   const repack = async () => {
-    if (blocked || !outputPath) return;
+    if (blocked || !outputPath || !packageDir) return;
+    const replacing = await exists(outputPath).catch(() => false);
+    const accepted = await confirmRepack(t, t("package.repack"), {
+      pack: summary.data?.sourceName || baseName(packageDir),
+      changes: repackChangeLine(t, replacing),
+      output: outputPath,
+    });
+    if (!accepted) return;
     setBusy("repack");
     const report = await runOperation(
       game,

@@ -9,7 +9,7 @@
 //! Generate a map_hit-style HKT from an FBX/DAE import file.
 //!
 //! Usage:
-//!   cargo run --bin gen_hkt_from_import -- <input.fbx|input.dae> <output.hkt>
+//!   cargo run --bin hkt_tool -- from-import <input.fbx|input.dae> <output.hkt>
 
 use std::path::PathBuf;
 use std::time::Instant;
@@ -17,14 +17,14 @@ use std::time::Instant;
 use app_lib::collision_mesh::CollisionMeshOptions;
 use app_lib::havok_cli::{convert_hkt_bytes_to_xml, generate_hkt_from_import_path, HavokCliConfig};
 
-fn main() {
-    let preview: Vec<String> = std::env::args().skip(1).collect();
+pub fn run_with_args(arguments: &[String]) {
+    let preview: Vec<String> = arguments.iter().cloned().collect();
     if app_lib::cli_attribution::is_help_request(&preview) {
         app_lib::cli_attribution::print_help(
-            "Usage: gen_hkt_from_import <input.fbx|input.dae> <output.hkt>",
+            "Usage: hkt_tool from-import <input.fbx|input.dae> <output.hkt>",
         );
     }
-    let mut args = std::env::args().skip(1);
+    let mut args = arguments.iter().cloned();
     let input = args
         .next()
         .map(PathBuf::from)

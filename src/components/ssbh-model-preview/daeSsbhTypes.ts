@@ -122,6 +122,8 @@ export type NumatbTemplateDefinition = {
   updatedAt: string;
   mayaFile: MatlDataJson;
   nustFile: MatlDataJson;
+  /** Mesh bindings saved with the template. Omitted on older library entries. */
+  numdlbEntries?: NumdlbMappingRow[];
 };
 
 export type NumatbTemplateLibrary = {

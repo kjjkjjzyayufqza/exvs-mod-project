@@ -1,26 +1,23 @@
 //! Convert Havok XML tagfile collision meshTree data to OBJ.
 //!
 //! Usage:
-//!   cargo run --bin hkt_xml_to_obj -- <input.xml> <output.obj>
+//!   cargo run --bin hkt_tool -- xml-to-obj <input.xml> <output.obj>
 
 use std::path::PathBuf;
 
 use app_lib::havok_mesh_export::havok_xml_to_obj;
 
-fn main() {
-    let preview: Vec<String> = std::env::args().skip(1).collect();
+pub fn run_with_args(arguments: &[String]) {
+    let preview: Vec<String> = arguments.iter().cloned().collect();
     if app_lib::cli_attribution::is_help_request(&preview) {
-        app_lib::cli_attribution::print_help("Usage: hkt_xml_to_obj <input.xml> <output.obj>");
+        app_lib::cli_attribution::print_help("Usage: hkt_tool xml-to-obj <input.xml> <output.obj>");
     }
     let mut args = preview.into_iter();
-    let input = args
-        .next()
-        .map(PathBuf::from)
-        .unwrap_or_else(|| {
-            app_lib::cli_attribution::print_help("Usage: hkt_xml_to_obj <input.xml> <output.obj>")
-        });
+    let input = args.next().map(PathBuf::from).unwrap_or_else(|| {
+        app_lib::cli_attribution::print_help("Usage: hkt_tool xml-to-obj <input.xml> <output.obj>")
+    });
     let output = args.next().map(PathBuf::from).unwrap_or_else(|| {
-        app_lib::cli_attribution::print_help("Usage: hkt_xml_to_obj <input.xml> <output.obj>")
+        app_lib::cli_attribution::print_help("Usage: hkt_tool xml-to-obj <input.xml> <output.obj>")
     });
 
     let xml = std::fs::read_to_string(&input).expect("read XML");

@@ -1,5 +1,6 @@
 use super::correlate::CorrelateOptions;
 use super::edit::{EditOptions, EditRequestSource};
+use super::motion::MotionAddOptions;
 use super::types::{InspectOptions, InspectType};
 use super::util::parse_u32_arg;
 use clap::error::ErrorKind;
@@ -22,6 +23,8 @@ struct Cli {
 enum Command {
     Inspect(InspectArgs),
     Edit(EditArgs),
+    /// Add loose NUANMB clips to an extracted motion pack and update its index.
+    AddMotion(MotionAddArgs),
     Correlate(CorrelateArgs),
 }
 
@@ -87,10 +90,32 @@ struct CorrelateArgs {
     pretty: bool,
 }
 
+#[derive(Debug, Args)]
+struct MotionAddArgs {
+    #[arg(
+        long,
+        required_unless_present = "request_json",
+        conflicts_with = "request_json"
+    )]
+    request: Option<String>,
+    #[arg(long = "request-json")]
+    request_json: Option<String>,
+    #[arg(long, value_name = "NEW_MOTION_FOLDER", conflicts_with = "in_place")]
+    output: Option<String>,
+    /// Explicitly allow adding files and updating the target pack's index.
+    #[arg(long)]
+    in_place: bool,
+    #[arg(long)]
+    dry_run: bool,
+    #[arg(long)]
+    pretty: bool,
+}
+
 pub(crate) enum ParsedCommand {
     Inspect(String, InspectOptions),
     Edit(String, EditOptions),
     Correlate(CorrelateOptions),
+    AddMotion(MotionAddOptions),
 }
 
 pub(crate) enum ParseOutcome {
@@ -118,6 +143,22 @@ pub(crate) fn parse_args(args: &[String]) -> Result<ParseOutcome, String> {
         Err(error) => return Err(error.to_string()),
     };
     match cli.command {
+        Command::AddMotion(args) => {
+            let request_source = match (args.request, args.request_json) {
+                (Some(path), None) => EditRequestSource::Path(path),
+                (None, Some(json)) => EditRequestSource::Inline(json),
+                _ => return Err("add-motion requires exactly one JSON request source".into()),
+            };
+            Ok(ParseOutcome::Command(ParsedCommand::AddMotion(
+                MotionAddOptions {
+                    request_source,
+                    output_folder: args.output,
+                    in_place: args.in_place,
+                    dry_run: args.dry_run,
+                    pretty: args.pretty,
+                },
+            )))
+        }
         Command::Inspect(args) => Ok(ParseOutcome::Command(ParsedCommand::Inspect(
             args.source_path,
             InspectOptions {

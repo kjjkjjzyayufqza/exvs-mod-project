@@ -893,6 +893,26 @@ struct SourceModel {
     nusktb: PathBuf,
     jnttbl: PathBuf,
     numatbs: Vec<PathBuf>,
+    /// Numbered NUST variants `<model>_mNNN__nust__.numatb`, ordered from m001. The shell render
+    /// mode (`sys_4B(0x6, model, NNN)`) selects variant NNN; a mode without a variant draws nothing.
+    material_variants: Vec<PathBuf>,
+}
+
+impl SourceModel {
+    /// Every material file with its material variant: the maya + nust base pair is variant 1,
+    /// numbered variant NNN is 1 + NNN.
+    fn material_files(&self) -> impl Iterator<Item = (&PathBuf, i32)> {
+        let base = self
+            .numatbs
+            .iter()
+            .map(|path| (path, UNIT_MODEL_BASE_MATERIAL_VARIANT));
+        let numbered = self
+            .material_variants
+            .iter()
+            .zip(1..)
+            .map(|(path, number)| (path, UNIT_MODEL_BASE_MATERIAL_VARIANT + number));
+        base.chain(numbered)
+    }
 }
 
 #[derive(Clone, Serialize)]
@@ -1132,12 +1152,6 @@ fn scan_source_model(source_dir: &Path) -> Result<SourceModel, String> {
     expected_named_file(&jnttbl, &[format!("{model_name}.jnttbl")])?;
 
     let numatbs = by_extension.get(".numatb").cloned().unwrap_or_default();
-    if numatbs.len() != 2 {
-        return Err(format!(
-            "Source model folder must contain exactly 2 .numatb files (__maya__ + __nust__), found {}.",
-            numatbs.len()
-        ));
-    }
     let find_profile = |profile: &str| -> Result<PathBuf, String> {
         let expected = format!("{model_name}__{profile}__.numatb");
         numatbs
@@ -1153,6 +1167,8 @@ fn scan_source_model(source_dir: &Path) -> Result<SourceModel, String> {
     };
     let maya_numatb = find_profile("maya")?;
     let nust_numatb = find_profile("nust")?;
+    let material_variants =
+        numbered_nust_variants(&model_name, &numatbs, &[&maya_numatb, &nust_numatb])?;
 
     Ok(SourceModel {
         model_name,
@@ -1161,7 +1177,47 @@ fn scan_source_model(source_dir: &Path) -> Result<SourceModel, String> {
         nusktb,
         jnttbl,
         numatbs: vec![maya_numatb, nust_numatb],
+        material_variants,
     })
+}
+
+/// The `.numatb` files besides the base pair must all be numbered NUST variants
+/// `<model>_mNNN__nust__.numatb` running from m001 without gaps.
+fn numbered_nust_variants(
+    model_name: &str,
+    numatbs: &[PathBuf],
+    base: &[&PathBuf],
+) -> Result<Vec<PathBuf>, String> {
+    let prefix = format!("{model_name}_m").to_ascii_lowercase();
+    let mut numbered: Vec<(u32, PathBuf)> = Vec::new();
+    for path in numatbs.iter().filter(|path| !base.contains(path)) {
+        let name = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        let number = name
+            .strip_prefix(&prefix)
+            .and_then(|rest| rest.strip_suffix("__nust__.numatb"))
+            .filter(|digits| digits.len() == 3 && digits.bytes().all(|b| b.is_ascii_digit()))
+            .and_then(|digits| digits.parse::<u32>().ok())
+            .ok_or_else(|| {
+                format!(
+                    "Unexpected .numatb '{name}': a source model folder holds '{model_name}__maya__.numatb', '{model_name}__nust__.numatb' and numbered variants '{model_name}_mNNN__nust__.numatb' only."
+                )
+            })?;
+        numbered.push((number, path.clone()));
+    }
+    numbered.sort_by_key(|(number, _)| *number);
+    for (expected, (number, path)) in (1u32..).zip(&numbered) {
+        if *number != expected {
+            return Err(format!(
+                "Material variant {} must be numbered m{expected:03}: variants run from m001 without gaps.",
+                path.display()
+            ));
+        }
+    }
+    Ok(numbered.into_iter().map(|(_, path)| path).collect())
 }
 
 fn validate_source_model_contents(source: &SourceModel) -> Result<(), String> {
@@ -1182,6 +1238,24 @@ fn validate_source_model_contents(source: &SourceModel) -> Result<(), String> {
     for numatb in &source.numatbs {
         MatlData::from_file(numatb)
             .map_err(|e| format!("Failed to parse numatb {}: {e}", numatb.display()))?;
+    }
+    // The game looks material labels up by name in the selected variant (OB corpus: all 143
+    // variants hold the base nust label set, 12 of them in another order).
+    let label_set = |path: &PathBuf| -> Result<HashSet<String>, String> {
+        Ok(material_labels_from_numatbs(std::slice::from_ref(path))?
+            .into_iter()
+            .map(|label| label.to_ascii_lowercase())
+            .collect())
+    };
+    let base_labels = label_set(&source.numatbs[1])?;
+    for variant in &source.material_variants {
+        if label_set(variant)? != base_labels {
+            return Err(format!(
+                "Material variant {} must hold the same material labels as {}.",
+                variant.display(),
+                source.numatbs[1].display()
+            ));
+        }
     }
     let jnttbl_bytes = fs::read(&source.jnttbl)
         .map_err(|e| format!("Failed to read jnttbl {}: {e}", source.jnttbl.display()))?;
@@ -1420,7 +1494,7 @@ fn build_source_validation_report(
 ) -> Result<UnitModelSourceValidation, String> {
     let mut texture_references = Vec::new();
     let mut seen = HashSet::new();
-    for numatb in &source.numatbs {
+    for (numatb, _) in source.material_files() {
         for reference in numatb_texture_refs(numatb)? {
             if seen.insert(reference.clone()) {
                 texture_references.push(reference);
@@ -1441,10 +1515,9 @@ fn build_source_validation_report(
             source.numshb.clone(),
             source.nusktb.clone(),
             source.jnttbl.clone(),
-            source.numatbs[0].clone(),
-            source.numatbs[1].clone(),
         ]
-        .into_iter()
+        .iter()
+        .chain(source.material_files().map(|(path, _)| path))
         .map(|path| path.to_string_lossy().to_string())
         .collect(),
         texture_references,
@@ -1741,8 +1814,14 @@ fn add_unit_model_model_with_options(
         name: Some(source.model_name.clone()),
     });
 
-    for numatb_path in &source.numatbs {
-        let variant = UNIT_MODEL_BASE_MATERIAL_VARIANT;
+    // Base materials sit before the mesh; numbered variants follow the jnttbl (OB layout).
+    let mut variant_nodes: Vec<Node> = Vec::new();
+    for (numatb_path, variant) in source.material_files() {
+        let nodes = if variant == UNIT_MODEL_BASE_MATERIAL_VARIANT {
+            &mut group_children
+        } else {
+            &mut variant_nodes
+        };
         let refs = numatb_texture_refs(numatb_path)?;
         let mut container_children = Vec::new();
         for tex_name in &refs {
@@ -1763,7 +1842,7 @@ fn add_unit_model_model_with_options(
                 name: Some(stem(tex_name)),
             });
         }
-        group_children.push(Node::Folder {
+        nodes.push(Node::Folder {
             entry: make_folder(32, variant),
             children: container_children,
         });
@@ -1779,7 +1858,7 @@ fn add_unit_model_model_with_options(
             &mut copies,
             &mut next_file_index,
         )?;
-        group_children.push(Node::Item {
+        nodes.push(Node::Item {
             entry: make_item(numatb_fi, "21000000", variant, &stem(numatb_filename)),
             file_index: numatb_fi,
             name: Some(stem(numatb_filename)),
@@ -1801,6 +1880,7 @@ fn add_unit_model_model_with_options(
         file_index: jnttbl_fi,
         name: Some(source.model_name.clone()),
     });
+    group_children.extend(variant_nodes);
 
     let model_group = Node::Folder {
         entry: make_folder(0, 0),
@@ -2084,8 +2164,14 @@ pub fn replace_unit_model_model(
         file_index: nusktb_fi,
         name: Some(source.model_name.clone()),
     });
-    for numatb_path in &source.numatbs {
-        let variant = UNIT_MODEL_BASE_MATERIAL_VARIANT;
+    // Base materials sit before the mesh; numbered variants follow the jnttbl (OB layout).
+    let mut variant_nodes: Vec<Node> = Vec::new();
+    for (numatb_path, variant) in source.material_files() {
+        let nodes = if variant == UNIT_MODEL_BASE_MATERIAL_VARIANT {
+            &mut group_children
+        } else {
+            &mut variant_nodes
+        };
         let refs = numatb_texture_refs(numatb_path)?;
         let mut container_children = Vec::new();
         for tex_name in &refs {
@@ -2106,7 +2192,7 @@ pub fn replace_unit_model_model(
                 name: Some(stem(tex_name)),
             });
         }
-        group_children.push(Node::Folder {
+        nodes.push(Node::Folder {
             entry: make_folder(32, variant),
             children: container_children,
         });
@@ -2122,7 +2208,7 @@ pub fn replace_unit_model_model(
             &mut copies,
             &mut next_file_index,
         )?;
-        group_children.push(Node::Item {
+        nodes.push(Node::Item {
             entry: make_item(numatb_fi, "21000000", variant, &stem(numatb_filename)),
             file_index: numatb_fi,
             name: Some(stem(numatb_filename)),
@@ -2145,6 +2231,7 @@ pub fn replace_unit_model_model(
         file_index: jnttbl_fi,
         name: Some(old_name.clone()),
     });
+    group_children.extend(variant_nodes);
 
     // Swap the target group's children in place, keeping its folder entry + position (folder_index).
     {

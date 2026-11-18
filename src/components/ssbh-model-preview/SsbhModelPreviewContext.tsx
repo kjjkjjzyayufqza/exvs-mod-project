@@ -1,4 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
+import { EXVS2_PREVIEW_SOURCE, isDirectPreviewModelPath, loadTypedPreviewBundle, listTypedPreviewModels, scopedWorkspaceMotionPaths, type PreviewAssetSource } from "./previewAssetSource";
+import { createLocalPreviewCollection } from "./localPreviewCollection";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { readTextFile, writeTextFile } from "@tauri-apps/plugin-fs";
 import { registerMotionNuanmbPath } from "./motionNuanmbRegistry";
@@ -60,7 +62,6 @@ import { buildSkeletonLineGeometry } from "./skeletonLines";
 import { normalizeScenePathStrict } from "./testEditorSceneConfig";
 import {
   appendPreviewCollectionItems as appendPreviewCollectionItemsService,
-  getPreviewCollectionSnapshot as getPreviewCollectionSnapshotService,
   removeMissingPreviewCollectionIds as removeMissingPreviewCollectionIdsService,
   replacePreviewCollectionItems as replacePreviewCollectionItemsService,
   setPreviewCollectionControlRange as setPreviewCollectionControlRangeService,
@@ -279,6 +280,7 @@ function buildPreviewCollectionSourceItems(
 }
 
 export type SsbhModelPreviewContextValue = {
+  assetType: PreviewAssetSource["type"];
   workspaceRoot: string | null;
   bundle: SsbhModelPreviewBundle | null;
   /** All loaded `.numdlb` instances (folder open may load many). */
@@ -387,6 +389,13 @@ export type SsbhModelPreviewContextValue = {
   setAutoLoadAfterConvertToSsbh: (v: boolean) => void;
   /** Load preview from a folder path or a `.numdlb` file path (same as Open model). */
   loadModelAt: (path: string) => Promise<void>;
+  /** GVS package orchestration; selection and inspector remounts reuse the loaded collection. */
+  loadWorkspaceAt: (path: string, revision: number) => Promise<void>;
+  registerWorkspaceMotionPaths: (paths: readonly string[]) => void;
+  setWorkspaceSelectionGuard: (guard: (() => Promise<boolean>) | null, busy?: boolean) => void;
+  selectWorkspaceModelPath: (path: string, requestId?: number) => void;
+  /** A host-approved explicit file pick, consumed once per request token. */
+  loadWorkspaceMotionPath: (path: string, requestId?: number) => void;
   /** Replace the scene with an ordered set of disk-backed `.numdlb` instances. */
   loadModelSetAt: (paths: readonly string[]) => Promise<readonly SsbhModelPreviewInstance[]>;
   /** Append a `.numdlb` preview instance without replacing current scene models. */
@@ -501,6 +510,7 @@ export function useSsbhModelPreview(): SsbhModelPreviewContextValue {
 }
 
 type ProviderProps = {
+  assetSource?: PreviewAssetSource;
   workspaceRoot: string | null | undefined;
   /** When true, pause the Three.js render loop while the EXVS2 Workspace route stays mounted in the background. */
   previewSuspended?: boolean;
@@ -553,6 +563,7 @@ function createDefaultMotionState(): InternalPreviewInstanceMotionState {
 }
 
 export function SsbhModelPreviewProvider({
+  assetSource = EXVS2_PREVIEW_SOURCE,
   workspaceRoot,
   previewSuspended = false,
   defaultLightingPreset = "studio",
@@ -561,6 +572,15 @@ export function SsbhModelPreviewProvider({
 }: ProviderProps) {
   const { t } = useTranslation("ssbh-root-c");
   const root = workspaceRoot?.trim() ? workspaceRoot : null;
+  const collectionPackage = assetSource.type === "gvs" ? assetSource.packageDir : null;
+  const localCollection = useMemo(() => collectionPackage === null ? null : createLocalPreviewCollection(), [collectionPackage]);
+  const collectionService = useMemo(() => localCollection ?? {
+    replace: replacePreviewCollectionItemsService, append: appendPreviewCollectionItemsService,
+    query: setPreviewCollectionQueryService, view: setPreviewCollectionViewRangeService,
+    control: setPreviewCollectionControlRangeService, active: setPreviewCollectionActiveService,
+    clearActive: clearPreviewCollectionActiveService, visibility: togglePreviewCollectionItemVisibilityService,
+    allVisibility: toggleAllPreviewCollectionVisibilityService, removeMissing: removeMissingPreviewCollectionIdsService,
+  }, [localCollection]);
   const initialLighting: PreviewLightingValues =
     PREVIEW_LIGHTING_PRESETS[defaultLightingPreset] ?? PREVIEW_LIGHTING_PRESETS.studio;
 
@@ -590,6 +610,16 @@ export function SsbhModelPreviewProvider({
     createEmptyPreviewCollectionSnapshot(),
   );
   const [activePreviewInstanceId, setActivePreviewInstanceId] = useState<string | null>(null);
+  const activePreviewInstanceIdRef = useRef(activePreviewInstanceId);
+  activePreviewInstanceIdRef.current = activePreviewInstanceId;
+  const workspaceSelectionGuardRef = useRef<(() => Promise<boolean>) | null>(null);
+  const workspaceSelectionPendingRef = useRef(false);
+  const workspaceLoadRef = useRef<{ key: string; task: Promise<void> } | null>(null);
+  const workspaceMotionRequestRef = useRef<string | null>(null);
+  const workspaceInspectionRequestRef = useRef<string | null>(null);
+  const workspaceAutoplayByInstanceRef = useRef(new Map<string, string>());
+  const [workspaceMotionPaths, setWorkspaceMotionPaths] = useState<string[]>([]);
+  const [workspaceControlsBusy, setWorkspaceControlsBusy] = useState(false);
   const [selectionOutlineEnabled, setSelectionOutlineEnabled] = useState(false);
   const [previewViewMode, setPreviewViewMode] = useState<PreviewInstanceViewMode>("all");
   const [previewControlScope, setPreviewControlScope] = useState<PreviewControlScope>("single");
@@ -670,7 +700,7 @@ export function SsbhModelPreviewProvider({
       textureDecodeProgress.done < textureDecodeProgress.total,
     [textureDecodeProgress],
   );
-  const previewBusy = loading;
+  const previewBusy = loading || (assetSource.type === "gvs" && workspaceControlsBusy);
   const [fitRequestId, setFitRequestId] = useState(0);
   const [modelLoadNonce, setModelLoadNonce] = useState(0);
   const [selectedBoneIndex, setSelectedBoneIndex] = useState<number | null>(null);
@@ -695,7 +725,7 @@ export function SsbhModelPreviewProvider({
     );
   }, [defaultPreviewRenderStyle]);
   const [recentModelPaths, setRecentModelPaths] = useState<string[]>(() =>
-    readRecentModelPathsFromStorage(),
+    assetSource.type === "exvs2" ? readRecentModelPathsFromStorage() : [],
   );
   const [memoryPreviewModalOpen, setMemoryPreviewModalOpen] = useState(false);
   const [memoryWorkspaceSession, setMemoryWorkspaceSession] = useState<Fhm2dMemorySessionSummary | null>(null);
@@ -754,7 +784,7 @@ export function SsbhModelPreviewProvider({
 
   const setAutoLoadAfterConvertToSsbh = useCallback((v: boolean) => {
     setAutoLoadAfterConvertToSsbhState(v);
-    writeAutoLoadAfterConvertToStorage(v);
+    if (assetSource.type === "exvs2") writeAutoLoadAfterConvertToStorage(v);
   }, []);
 
   const applyPreviewCollectionSnapshot = useCallback((snapshot: PreviewCollectionSnapshot) => {
@@ -772,75 +802,116 @@ export function SsbhModelPreviewProvider({
 
   const syncPreviewCollectionReplace = useCallback(
     async (instances: readonly SsbhModelPreviewInstance[]) => {
-      const snapshot = await replacePreviewCollectionItemsService(buildPreviewCollectionSourceItems(instances));
+      const snapshot = await collectionService.replace(buildPreviewCollectionSourceItems(instances));
       // Fresh folder open: no stuck solo view, no leftover yellow selection.
       setSelectionOutlineEnabled(false);
       applyPreviewCollectionSnapshot(snapshot);
       return snapshot;
     },
-    [applyPreviewCollectionSnapshot],
+    [collectionService, applyPreviewCollectionSnapshot],
   );
 
   const syncPreviewCollectionAppend = useCallback(
     async (instances: readonly SsbhModelPreviewInstance[]) => {
-      const snapshot = await appendPreviewCollectionItemsService(buildPreviewCollectionSourceItems(instances));
+      const snapshot = await collectionService.append(buildPreviewCollectionSourceItems(instances));
       applyPreviewCollectionSnapshot(snapshot);
       return snapshot;
     },
-    [applyPreviewCollectionSnapshot],
+    [collectionService, applyPreviewCollectionSnapshot],
   );
 
   const setPreviewCollectionQuery = useCallback(
     (query: string) => {
-      void setPreviewCollectionQueryService(query)
+      void collectionService.query(query)
         .then(applyPreviewCollectionSnapshot)
         .catch((error) => {
           toast.error(String(error));
         });
     },
-    [applyPreviewCollectionSnapshot],
+    [collectionService, applyPreviewCollectionSnapshot],
   );
 
   const setPreviewViewModeRemote = useCallback(
     (mode: PreviewInstanceViewMode) => {
-      void setPreviewCollectionViewRangeService(mode)
+      void collectionService.view(mode)
         .then(applyPreviewCollectionSnapshot)
         .catch((error) => {
           toast.error(String(error));
         });
     },
-    [applyPreviewCollectionSnapshot],
+    [collectionService, applyPreviewCollectionSnapshot],
   );
 
   const setPreviewControlScopeRemote = useCallback(
     (scope: PreviewControlScope) => {
-      void setPreviewCollectionControlRangeService(scope)
+      void collectionService.control(scope)
         .then(applyPreviewCollectionSnapshot)
         .catch((error) => {
           toast.error(String(error));
         });
     },
-    [applyPreviewCollectionSnapshot],
+    [collectionService, applyPreviewCollectionSnapshot],
   );
+
+  const setWorkspaceSelectionGuard = useCallback((guard: (() => Promise<boolean>) | null, busy = false) => {
+    if (assetSource.type !== "gvs") return;
+    workspaceSelectionGuardRef.current = guard;
+    setWorkspaceControlsBusy(busy);
+  }, [assetSource.type]);
+
+  const registerWorkspaceMotionPaths = useCallback((paths: readonly string[]) => {
+    if (assetSource.type !== "gvs") return;
+    const next = scopedWorkspaceMotionPaths(assetSource, paths);
+    setWorkspaceMotionPaths((previous) => previous.length === next.length && previous.every((path, index) => path === next[index]) ? previous : next);
+  }, [assetSource]);
+
+  const runWorkspaceSelection = useCallback((action: () => void) => {
+    const guard = assetSource.type === "gvs" ? workspaceSelectionGuardRef.current : null;
+    if (!guard) { action(); return; }
+    if (workspaceSelectionPendingRef.current) return;
+    workspaceSelectionPendingRef.current = true;
+    void guard().then((allowed) => { if (allowed) action(); }).catch((error) => toast.error(String(error))).finally(() => {
+      workspaceSelectionPendingRef.current = false;
+    });
+  }, [assetSource.type]);
 
   const setActivePreviewInstanceIdRemote = useCallback(
     (id: string | null) => {
+      runWorkspaceSelection(() => {
       if (id === null) {
-        void clearPreviewCollectionActiveService()
+        void collectionService.clearActive()
           .then(applyPreviewCollectionSnapshot)
           .catch((error) => {
             toast.error(String(error));
           });
         return;
       }
-      void setPreviewCollectionActiveService(id)
+      void collectionService.active(id)
         .then(applyPreviewCollectionSnapshot)
         .catch((error) => {
           toast.error(String(error));
         });
+      });
     },
-    [applyPreviewCollectionSnapshot],
+    [collectionService, applyPreviewCollectionSnapshot, runWorkspaceSelection],
   );
+
+  const selectWorkspaceModelPath = useCallback((path: string, requestId?: number) => {
+    if (assetSource.type !== "gvs") return;
+    const normalized = path.replace(/\\/g, "/").toLowerCase();
+    const key = requestId === undefined ? `path:${normalized}` : `request:${requestId}`;
+    if (workspaceInspectionRequestRef.current === key) return;
+    const matches = previewInstances.filter(({ bundle }) => [bundle.modlPath, bundle.meshPath, bundle.skelPath, ...bundle.matlPaths,
+      ...(bundle.matlProfileCatalog?.profiles.map((profile) => profile.filePath) ?? [])]
+      .some((candidate) => candidate?.replace(/\\/g, "/").toLowerCase() === normalized));
+    const owner = matches.find((instance) => instance.id === activePreviewInstanceIdRef.current) ?? matches[0];
+    if (!owner) return;
+    if (owner.id === activePreviewInstanceIdRef.current) { workspaceInspectionRequestRef.current = key; return; }
+    runWorkspaceSelection(() => {
+      workspaceInspectionRequestRef.current = key;
+      void collectionService.active(owner.id).then(applyPreviewCollectionSnapshot).catch((error) => toast.error(String(error)));
+    });
+  }, [assetSource.type, previewInstances, collectionService, applyPreviewCollectionSnapshot, runWorkspaceSelection]);
 
   const setPreviewInstanceVisible = useCallback(
     (id: string, visible: boolean) => {
@@ -848,30 +919,30 @@ export function SsbhModelPreviewProvider({
       if (currentlyVisible === visible) {
         return;
       }
-      void togglePreviewCollectionItemVisibilityService(id)
+      void collectionService.visibility(id)
         .then(applyPreviewCollectionSnapshot)
         .catch((error) => {
           toast.error(String(error));
         });
     },
-    [applyPreviewCollectionSnapshot, hiddenPreviewInstanceIds],
+    [collectionService, applyPreviewCollectionSnapshot, hiddenPreviewInstanceIds],
   );
 
   const showAllPreviewInstances = useCallback(() => {
     if (previewCollectionSnapshot.allVisible) {
-      void toggleAllPreviewCollectionVisibilityService()
+      void collectionService.allVisibility()
         .then(applyPreviewCollectionSnapshot)
         .catch((error) => {
           toast.error(String(error));
         });
       return;
     }
-    void toggleAllPreviewCollectionVisibilityService()
+    void collectionService.allVisibility()
       .then(applyPreviewCollectionSnapshot)
       .catch((error) => {
         toast.error(String(error));
       });
-  }, [applyPreviewCollectionSnapshot, previewCollectionSnapshot.allVisible]);
+  }, [collectionService, applyPreviewCollectionSnapshot, previewCollectionSnapshot.allVisible]);
 
   const togglePreviewInstanceSelected = useCallback((_id: string) => {
     /* Multi-select disabled; no backend toggle. */
@@ -902,6 +973,7 @@ export function SsbhModelPreviewProvider({
   }, []);
 
   const clearAllMotion = useCallback(() => {
+    workspaceAutoplayByInstanceRef.current.clear();
     setMotionByInstanceId((prev) => {
       const next: Record<string, InternalPreviewInstanceMotionState> = {};
       for (const key of Object.keys(prev)) {
@@ -1173,6 +1245,15 @@ export function SsbhModelPreviewProvider({
     [loadMotionNuanmbPathForInstance, resolvedActivePreviewInstanceId],
   );
 
+  const loadWorkspaceMotionPath = useCallback((path: string, requestId?: number) => {
+    if (assetSource.type !== "gvs" || !resolvedActivePreviewInstanceId) return;
+    const key = requestId === undefined ? `path:${path.replace(/\\/g, "/").toLowerCase()}` : `request:${requestId}`;
+    if (workspaceMotionRequestRef.current === key) return;
+    workspaceMotionRequestRef.current = key;
+    workspaceAutoplayByInstanceRef.current.set(resolvedActivePreviewInstanceId, path);
+    loadMotionNuanmbPath(path);
+  }, [assetSource.type, resolvedActivePreviewInstanceId, loadMotionNuanmbPath]);
+
   const playMotionBundle = useCallback(
     async (plan: import("./attachmentTemplateTypes").MotionPlayPlan) => {
       if (plan.kind === "single") {
@@ -1333,8 +1414,9 @@ export function SsbhModelPreviewProvider({
     if (typeof selected !== "string") return;
     rememberDialogSelection(DialogLastPathKey.ssbhPreviewOpenMotionFolder, selected, "directory");
 
-    // Prefer structure-aware multi-model bundle when structure JSON + modelId bindings exist.
+    // GVS has its own container manifest; only EXVS2 uses the FHM2D motion inventory.
     try {
+      if (assetSource.type !== "exvs2") throw new Error("Use GVS member motion listing");
       const {
         inspectMotionFolder,
         inferMotionFolderStructurePath,
@@ -1486,9 +1568,7 @@ export function SsbhModelPreviewProvider({
       const chunk = uniquePaths.slice(offset, offset + INSTANCE_LOAD_CONCURRENCY);
       const loaded = await Promise.all(
         chunk.map((p) =>
-          invoke<SsbhModelPreviewBundle>("ssbh_load_model_preview", {
-            rootPath: normalizeScenePathStrict(p.trim()),
-          }),
+          loadTypedPreviewBundle(assetSource, normalizeScenePathStrict(p.trim())),
         ),
       );
       loaded.forEach((bundle, index) => {
@@ -1497,7 +1577,7 @@ export function SsbhModelPreviewProvider({
     }
     const bundles = paths.map((path) => bundleByPath.get(path.toLowerCase())!);
     return buildInstancesFromBundles(bundles, startSlotIndex);
-  }, [buildInstancesFromBundles]);
+  }, [assetSource, buildInstancesFromBundles]);
 
   const loadInstancesFromPaths = useCallback(
     async (paths: string[], options?: { generation?: number }) => {
@@ -1648,10 +1728,10 @@ export function SsbhModelPreviewProvider({
     if (validIds.length === 0) {
       return;
     }
-    void removeMissingPreviewCollectionIdsService(validIds)
+    void collectionService.removeMissing(validIds)
       .then(applyPreviewCollectionSnapshot)
       .catch(() => undefined);
-  }, [previewInstances, applyPreviewCollectionSnapshot]);
+  }, [collectionService, previewInstances, applyPreviewCollectionSnapshot]);
 
   useEffect(() => {
     if (previewBusy) {
@@ -1812,6 +1892,8 @@ export function SsbhModelPreviewProvider({
               },
             }),
           );
+          const autoplay = workspaceAutoplayByInstanceRef.current.get(inst.id) === selectedPath;
+          if (autoplay) workspaceAutoplayByInstanceRef.current.delete(inst.id);
           setMotionByInstanceId((prev) => {
             const p = prev[inst.id];
             if (
@@ -1826,6 +1908,7 @@ export function SsbhModelPreviewProvider({
               [inst.id]: {
                 ...p,
                 poseEnabled: true,
+                playing: autoplay ? true : p.playing,
                 clip,
                 sample:
                   clip.frames.length > 0
@@ -1842,6 +1925,7 @@ export function SsbhModelPreviewProvider({
           });
         } catch (e) {
           const message = String(e);
+          if (workspaceAutoplayByInstanceRef.current.get(inst.id) === selectedPath) workspaceAutoplayByInstanceRef.current.delete(inst.id);
           setMotionByInstanceId((prev) => {
             const p = prev[inst.id];
             if (
@@ -1877,7 +1961,9 @@ export function SsbhModelPreviewProvider({
     return motionByInstanceId[resolvedActivePreviewInstanceId] ?? createDefaultMotionState();
   }, [motionByInstanceId, resolvedActivePreviewInstanceId]);
 
-  const motionNuanmbPaths = activeMotionState.nuanmbPaths;
+  const motionNuanmbPaths = useMemo(() => assetSource.type === "gvs"
+    ? [...new Map([...workspaceMotionPaths, ...activeMotionState.nuanmbPaths].map((path) => [path.replace(/\\/g, "/").toLowerCase(), path])).values()]
+    : activeMotionState.nuanmbPaths, [assetSource.type, workspaceMotionPaths, activeMotionState.nuanmbPaths]);
   const motionSelectedNuanmbPath = activeMotionState.selectedNuanmbPath;
   const motionManifest = activeMotionState.manifest;
   const motionPlaying = activeMotionState.playing;
@@ -1907,6 +1993,9 @@ export function SsbhModelPreviewProvider({
   const setMotionSelectedNuanmbPath = useCallback((path: string | null) => {
     const instanceId = resolvedActivePreviewInstanceId;
     if (!instanceId) return;
+    runWorkspaceSelection(() => {
+    if (activePreviewInstanceIdRef.current !== instanceId) return;
+    workspaceAutoplayByInstanceRef.current.delete(instanceId);
     setMotionByInstanceId((prev) => {
       const current = prev[instanceId] ?? createDefaultMotionState();
       return {
@@ -1926,7 +2015,8 @@ export function SsbhModelPreviewProvider({
         },
       };
     });
-  }, [resolvedActivePreviewInstanceId]);
+    });
+  }, [resolvedActivePreviewInstanceId, runWorkspaceSelection]);
 
   const registerMotionNuanmbPathForActiveInstance = useCallback((path: string) => {
     const selectedPath = path.trim();
@@ -2024,15 +2114,21 @@ export function SsbhModelPreviewProvider({
   const clearMotion = useCallback(() => {
     const instanceId = resolvedActivePreviewInstanceId;
     if (!instanceId) return;
-    clearMotionForInstance(instanceId);
-  }, [clearMotionForInstance, resolvedActivePreviewInstanceId]);
+    runWorkspaceSelection(() => {
+      if (activePreviewInstanceIdRef.current !== instanceId) return;
+      workspaceAutoplayByInstanceRef.current.delete(instanceId);
+      clearMotionForInstance(instanceId);
+    });
+  }, [clearMotionForInstance, resolvedActivePreviewInstanceId, runWorkspaceSelection]);
 
   const motionStatesByInstanceId = useMemo<ReadonlyMap<string, PreviewInstanceMotionState>>(() => {
     const map = new Map<string, PreviewInstanceMotionState>();
     for (const inst of previewInstances) {
       const current = motionByInstanceId[inst.id] ?? createDefaultMotionState();
       map.set(inst.id, {
-        nuanmbPaths: current.nuanmbPaths,
+        nuanmbPaths: assetSource.type === "gvs"
+          ? [...new Map([...workspaceMotionPaths, ...current.nuanmbPaths].map((path) => [path.replace(/\\/g, "/").toLowerCase(), path])).values()]
+          : current.nuanmbPaths,
         selectedNuanmbPath: current.selectedNuanmbPath,
         manifest: current.manifest,
         poseEnabled: current.poseEnabled,
@@ -2055,7 +2151,7 @@ export function SsbhModelPreviewProvider({
       });
     }
     return map;
-  }, [motionByInstanceId, previewInstances]);
+  }, [motionByInstanceId, previewInstances, assetSource.type, workspaceMotionPaths]);
 
   useEffect(() => {
     setVisibleKeys((prev) => {
@@ -2271,7 +2367,7 @@ export function SsbhModelPreviewProvider({
   }, [modelLoadNonce, draws.length]);
 
   const loadAt = useCallback(
-    async (path: string) => {
+    async (path: string, workspaceCollection = false) => {
       const t = path.trim();
       if (!t) {
         const msg = "Path is empty";
@@ -2284,10 +2380,10 @@ export function SsbhModelPreviewProvider({
       setLoadError(null);
       try {
         const normalized = normalizeScenePathStrict(t);
-        if (/\.numdlb$/i.test(normalized)) {
+        if (!workspaceCollection && isDirectPreviewModelPath(assetSource, normalized)) {
           await loadInstancesFromPaths([normalized], { generation: gen });
         } else {
-          const listed = await invoke<string[]>("ssbh_list_numdlb_under_tree", { rootPath: normalized });
+          const listed = await listTypedPreviewModels(assetSource, normalized);
           if (gen !== loadGenerationRef.current) {
             return;
           }
@@ -2301,10 +2397,11 @@ export function SsbhModelPreviewProvider({
         }
         setRecentModelPaths((prev) => {
           const next = buildNextRecentPaths(prev, normalized);
-          writeRecentModelPathsToStorage(next);
+          if (assetSource.type === "exvs2") writeRecentModelPathsToStorage(next);
           return next;
         });
         setModelLoadNonce((n) => n + 1);
+        return true;
       } catch (e) {
         if (gen !== loadGenerationRef.current) {
           return;
@@ -2312,13 +2409,14 @@ export function SsbhModelPreviewProvider({
         const msg = String(e);
         setLoadError(msg);
         toast.error(msg);
+        return false;
       } finally {
         if (gen === loadGenerationRef.current) {
           setLoading(false);
         }
       }
     },
-    [bumpLoadGeneration, loadInstancesFromPaths],
+    [assetSource, bumpLoadGeneration, loadInstancesFromPaths],
   );
 
   const pickFolder = useCallback(async () => {
@@ -2372,7 +2470,7 @@ export function SsbhModelPreviewProvider({
         });
         setRecentModelPaths((prev) => {
           const next = buildNextRecentPaths(prev, t);
-          writeRecentModelPathsToStorage(next);
+          if (assetSource.type === "exvs2") writeRecentModelPathsToStorage(next);
           return next;
         });
         setModelLoadNonce((n) => n + 1);
@@ -2411,6 +2509,23 @@ export function SsbhModelPreviewProvider({
     [loadAt],
   );
 
+  const loadWorkspaceAt = useCallback(async (path: string, revision: number) => {
+    if (assetSource.type !== "gvs") throw new Error("Workspace collection loading requires a GVS asset source.");
+    const normalized = normalizeScenePathStrict(path.trim());
+    if (normalized.toLowerCase() !== normalizeScenePathStrict(assetSource.packageDir).toLowerCase()) {
+      throw new Error("GVS workspace collection must use its package root.");
+    }
+    const key = `${normalized.toLowerCase()}\n${revision}`;
+    const existing = workspaceLoadRef.current;
+    if (existing?.key === key) return existing.task;
+    workspaceInspectionRequestRef.current = null;
+    const task = loadAt(normalized, true).then((loaded) => {
+      if (!loaded && workspaceLoadRef.current?.key === key) workspaceLoadRef.current = null;
+    });
+    workspaceLoadRef.current = { key, task };
+    await task;
+  }, [assetSource, loadAt]);
+
   const loadModelSetAt = useCallback(
     async (paths: readonly string[]): Promise<readonly SsbhModelPreviewInstance[]> => {
       const normalized = paths.map((path) => normalizeScenePathStrict(path.trim()));
@@ -2434,7 +2549,7 @@ export function SsbhModelPreviewProvider({
           for (const path of normalized) {
             next = buildNextRecentPaths(next, path);
           }
-          writeRecentModelPathsToStorage(next);
+          if (assetSource.type === "exvs2") writeRecentModelPathsToStorage(next);
           return next;
         });
         setModelLoadNonce((nonce) => nonce + 1);
@@ -2567,14 +2682,14 @@ export function SsbhModelPreviewProvider({
   }, [applyLightingPreset, clearAllMotion, defaultLightingPreset, defaultPreviewRenderStyle]);
 
   const clearRecentModelPaths = useCallback(() => {
-    writeRecentModelPathsToStorage([]);
+    if (assetSource.type === "exvs2") writeRecentModelPathsToStorage([]);
     setRecentModelPaths([]);
   }, []);
 
   const removeRecentModelPath = useCallback((path: string) => {
     setRecentModelPaths((prev) => {
       const next = prev.filter((p) => p !== path);
-      writeRecentModelPathsToStorage(next);
+      if (assetSource.type === "exvs2") writeRecentModelPathsToStorage(next);
       return next;
     });
   }, []);
@@ -2726,18 +2841,18 @@ export function SsbhModelPreviewProvider({
         mappedHidden.add(nextId);
       }
     }
-    await setPreviewCollectionViewRangeService(config.previewViewMode).then(applyPreviewCollectionSnapshot);
-    await setPreviewCollectionControlRangeService(config.previewControlScope).then(applyPreviewCollectionSnapshot);
+    await collectionService.view(config.previewViewMode).then(applyPreviewCollectionSnapshot);
+    await collectionService.control(config.previewControlScope).then(applyPreviewCollectionSnapshot);
     const mappedActiveId = config.activePreviewInstanceId
       ? (idMap.get(config.activePreviewInstanceId) ?? loadedInstances[0]?.id ?? null)
       : null;
     if (mappedActiveId) {
-      await setPreviewCollectionActiveService(mappedActiveId).then(applyPreviewCollectionSnapshot);
+      await collectionService.active(mappedActiveId).then(applyPreviewCollectionSnapshot);
     } else {
-      await clearPreviewCollectionActiveService().then(applyPreviewCollectionSnapshot);
+      await collectionService.clearActive().then(applyPreviewCollectionSnapshot);
     }
     for (const hiddenId of mappedHidden) {
-      await togglePreviewCollectionItemVisibilityService(hiddenId).then(applyPreviewCollectionSnapshot);
+      await collectionService.visibility(hiddenId).then(applyPreviewCollectionSnapshot);
     }
     setVisibleKeys(new Set(config.visibleKeys));
     setWireframe(config.renderSettings.wireframe);
@@ -2814,7 +2929,7 @@ export function SsbhModelPreviewProvider({
     setModelAttachments(mappedAttachments);
     setFitRequestId((v) => v + 1);
     toast.success(t("toast.sceneImported"), { description: selectedPath });
-  }, [loadInstancesFromPaths, root, setAutoLoadAfterConvertToSsbh]);
+  }, [collectionService, loadInstancesFromPaths, root, setAutoLoadAfterConvertToSsbh]);
 
   const commitBonePoseUndo = useCallback((beforeTransformSnapshot: Float32Array) => {
     const snap = new Float32Array(beforeTransformSnapshot);
@@ -2940,6 +3055,7 @@ export function SsbhModelPreviewProvider({
   const value = useMemo<SsbhModelPreviewContextValue>(
     () => ({
       workspaceRoot: root,
+      assetType: assetSource.type,
       bundle,
       previewInstances,
       previewCollectionItems: previewCollectionSnapshot.items,
@@ -3026,6 +3142,11 @@ export function SsbhModelPreviewProvider({
       autoLoadAfterConvertToSsbh,
       setAutoLoadAfterConvertToSsbh,
       loadModelAt,
+      loadWorkspaceAt,
+      registerWorkspaceMotionPaths,
+      setWorkspaceSelectionGuard,
+      selectWorkspaceModelPath,
+      loadWorkspaceMotionPath,
       loadModelSetAt,
       addModelAt,
       loadMemoryPreviewBundles,
@@ -3101,6 +3222,7 @@ export function SsbhModelPreviewProvider({
       importSceneConfig,
     } satisfies SsbhModelPreviewContextValue),
     [
+      assetSource.type,
       root,
       bundle,
       previewInstances,
@@ -3168,6 +3290,11 @@ export function SsbhModelPreviewProvider({
       autoLoadAfterConvertToSsbh,
       setAutoLoadAfterConvertToSsbh,
       loadModelAt,
+      loadWorkspaceAt,
+      registerWorkspaceMotionPaths,
+      setWorkspaceSelectionGuard,
+      selectWorkspaceModelPath,
+      loadWorkspaceMotionPath,
       loadModelSetAt,
       addModelAt,
       loadMemoryPreviewBundles,

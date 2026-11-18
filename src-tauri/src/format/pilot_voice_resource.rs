@@ -53,6 +53,17 @@ pub struct PilotVoiceResourcePack {
 }
 
 pub fn parse_bytes(data: &[u8]) -> Result<PilotVoiceResourceTable, String> {
+    let mut table = parse_native_bytes(data)?;
+    for record in &mut table.records {
+        record.voice_stem = stem_for_voice_key(record.voice_key).map(str::to_string);
+    }
+    Ok(table)
+}
+
+/// Parse only stored fields without building the derived voice-stem lookup map.
+/// The UI reader above uses this same native parser and adds display names.
+/// Use native byte/JSON writers for this result; write_pack expects UI stem fields.
+pub fn parse_native_bytes(data: &[u8]) -> Result<PilotVoiceResourceTable, String> {
     if data.len() < HEADER_SIZE {
         return Err("pilotvoiceresourcetable.vrtbl is too small".to_string());
     }
@@ -63,7 +74,10 @@ pub fn parse_bytes(data: &[u8]) -> Result<PilotVoiceResourceTable, String> {
         ));
     }
     let count = u32_at(data, 0x10)? as usize;
-    let expect = HEADER_SIZE + count * RECORD_SIZE;
+    let expect = count
+        .checked_mul(RECORD_SIZE)
+        .and_then(|size| size.checked_add(HEADER_SIZE))
+        .ok_or_else(|| "pilotvoiceresourcetable.vrtbl size overflow".to_string())?;
     if data.len() != expect {
         return Err(format!(
             "pilotvoiceresourcetable.vrtbl size {} != {expect} (count {count})",
@@ -80,7 +94,7 @@ pub fn parse_bytes(data: &[u8]) -> Result<PilotVoiceResourceTable, String> {
             dummy_package: u32_at(data, off + 8)?,
             bank_package: u32_at(data, off + 12)?,
             stream_path_id: u32_at(data, off + 16)?,
-            voice_stem: stem_for_voice_key(voice_key).map(str::to_string),
+            voice_stem: None,
         });
     }
     Ok(PilotVoiceResourceTable { version, records })
@@ -100,6 +114,87 @@ pub fn build_bytes(table: &PilotVoiceResourceTable) -> Result<Vec<u8>, String> {
         put_u32(&mut out, off + 16, record.stream_path_id);
     }
     Ok(out)
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct NativeJsonRecord {
+    voice_key: u32,
+    vot_package: u32,
+    dummy_package: u32,
+    bank_package: u32,
+    stream_path_id: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct NativeJsonTable {
+    version: u32,
+    /// Stored header words at offsets 4, 8 and 12, without semantic assumptions.
+    reserved_header_words: [u32; 3],
+    records: Vec<NativeJsonRecord>,
+}
+
+fn native_json_document(data: &[u8]) -> Result<NativeJsonTable, String> {
+    let table = parse_native_bytes(data)?;
+    Ok(NativeJsonTable {
+        version: table.version,
+        reserved_header_words: [u32_at(data, 4)?, u32_at(data, 8)?, u32_at(data, 12)?],
+        records: table.records.into_iter().map(|record| NativeJsonRecord {
+            voice_key: record.voice_key,
+            vot_package: record.vot_package,
+            dummy_package: record.dummy_package,
+            bank_package: record.bank_package,
+            stream_path_id: record.stream_path_id,
+        }).collect(),
+    })
+}
+
+fn build_native_json_document(document: &NativeJsonTable) -> Result<Vec<u8>, String> {
+    if document.version != VERSION {
+        return Err(format!("VRTBL JSON version {} != {VERSION}", document.version));
+    }
+    u32::try_from(document.records.len()).map_err(|_| "too many VRTBL JSON records".to_string())?;
+    document.records.len().checked_mul(RECORD_SIZE)
+        .and_then(|size| size.checked_add(HEADER_SIZE))
+        .ok_or_else(|| "VRTBL JSON size overflow".to_string())?;
+    let table = PilotVoiceResourceTable {
+        version: document.version,
+        records: document.records.iter().map(|record| PilotVoiceResourceRecord {
+            voice_key: record.voice_key,
+            vot_package: record.vot_package,
+            dummy_package: record.dummy_package,
+            bank_package: record.bank_package,
+            stream_path_id: record.stream_path_id,
+            voice_stem: None,
+        }).collect(),
+    };
+    let mut native = build_bytes(&table)?;
+    for (index, word) in document.reserved_header_words.iter().enumerate() {
+        put_u32(&mut native, 4 + index * 4, *word);
+    }
+    if native_json_document(&native)? != *document {
+        return Err("VRTBL JSON changes on native readback".to_string());
+    }
+    Ok(native)
+}
+
+/// Export complete stored fields; derived voiceStem display annotations are absent.
+pub fn vrtbl_to_json_bytes(native: &[u8]) -> Result<Vec<u8>, String> {
+    let document = native_json_document(native)?;
+    if build_native_json_document(&document)? != native {
+        return Err("VRTBL native bytes cannot be preserved in JSON".to_string());
+    }
+    let mut json = serde_json::to_vec_pretty(&document).map_err(|error| error.to_string())?;
+    json.push(b'\n');
+    Ok(json)
+}
+
+/// Import stored fields through the existing writer; record order is unchanged.
+pub fn vrtbl_from_json_bytes(json: &[u8]) -> Result<Vec<u8>, String> {
+    let document: NativeJsonTable =
+        serde_json::from_slice(json).map_err(|error| error.to_string())?;
+    build_native_json_document(&document)
 }
 
 pub fn parse_pack(folder_path: &str) -> Result<PilotVoiceResourcePack, String> {
@@ -204,7 +299,7 @@ pub fn write_pack(
 }
 
 pub fn is_vrtbl_payload(bytes: &[u8]) -> bool {
-    parse_bytes(bytes).is_ok()
+    parse_native_bytes(bytes).is_ok()
 }
 
 fn discover_vrtbl(folder: &Path) -> Result<PathBuf, String> {

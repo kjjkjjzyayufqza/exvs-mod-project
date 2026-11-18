@@ -14,6 +14,7 @@ import {
 import { Button } from "@/components/ui/button";
 
 type UnitModelRemoveModelModalProps = {
+  type?: "exvs2" | "gvs";
   open: boolean;
   modelLabel: string | null;
   busy: boolean;
@@ -27,6 +28,7 @@ export function UnitModelRemoveModelModal({
   busy,
   onConfirm,
   onCancel,
+  type = "exvs2",
 }: UnitModelRemoveModelModalProps) {
   const { t } = useTranslation("unit-remove-repack");
   const [step, setStep] = useState<1 | 2>(1);
@@ -60,7 +62,7 @@ export function UnitModelRemoveModelModal({
                     {t("remove.description", { name: label })}
                   </p>
                   <p>
-                    {t("remove.details")}
+                    {type === "gvs" ? t("remove.gvsDetails", { defaultValue: "This deletes resources owned only by this model. Shared textures and independent GVS helpers remain. The GVS manifest will be updated." }) : t("remove.details")}
                   </p>
                 </div>
               </AlertDialogDescription>

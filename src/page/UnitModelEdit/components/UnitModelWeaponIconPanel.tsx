@@ -58,9 +58,9 @@ import {
   reorderUnitModelWeaponIcons,
   weaponIconHudLabel,
   type UnitModelWeaponIconEntry,
-  type UnitModelWeaponIconInventory,
 } from "../utils/unitModelWeaponIconService";
 import { isExvsCommonModelRoot } from "../utils/exvsCommonService";
+import type { UnitModelWeaponIconFormatAdapter, UnitModelWeaponIconPanelInventory } from "../utils/unitModelTextureFormatAdapter";
 
 const UNIT_TEXTURES_CHANGED_EVENT = "unit-model-textures-changed";
 
@@ -69,6 +69,11 @@ type Props = {
   onMutated?: () => void;
   focusFilename?: string | null;
   readOnly?: boolean;
+  formatAdapter?: UnitModelWeaponIconFormatAdapter;
+  disabled?: boolean;
+  beforeMutate?: () => Promise<boolean>;
+  onBusyChange?: (busy: boolean) => void;
+  onDirtyChange?: (dirty: boolean) => void;
 };
 
 function formatBytes(bytes: number): string {
@@ -83,7 +88,7 @@ function emitUnitTexturesChanged(): void {
   window.dispatchEvent(new CustomEvent(UNIT_TEXTURES_CHANGED_EVENT));
 }
 
-function iconToManagerEntry(icon: UnitModelWeaponIconEntry): TextureManagerEntry {
+function iconToManagerEntry(icon: UnitModelWeaponIconEntry, orderLabel = weaponIconHudLabel): TextureManagerEntry {
   return {
     id: `weapon_icon_${icon.fileIndex}`,
     filename: icon.filename,
@@ -94,7 +99,7 @@ function iconToManagerEntry(icon: UnitModelWeaponIconEntry): TextureManagerEntry
     width: icon.width,
     height: icon.height,
     sizeBytes: icon.sizeBytes,
-    referencedBy: [weaponIconHudLabel(icon.hudIndex)],
+    referencedBy: [orderLabel(icon.hudIndex)],
     thumbnailDataUrl: null,
     nutexbPath: icon.path,
     sourceImagePath: null,
@@ -106,29 +111,37 @@ export function UnitModelWeaponIconPanel({
   onMutated,
   focusFilename = null,
   readOnly = false,
+  formatAdapter,
+  disabled = false,
+  beforeMutate,
+  onBusyChange,
+  onDirtyChange,
 }: Props) {
   const { t } = useTranslation("unit-weapon-page");
   const preview = useSsbhModelPreview();
-  const isExvsCommon = isExvsCommonModelRoot(unitRoot);
-  const mutationsLocked = readOnly || isExvsCommon;
-  const structurePath = useMemo(() => {
+  const isExvsCommon = !formatAdapter && isExvsCommonModelRoot(unitRoot);
+  const mutationsLocked = disabled || readOnly || isExvsCommon;
+  const orderLabel = formatAdapter?.orderLabel ?? weaponIconHudLabel;
+  const inferredStructurePath = useMemo(() => {
+    if (formatAdapter) return null;
     if (!unitRoot) return null;
     try {
       return inferUnitModelStructurePath(unitRoot);
     } catch {
       return null;
     }
-  }, [unitRoot]);
+  }, [unitRoot, formatAdapter]);
+  const structurePath = formatAdapter?.manifestPath ?? inferredStructurePath;
   const decodeContext = useMemo<SceneTextureDecodeContext>(
-    () => ({ sourceKind: "disk", sessionId: null, maxDimension: 64 }),
-    [],
+    () => ({ sourceKind: "disk", sessionId: null, maxDimension: 64, resolvePreviewDataUrl: formatAdapter?.previewDataUrl }),
+    [formatAdapter],
   );
   const previewDecodeContext = useMemo<SceneTextureDecodeContext>(
-    () => ({ sourceKind: "disk", sessionId: null, maxDimension: null }),
-    [],
+    () => ({ sourceKind: "disk", sessionId: null, maxDimension: null, resolvePreviewDataUrl: formatAdapter?.previewDataUrl }),
+    [formatAdapter],
   );
   const textureDataMap = preview.textureDataMap as unknown as NutexbTextureDataMap;
-  const [inventory, setInventory] = useState<UnitModelWeaponIconInventory | null>(null);
+  const [inventory, setInventory] = useState<UnitModelWeaponIconPanelInventory | null>(null);
   const [selectedFileIndex, setSelectedFileIndex] = useState<number | null>(null);
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState<"add" | "reorder" | "remove" | "replace" | null>(null);
@@ -141,14 +154,18 @@ export function UnitModelWeaponIconPanel({
   );
   const [, bumpThumbnailCache] = useReducer((value: number) => value + 1, 0);
   const focusKey = (focusFilename ?? "").toLowerCase();
+  useEffect(() => { onBusyChange?.(busy !== null || addAnalyzing); }, [busy, addAnalyzing, onBusyChange]);
+  useEffect(() => { onDirtyChange?.(addCandidates !== null || replaceTarget !== null); }, [addCandidates, replaceTarget, onDirtyChange]);
+  useEffect(() => () => { onBusyChange?.(false); onDirtyChange?.(false); }, [onBusyChange, onDirtyChange]);
+  const canMutate = useCallback(async () => !mutationsLocked && busy === null && (!beforeMutate || await beforeMutate()), [mutationsLocked, busy, beforeMutate]);
 
   const selectedIcon = useMemo(
     () => inventory?.icons.find((icon) => icon.fileIndex === selectedFileIndex) ?? null,
     [inventory, selectedFileIndex],
   );
   const managerEntries = useMemo<TextureManagerEntry[]>(
-    () => (inventory?.icons ?? []).map(iconToManagerEntry),
-    [inventory],
+    () => (inventory?.icons ?? []).map((icon) => iconToManagerEntry(icon, orderLabel)),
+    [inventory, orderLabel],
   );
 
   const refreshInventory = useCallback(async () => {
@@ -158,7 +175,7 @@ export function UnitModelWeaponIconPanel({
     }
     setLoading(true);
     try {
-      const next = await listUnitModelWeaponIcons(unitRoot, structurePath);
+      const next = formatAdapter ? await formatAdapter.list() : await listUnitModelWeaponIcons(unitRoot, structurePath);
       setInventory(next);
       setSelectedFileIndex((prev) => {
         if (prev !== null && next.icons.some((icon) => icon.fileIndex === prev)) return prev;
@@ -171,7 +188,7 @@ export function UnitModelWeaponIconPanel({
     } finally {
       setLoading(false);
     }
-  }, [structurePath, unitRoot]);
+  }, [structurePath, unitRoot, formatAdapter]);
 
   useEffect(() => {
     void refreshInventory();
@@ -183,7 +200,7 @@ export function UnitModelWeaponIconPanel({
 
   useEffect(() => {
     let cancelled = false;
-    const paths = (inventory?.icons ?? []).map((icon) => icon.path).filter(Boolean);
+    const paths = (inventory?.icons ?? []).filter((icon) => !icon.unsupportedReason).map((icon) => icon.path).filter(Boolean);
     void (async () => {
       for (const path of paths) {
         if (cancelled) return;
@@ -197,7 +214,7 @@ export function UnitModelWeaponIconPanel({
   }, [decodeContext, inventory, textureDataMap]);
 
   const notifyMutated = useCallback(
-    (next: UnitModelWeaponIconInventory) => {
+    (next: UnitModelWeaponIconPanelInventory) => {
       setInventory(next);
       emitUnitTexturesChanged();
       onMutated?.();
@@ -206,6 +223,7 @@ export function UnitModelWeaponIconPanel({
   );
 
   const handleAdd = useCallback(async () => {
+    if (!(await canMutate())) return;
     if (!unitRoot || !structurePath) {
       toast.error(t("errors.noUnitFolder"));
       return;
@@ -255,7 +273,7 @@ export function UnitModelWeaponIconPanel({
     );
 
     try {
-      const analyzed = await analyzeTextureAddCandidates(files, managerEntries);
+      const analyzed = formatAdapter ? await formatAdapter.analyze(files, managerEntries) : await analyzeTextureAddCandidates(files, managerEntries);
       setAddCandidates(analyzed);
     } catch (error) {
       toast.error(t("errors.analyzeFailed"), { description: String(error) });
@@ -263,14 +281,22 @@ export function UnitModelWeaponIconPanel({
     } finally {
       setAddAnalyzing(false);
     }
-  }, [managerEntries, mutationsLocked, structurePath, unitRoot]);
+  }, [managerEntries, mutationsLocked, structurePath, unitRoot, formatAdapter, canMutate]);
 
   const handleBatchConfirm = useCallback(
     async (selections: TextureAddSelection[]) => {
       if (!unitRoot || !structurePath || selections.length === 0) return;
+      if (!(await canMutate())) return;
       setBusy("add");
       setConvertProgress({ done: 0, total: selections.length });
       try {
+        if (formatAdapter) {
+          notifyMutated(await formatAdapter.applyAddSelections(selections));
+          setConvertProgress({ done: selections.length, total: selections.length });
+          setAddCandidates(null);
+          toast.success(t("messages.added", { count: selections.length }));
+          return;
+        }
         const result = await applyWeaponIconAddSelections({
           modelRoot: unitRoot,
           structureJsonPath: structurePath,
@@ -300,20 +326,20 @@ export function UnitModelWeaponIconPanel({
       } finally {
         setBusy(null);
         setConvertProgress(null);
-        setAddCandidates(null);
+        if (!formatAdapter) setAddCandidates(null);
         setAddAnalyzing(false);
         clearNutexbRgbaCache();
         clearSceneTextureThumbnailCache();
         bumpThumbnailCache();
       }
     },
-    [managerEntries, notifyMutated, onMutated, refreshInventory, structurePath, unitRoot],
+    [managerEntries, notifyMutated, onMutated, refreshInventory, structurePath, unitRoot, formatAdapter, canMutate],
   );
 
   const handleMove = useCallback(
     async (fileIndex: number, direction: -1 | 1) => {
       if (!unitRoot || !structurePath || !inventory) return;
-      if (mutationsLocked) return;
+      if (!(await canMutate())) return;
       const from = inventory.icons.findIndex((icon) => icon.fileIndex === fileIndex);
       const to = from + direction;
       if (from < 0 || to < 0 || to >= inventory.icons.length) return;
@@ -323,7 +349,7 @@ export function UnitModelWeaponIconPanel({
       fileIndices[to] = swapped;
       setBusy("reorder");
       try {
-        const next = await reorderUnitModelWeaponIcons({
+        const next = formatAdapter ? await formatAdapter.reorder(fileIndices) : await reorderUnitModelWeaponIcons({
           modelRoot: unitRoot,
           structureJsonPath: structurePath,
           fileIndices,
@@ -336,21 +362,21 @@ export function UnitModelWeaponIconPanel({
         setBusy(null);
       }
     },
-    [inventory, mutationsLocked, notifyMutated, refreshInventory, structurePath, unitRoot],
+    [inventory, notifyMutated, refreshInventory, structurePath, unitRoot, formatAdapter, canMutate],
   );
 
   const handleRemove = useCallback(
     async (icon: UnitModelWeaponIconEntry) => {
       if (!unitRoot || !structurePath) return;
-      if (mutationsLocked) return;
+      if (!(await canMutate())) return;
       const confirmed = await confirm(
-        t("dialogs.removeConfirm", { hud: weaponIconHudLabel(icon.hudIndex), filename: icon.filename }),
+        t("dialogs.removeConfirm", { hud: orderLabel(icon.hudIndex), filename: icon.filename }),
         { title: t("dialogs.removeTitle"), kind: "warning" },
       );
       if (!confirmed) return;
       setBusy("remove");
       try {
-        const next = await removeUnitModelWeaponIcon({
+        const next = formatAdapter ? await formatAdapter.remove(icon.fileIndex) : await removeUnitModelWeaponIcon({
           modelRoot: unitRoot,
           structureJsonPath: structurePath,
           fileIndex: icon.fileIndex,
@@ -364,7 +390,7 @@ export function UnitModelWeaponIconPanel({
         setBusy(null);
       }
     },
-    [mutationsLocked, notifyMutated, refreshInventory, structurePath, unitRoot],
+    [notifyMutated, refreshInventory, structurePath, unitRoot, formatAdapter, canMutate, orderLabel],
   );
 
   const handleReplace = useCallback(
@@ -372,34 +398,43 @@ export function UnitModelWeaponIconPanel({
       if (!entry.nutexbPath) {
         throw new Error(`Cannot replace ${entry.filename}: missing nutexb path`);
       }
-      const selected = await open({
-        title: t("dialogs.replaceTitle"),
-        multiple: false,
-        filters: [{ name: "Textures", extensions: ["nutexb", "png", "dds", "tga"] }],
-        defaultPath:
-          (await getStoredDialogDefaultPath(UNIT_MODEL_REPLACE_WEAPON_ICON_DIALOG_PATH_KEY)) ??
-          unitRoot ??
-          undefined,
-      });
-      if (!selected || Array.isArray(selected)) return;
-      await rememberStoredDialogSelection(
-        UNIT_MODEL_REPLACE_WEAPON_ICON_DIALOG_PATH_KEY,
-        selected,
-        "file",
-      );
+      if (!(await canMutate())) return;
       setBusy("replace");
       try {
-        await replaceNutexbInPlace({
-          sourcePath: selected,
-          targetNutexbPath: entry.nutexbPath,
-          ddsFormat,
+        const selected = await open({
+          title: t("dialogs.replaceTitle"),
+          multiple: false,
+          filters: [{ name: "Textures", extensions: ["nutexb", "png", "dds", "tga"] }],
+          defaultPath:
+            (await getStoredDialogDefaultPath(UNIT_MODEL_REPLACE_WEAPON_ICON_DIALOG_PATH_KEY)) ??
+            unitRoot ??
+            undefined,
         });
+        if (!selected || Array.isArray(selected)) return;
+        await rememberStoredDialogSelection(
+          UNIT_MODEL_REPLACE_WEAPON_ICON_DIALOG_PATH_KEY,
+          selected,
+          "file",
+        );
+        if (formatAdapter) {
+          const target = inventory?.icons.find((icon) => icon.path === entry.nutexbPath);
+          if (!target) throw new Error("GVS icon replacement target is no longer present.");
+          setInventory(await formatAdapter.replace({ fileIndex: target.fileIndex, sourcePath: selected, ddsFormat }));
+        } else {
+          await replaceNutexbInPlace({
+            sourcePath: selected,
+            targetNutexbPath: entry.nutexbPath,
+            ddsFormat,
+          });
+        }
         invalidateNutexbInternalName(entry.nutexbPath);
         clearNutexbRgbaCache();
         clearSceneTextureThumbnailCache();
         bumpThumbnailCache();
         await refreshInventory();
         emitUnitTexturesChanged();
+        onMutated?.();
+        setReplaceTarget(null);
         toast.success(t("messages.replacedFile", { filename: entry.filename }));
       } catch (error) {
         toast.error(t("errors.replaceFailed"), { description: String(error) });
@@ -407,10 +442,10 @@ export function UnitModelWeaponIconPanel({
         setBusy(null);
       }
     },
-    [refreshInventory, unitRoot],
+    [refreshInventory, unitRoot, inventory, formatAdapter, canMutate, onMutated],
   );
 
-  const noRoot = !unitRoot;
+  const noRoot = disabled || !unitRoot;
   const icons = inventory?.icons ?? [];
 
   return (
@@ -506,8 +541,9 @@ export function UnitModelWeaponIconPanel({
                 busy={busy !== null}
                 mutationsLocked={mutationsLocked}
                 onSelect={() => setSelectedFileIndex(icon.fileIndex)}
-                onPreview={() => setPreviewEntry(iconToManagerEntry(icon))}
-                onReplace={() => setReplaceTarget(iconToManagerEntry(icon))}
+                onPreview={() => setPreviewEntry(iconToManagerEntry(icon, orderLabel))}
+                onReplace={() => setReplaceTarget(iconToManagerEntry(icon, orderLabel))}
+                orderLabel={orderLabel}
                 onMoveUp={() => void handleMove(icon.fileIndex, -1)}
                 onMoveDown={() => void handleMove(icon.fileIndex, 1)}
                 onRemove={() => void handleRemove(icon)}
@@ -523,16 +559,19 @@ export function UnitModelWeaponIconPanel({
           textureDataMap={textureDataMap}
           decodeContext={previewDecodeContext}
           onClose={() => setPreviewEntry(null)}
+          detectFormat={formatAdapter?.detectFormat}
         />
       ) : null}
 
       {replaceTarget ? (
         <TextureReplaceModal
           entry={replaceTarget}
-          onClose={() => setReplaceTarget(null)}
+          onClose={() => { if (busy === null) setReplaceTarget(null); }}
+          detectFormat={formatAdapter?.detectFormat}
+          working={busy === "replace"}
+          locked={busy !== null}
           onConfirm={(ddsFormat) => {
             const entry = replaceTarget;
-            setReplaceTarget(null);
             void handleReplace(entry, ddsFormat);
           }}
         />
@@ -577,6 +616,7 @@ function WeaponIconRow({
   onMoveUp,
   onMoveDown,
   onRemove,
+  orderLabel,
 }: {
   icon: UnitModelWeaponIconEntry;
   t: TFunction;
@@ -593,6 +633,7 @@ function WeaponIconRow({
   onMoveUp: () => void;
   onMoveDown: () => void;
   onRemove: () => void;
+  orderLabel: (index: number) => string;
 }) {
   const thumbnailDataUrl = getSceneTextureThumbnailDataUrl(icon.path, textureDataMap);
   const dims = icon.width > 0 && icon.height > 0 ? `${icon.width}x${icon.height}` : "-";
@@ -615,6 +656,7 @@ function WeaponIconRow({
           onPreview();
         }}
         title={t("actions.preview")}
+        disabled={!icon.exists || busy || Boolean(icon.unsupportedReason)}
       >
         {thumbnailDataUrl ? (
           <img src={thumbnailDataUrl} alt={icon.filename} className="h-full w-full object-cover" />
@@ -626,7 +668,7 @@ function WeaponIconRow({
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-1.5">
           <Badge variant="outline" className="h-5 shrink-0 px-1.5 font-mono text-[9px]">
-            {weaponIconHudLabel(icon.hudIndex)}
+            {orderLabel(icon.hudIndex)}
           </Badge>
           <span className="truncate text-[11px] font-medium" title={icon.filename}>
             {icon.filename}
@@ -635,10 +677,11 @@ function WeaponIconRow({
         <div className="truncate text-[10px] text-muted-foreground" data-i18n-ignore="">
           {icon.format} / {dims} / {formatBytes(icon.sizeBytes)} / fi {icon.fileIndex}
         </div>
+        {icon.unsupportedReason ? <div className="mt-1 text-[10px] text-amber-700 dark:text-amber-400" title={icon.unsupportedReason}>{icon.unsupportedReason}</div> : null}
       </div>
 
       <div className="flex shrink-0 items-center gap-0.5">
-        <IconButton title={t("actions.preview")} onClick={onPreview} disabled={!icon.exists || busy}>
+        <IconButton title={t("actions.preview")} onClick={onPreview} disabled={!icon.exists || busy || Boolean(icon.unsupportedReason)}>
           <Eye className="h-3.5 w-3.5" />
         </IconButton>
         <IconButton title={t("actions.moveUp")} onClick={onMoveUp} disabled={!canMoveUp || busy || mutationsLocked}>
@@ -647,7 +690,7 @@ function WeaponIconRow({
         <IconButton title={t("actions.moveDown")} onClick={onMoveDown} disabled={!canMoveDown || busy || mutationsLocked}>
           <ArrowDown className="h-3.5 w-3.5" />
         </IconButton>
-        <IconButton title={t("actions.replace")} onClick={onReplace} disabled={!icon.exists || busy || mutationsLocked}>
+        <IconButton title={t("actions.replace")} onClick={onReplace} disabled={!icon.exists || busy || mutationsLocked || Boolean(icon.unsupportedReason)}>
           <Replace className="h-3.5 w-3.5" />
         </IconButton>
         <IconButton title={t("actions.remove")} onClick={onRemove} disabled={busy || mutationsLocked} danger>

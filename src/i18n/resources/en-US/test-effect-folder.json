@@ -1,4 +1,58 @@
 {
+  "textureFields": {
+    "inputSourceType": "Input source",
+    "addressingMode": "Address mode",
+    "reverseU": "Reverse U",
+    "reverseV": "Reverse V",
+    "textureWidth": "Texture width",
+    "textureHeight": "Texture height",
+    "uvPatternType": "UV pattern",
+    "uvU": "U corner (pixels)",
+    "uvV": "V corner (pixels)",
+    "uvScrollSpeed": "Face / strip scroll speed",
+    "uvScrollLimit": "Face / strip scroll limit",
+    "uvScrollDirection": "Scroll direction (radians)",
+    "uvAnimationRandom": "Animation random",
+    "uvAnimationFrameNum": "Atlas frame count",
+    "uvAnimationFrameWidth": "Atlas frame width",
+    "uvAnimationFrameHeight": "Atlas frame height",
+    "uvAnimationFrameNumByLine": "Atlas columns",
+    "uvAnimationFrameTime": "Ticks per atlas frame",
+    "uvAnimation3dTexture": "3D texture animation",
+    "uvScrollModelSpeedU": "Model scroll U",
+    "uvScrollModelSpeedV": "Model scroll V",
+    "uvDistortionPowerU": "UV distortion U",
+    "uvDistortionPowerV": "UV distortion V",
+    "textureSettingFlags": "Texture flags (1 = loop, 2 = random start)",
+    "uvAnimationStartFrame": "Atlas start frame (1-based)",
+    "uvRandomOffsetU": "Random offset U",
+    "uvRandomOffsetV": "Random offset V"
+  },
+  "textureOptions": {
+    "addressingMode": {
+      "0": "Wrap",
+      "1": "Mirror",
+      "2": "Clamp",
+      "3": "Transparent border",
+      "4": "Mirror once"
+    },
+    "reverseU": {
+      "0": "Off",
+      "1": "On",
+      "2": "Random"
+    },
+    "reverseV": {
+      "0": "Off",
+      "1": "On",
+      "2": "Random"
+    },
+    "uvPatternType": {
+      "0": "Static",
+      "1": "Scroll",
+      "2": "Animated atlas",
+      "3": "Random atlas cell"
+    }
+  },
   "actions": {
     "browse": "Browse",
     "load": "Load",
@@ -146,6 +200,7 @@
     "shortcuts": "Click a channel to inspect it. Ctrl+Z undo · Ctrl+Y redo · I insert · [ ] previous/next key · Ctrl+A select channel keys · Double-click solos a curve."
   },
   "block": {
+    "parameterSettings": "UV, atlas and sampler settings",
     "unknownEnum": "{{value}} — not in the decoded table",
     "unnamedBits": "{{hex}} in bits with no derived name — preserved, editable through the hex box.",
     "insertKey": "Insert key for {{name}} at frame {{frame}}",

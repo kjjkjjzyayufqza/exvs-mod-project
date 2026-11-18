@@ -17,6 +17,9 @@ import { useTranslation } from "react-i18next";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import type { SourcePackageRow } from "../gameAdapter";
+import { PathContextMenu } from "../components/PathContextMenu";
+import { ContextMenuItem } from "@/components/ui/context-menu";
+import { joinPath } from "../format";
 import type { PackageStatus } from "../types";
 import { buildPackageTree, packageTreeLabel, type PackageTreeRow } from "./packageTree";
 
@@ -37,6 +40,7 @@ export function PackageTreePane({
   tracksChanges,
   selectedDir,
   onOpen,
+  contextMenus = false,
 }: {
   workspace: string;
   packages: readonly SourcePackageRow[];
@@ -46,13 +50,16 @@ export function PackageTreePane({
   tracksChanges: boolean;
   selectedDir: string | null;
   onOpen: (dir: string) => void;
+  contextMenus?: boolean;
 }) {
   const { t } = useTranslation("ps4-workspace");
   const [query, setQuery] = useState("");
+  const [contextKey, setContextKey] = useState<string | null>(null);
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set());
   const [focus, setFocus] = useState(0);
   const [treeFocused, setTreeFocused] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { setContextKey(null); }, [selectedDir, workspace]);
   const rows = useMemo(() => buildPackageTree(packages, query, collapsed), [packages, query, collapsed]);
   const virtualizer = useVirtualizer({
     count: rows.length,
@@ -82,6 +89,12 @@ export function PackageTreePane({
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (!rows.length) return;
     const row = rows[Math.min(focus, rows.length - 1)];
+    if (contextMenus && ((event.shiftKey && event.key === "F10") || event.key === "ContextMenu")) {
+      event.preventDefault();
+      const target = scrollRef.current?.querySelector<HTMLElement>(`[data-context-row-index="${focus}"]`);
+      target?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
+      return;
+    }
     let next = focus;
     if (event.key === "ArrowDown") next = Math.min(rows.length - 1, focus + 1);
     else if (event.key === "ArrowUp") next = Math.max(0, focus - 1);
@@ -167,12 +180,16 @@ export function PackageTreePane({
             <div style={{ position: "relative", height: virtualizer.getTotalSize() }}>
               {virtualizer.getVirtualItems().map((item) => {
                 const row = rows[item.index];
-                const selected = row.kind === "package" && row.row.dir === selectedDir;
+                const selected = contextKey !== null ? row.key === contextKey : row.kind === "package" && row.row.dir === selectedDir;
                 const state = row.kind === "package" ? status.get(row.row.dir) : undefined;
                 const shown = row.kind === "package" ? packageTreeLabel(row.name, row.row.title) : row.name;
                 return (
+                  <PathContextMenu key={row.key} enabled={contextMenus}
+                    path={row.kind === "package" ? row.row.dir : joinPath(workspace, row.path)} name={row.name} folder
+                    onTarget={() => { setFocus(item.index); setContextKey(row.key); }}
+                    actions={<ContextMenuItem onSelect={() => activate(row)}>{t(row.kind === "package" ? "context.openPackage" : row.open ? "context.collapse" : "context.expand")}</ContextMenuItem>}>
                   <div
-                    key={row.key}
+                    data-context-row-index={item.index}
                     role="treeitem"
                     aria-level={row.depth + 1}
                     aria-expanded={row.kind === "folder" ? row.open : undefined}
@@ -183,7 +200,7 @@ export function PackageTreePane({
                         : row.path
                     }
                     onClick={() => {
-                      setFocus(item.index);
+                      setContextKey(null); setFocus(item.index);
                       activate(row);
                     }}
                     style={{
@@ -253,6 +270,7 @@ export function PackageTreePane({
                       <span className="absolute left-0 top-1/2 h-5 w-0.5 -translate-y-1/2 rounded-full bg-primary" />
                     ) : null}
                   </div>
+                  </PathContextMenu>
                 );
               })}
             </div>

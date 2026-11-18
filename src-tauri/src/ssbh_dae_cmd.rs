@@ -151,18 +151,36 @@ pub(crate) fn build_session_numatb_artifacts(
     nust_file: Option<&serde_json::Value>,
     maya_file: Option<&serde_json::Value>,
 ) -> Result<(Vec<u8>, Option<Vec<u8>>), String> {
+    build_session_numatb_artifacts_with_serializer(
+        base,
+        write_numatb,
+        write_maya_profile,
+        nust_file,
+        maya_file,
+        serialize_numatb_from_json_value,
+    )
+}
+
+pub(crate) fn build_session_numatb_artifacts_with_serializer(
+    base: &str,
+    write_numatb: bool,
+    write_maya_profile: bool,
+    nust_file: Option<&serde_json::Value>,
+    maya_file: Option<&serde_json::Value>,
+    serialize: fn(&serde_json::Value) -> Result<Vec<u8>, String>,
+) -> Result<(Vec<u8>, Option<Vec<u8>>), String> {
     if !write_numatb {
         return Ok((Vec::new(), None));
     }
     let nust_payload = nust_file.ok_or_else(|| {
         format!("write_numatb is true but no nust profile was provided for base '{base}'")
     })?;
-    let numatb = serialize_numatb_from_json_value(nust_payload)?;
+    let numatb = serialize(nust_payload)?;
     let maya_numatb = if write_maya_profile {
         let maya_payload = maya_file.ok_or_else(|| {
             format!("write_maya_profile is true but no maya profile was provided for base '{base}'")
         })?;
-        Some(serialize_numatb_from_json_value(maya_payload)?)
+        Some(serialize(maya_payload)?)
     } else {
         None
     };

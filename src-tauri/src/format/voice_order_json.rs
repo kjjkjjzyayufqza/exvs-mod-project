@@ -13,7 +13,7 @@
 //! `pilot_voice_vot_template.json`, so a new voice's `.vot` needs no game file.
 
 use crate::format::pilot_voice_resource::stem_for_voice_key;
-use crate::format::voice_order_table::{
+use crate::format::voice_order_binary::{
     cue_id_for_name, voice_order_self_id, voice_order_self_name, ConditionKind, DeferredCue,
     Dialogue, DialogueLine, HearFlags, Situation, SituationCue, Speaker, VoiceCondition,
     VoiceOrderTable,
@@ -162,7 +162,10 @@ fn is_zero(value: &u32) -> bool {
 }
 
 impl ReadableCondition {
-    fn from_condition(condition: VoiceCondition) -> Self {
+    fn from_condition(
+        condition: VoiceCondition,
+        voice_names: &dyn Fn(u32) -> Option<String>,
+    ) -> Self {
         let group = format_id(condition.key);
         match condition.kind {
             ConditionKind::Always => Self::Always,
@@ -173,8 +176,10 @@ impl ReadableCondition {
                 unit: condition.key,
             },
             ConditionKind::Voice => Self::Voice {
-                voice: stem_for_voice_key(condition.key)
-                    .map(str::to_string)
+                voice: voice_names(condition.key)
+                    .filter(|name| {
+                        parse_voice(name, "voice").is_ok_and(|key| key == condition.key)
+                    })
                     .unwrap_or(group),
             },
         }
@@ -307,6 +312,20 @@ pub fn to_readable(
     names: &CueNameBook,
     self_name: Option<&str>,
 ) -> Result<ReadableVot, String> {
+    to_readable_with_voice_name_resolver(table, names, self_name, &|key| {
+        stem_for_voice_key(key).map(str::to_string)
+    })
+}
+
+/// Use only supplied voice names without initializing the global stem catalog.
+/// Missing or mismatched names retain the exact hexadecimal voice key.
+/// The default [`to_readable`] keeps its existing global-name behavior.
+pub fn to_readable_with_voice_name_resolver(
+    table: &VoiceOrderTable,
+    names: &CueNameBook,
+    self_name: Option<&str>,
+    voice_names: &dyn Fn(u32) -> Option<String>,
+) -> Result<ReadableVot, String> {
     if let Some(name) = self_name {
         if voice_order_self_id(name) != table.self_id {
             return Err(format!(
@@ -324,7 +343,7 @@ pub fn to_readable(
             .iter()
             .map(|situation| ReadableSituation {
                 situation: format_id(situation.situation_id),
-                condition: ReadableCondition::from_condition(situation.condition),
+                condition: ReadableCondition::from_condition(situation.condition, voice_names),
                 chance: ReadableChance {
                     player: situation.player_chance,
                     other: situation.other_chance,
@@ -355,9 +374,9 @@ pub fn to_readable(
             .iter()
             .map(|dialogue| ReadableDialogue {
                 situation: format_id(dialogue.situation_id),
-                own: ReadableCondition::from_condition(dialogue.own),
-                partner: ReadableCondition::from_condition(dialogue.partner),
-                partner_extra: ReadableCondition::from_condition(dialogue.partner_extra),
+                own: ReadableCondition::from_condition(dialogue.own, voice_names),
+                partner: ReadableCondition::from_condition(dialogue.partner, voice_names),
+                partner_extra: ReadableCondition::from_condition(dialogue.partner_extra, voice_names),
                 flag1c: dialogue.flag1c,
                 lines: dialogue
                     .lines
@@ -513,6 +532,19 @@ pub fn vot_from_json_text(text: &str) -> Result<VoiceOrderTable, String> {
     let readable: ReadableVot =
         serde_json::from_str(text).map_err(|err| format!("Invalid .vot JSON: {err}"))?;
     from_readable(&readable)
+}
+
+/// Export the existing readable schema using only caller-supplied voice names.
+pub fn vot_to_json_text_with_voice_name_resolver(
+    table: &VoiceOrderTable,
+    names: &CueNameBook,
+    self_name: Option<&str>,
+    voice_names: &dyn Fn(u32) -> Option<String>,
+) -> Result<String, String> {
+    let readable = to_readable_with_voice_name_resolver(table, names, self_name, voice_names)?;
+    serde_json::to_string_pretty(&readable)
+        .map(|text| format!("{text}\n"))
+        .map_err(|err| format!("Failed to encode .vot JSON: {err}"))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

@@ -13,7 +13,7 @@ import {
   Scissors,
   X,
 } from "lucide-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -51,7 +51,10 @@ type PendingFbxPreview = {
   inspect: MotionFbxInspectReport;
 };
 
-export function SsbhModelPreviewMotionPanel() {
+export function SsbhModelPreviewMotionPanel({ motionImportPanel, motionEditPanel }: {
+  motionImportPanel?: ReactNode;
+  motionEditPanel?: ReactNode;
+} = {}) {
   const { t } = useTranslation("ssbh-motion");
   const p = useSsbhModelPreview();
   const [tab, setTab] = useState<MotionPanelTab>("source");
@@ -162,7 +165,7 @@ export function SsbhModelPreviewMotionPanel() {
               // carry Inspect's yellow selection glow into motion preview.
               p.setSelectionOutlineEnabled(false);
               p.setActivePreviewInstanceId(id);
-              if (shouldIsolateMotionTarget(p.previewInstances.length)) {
+              if (p.assetType !== "gvs" && shouldIsolateMotionTarget(p.previewInstances.length)) {
                 if (p.previewViewMode !== "single") {
                   p.setPreviewViewMode("single");
                 }
@@ -245,8 +248,10 @@ export function SsbhModelPreviewMotionPanel() {
               disabled={busy}
               onChange={(path) => {
                 p.setMotionSelectedNuanmbPath(path);
-                p.setMotionFrame(0);
-                p.setMotionPlaying(false);
+                if (p.assetType !== "gvs") {
+                  p.setMotionFrame(0);
+                  p.setMotionPlaying(false);
+                }
               }}
             />
 
@@ -291,7 +296,7 @@ export function SsbhModelPreviewMotionPanel() {
         </TabsList>
 
         <TabsContent value="source" className="mt-2 space-y-3 focus-visible:outline-none">
-          <section className="rounded-md border border-border/60 bg-muted/10 p-2.5">
+          {p.assetType !== "gvs" ? <section className="rounded-md border border-border/60 bg-muted/10 p-2.5">
             <div className="mb-2 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
               <Clapperboard className="h-3.5 w-3.5 opacity-80" />
               {t("motionPanel.openForPreview")}
@@ -388,7 +393,7 @@ export function SsbhModelPreviewMotionPanel() {
             <p className="mt-2 text-[10px] leading-relaxed text-muted-foreground">
               {t("motionPanel.previewHelp")}
             </p>
-          </section>
+          </section> : null}
 
           <section className="rounded-md border border-border/50 p-2">
             <div className="mb-1.5 text-[10px] font-medium text-muted-foreground">{t("motionPanel.clipActions")}</div>
@@ -398,7 +403,7 @@ export function SsbhModelPreviewMotionPanel() {
                 size="sm"
                 variant="outline"
                 className="h-7 text-[10px]"
-                disabled={!hasClip}
+                disabled={!hasClip || (p.assetType === "gvs" && busy)}
                 onClick={p.reloadMotionClip}
               >
                 <RefreshCw className="mr-1 h-3.5 w-3.5" />
@@ -409,7 +414,7 @@ export function SsbhModelPreviewMotionPanel() {
                 size="sm"
                 variant="outline"
                 className="h-7 text-[10px]"
-                disabled={!p.motionClip || !activeMotionState?.poseEnabled}
+                disabled={!p.motionClip || !activeMotionState?.poseEnabled || (p.assetType === "gvs" && busy)}
                 onClick={p.resetMotionPose}
               >
                 <RotateCcw className="mr-1 h-3.5 w-3.5" />
@@ -425,7 +430,7 @@ export function SsbhModelPreviewMotionPanel() {
                     ? "text-destructive hover:bg-destructive/10 hover:text-destructive"
                     : "",
                 )}
-                disabled={!hasClip && p.motionNuanmbPaths.length === 0}
+                disabled={(!hasClip && p.motionNuanmbPaths.length === 0) || (p.assetType === "gvs" && busy)}
                 onClick={p.clearMotion}
               >
                 <X className="mr-1 h-3.5 w-3.5" />
@@ -472,13 +477,13 @@ export function SsbhModelPreviewMotionPanel() {
           <p className="text-[10px] leading-relaxed text-muted-foreground">
             {t("motionPanel.convertHint")}
           </p>
-          <MotionFbxImportPanel
+          {p.assetType === "gvs" ? motionImportPanel : <MotionFbxImportPanel
             skeletonPath={skeletonPath}
             selectedNuanmbPath={p.motionSelectedNuanmbPath}
             workspaceRoot={p.workspaceRoot}
             disabled={busy}
             onImported={p.loadMotionNuanmbPath}
-          />
+          />}
           <MotionFbxExportPanel
             selectedNuanmbPath={p.motionSelectedNuanmbPath}
             skeletonPath={skeletonPath}
@@ -502,7 +507,7 @@ export function SsbhModelPreviewMotionPanel() {
             <Scissors className="h-3.5 w-3.5 opacity-80" />
             {t("motionPanel.trimHint")}
           </div>
-          <MotionClipOpsPanel
+          {p.assetType === "gvs" ? motionEditPanel : <MotionClipOpsPanel
             key={p.motionSelectedNuanmbPath ?? "no-clip"}
             selectedNuanmbPath={p.motionSelectedNuanmbPath}
             skeletonPath={skeletonPath}
@@ -510,7 +515,7 @@ export function SsbhModelPreviewMotionPanel() {
             workspaceRoot={p.workspaceRoot}
             disabled={busy}
             onTransformed={p.loadMotionNuanmbPath}
-          />
+          />}
         </TabsContent>
       </Tabs>
     </div>

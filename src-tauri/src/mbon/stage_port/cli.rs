@@ -8,7 +8,7 @@
     저작자 kjjkjjzyayufqza. 제품 EXVS Mod Project. https://github.com/kjjkjjzyayufqza/exvs-mod-project
 */
 
-//! `mbon_stage_port` command line (agent / batch use).
+//! `mbon_tool stage-port` command line (agent / batch use).
 
 use std::path::PathBuf;
 
@@ -21,7 +21,7 @@ use super::{material, port_stage, registry, stage_list, survey, PortOptions};
 
 #[derive(Parser)]
 #[command(
-    name = "mbon_stage_port",
+    name = "mbon_tool stage-port",
     about = "EXVS Mod Project (kjjkjjzyayufqza): port an MBON stage package to an Over Boost stage folder.",
     before_help = crate::cli_attribution::BANNER,
     arg_required_else_help = true
@@ -111,8 +111,16 @@ enum Command {
     AnimJson { animation: PathBuf },
     /// Inspect rigid mesh bone bindings and their rest transforms.
     SkelJson { skeleton: PathBuf },
-    /// Restore source OMO motion and rigid bindings in an existing stage.
-    RepairObjectMotion { source: PathBuf, stage_dir: PathBuf, report: PathBuf },
+    /// Apply the OMO motion of every animated object kind to a fresh port: clips for the
+    /// playing object programs, the battle-start pose for the EXTREME block library.
+    RepairObjectMotion {
+        source: PathBuf,
+        stage_dir: PathBuf,
+        report: PathBuf,
+        /// Battle-start pose index of the object programs 1000 / 1001 (required when present).
+        #[arg(long)]
+        block_pose: Option<usize>,
+    },
     /// Move explicitly selected background overlays into the native blended sky layer.
     SkyOverlays {
         stage_dir: PathBuf,
@@ -213,7 +221,7 @@ fn to_json<T: serde::Serialize>(value: &T) -> Result<String, String> {
 }
 
 pub fn run(args: impl Iterator<Item = String>) -> Result<String, String> {
-    let cli = match Cli::try_parse_from(std::iter::once("mbon_stage_port".to_string()).chain(args))
+    let cli = match Cli::try_parse_from(std::iter::once("mbon_tool stage-port".to_string()).chain(args))
     {
         Ok(cli) => cli,
         Err(error)
@@ -321,7 +329,9 @@ pub fn run(args: impl Iterator<Item = String>) -> Result<String, String> {
         Command::MeshJson { mesh } => to_json(&ssbh_data::mesh_data::MeshData::from_file(&mesh).map_err(|e| e.to_string())?),
         Command::AnimJson { animation } => to_json(&ssbh_data::anim_data::AnimData::from_file(&animation).map_err(|e| e.to_string())?),
         Command::SkelJson { skeleton } => to_json(&ssbh_data::skel_data::SkelData::from_file(&skeleton).map_err(|e| e.to_string())?),
-        Command::RepairObjectMotion { source, stage_dir, report } => to_json(&super::object_motion::repair(&source, &stage_dir, &report)?),
+        Command::RepairObjectMotion { source, stage_dir, report, block_pose } => {
+            to_json(&super::object_motion::repair(&source, &stage_dir, &report, block_pose)?)
+        }
         Command::SkyOverlays { stage_dir, selection } => {
             let names: Vec<String> = serde_json::from_slice(&std::fs::read(selection).map_err(|e| e.to_string())?)
                 .map_err(|e| e.to_string())?;

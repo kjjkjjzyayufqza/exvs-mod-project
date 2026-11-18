@@ -80,6 +80,7 @@ fn coverage_shader_actually_receives_vertex_opacity_and_empty_sky_stays_hidden()
         double_sided: true,
         sky: true,
         vertex_opacity: false,
+        scroll: None,
     };
     let (nust, _) = build_matl_pair(&[("plain".into(), plain)]).unwrap();
     assert_eq!(nust.entries[0].shader_label, "vsngSkyTransparent");

@@ -27,5 +27,5 @@ Date: 2026-10-18.
   - `src/page/UnitModelEdit/gvsMode.test.tsx`
   - `src/games/gvs/i18n/en-US.json`
   - `src/games/gvs/i18n/zh-CN.json`
-- Untouched, as required: `src-tauri/crates/gvs/src/bin/gvs_tool.rs`, `src-tauri/crates/gvs/src/model_bundle.rs`, and every other Rust file. A2, A3, A4, and B10 were not implemented.
+- Untouched, as required: `src-tauri/crates/gvs/src/cli.rs`, `src-tauri/crates/gvs/src/model_bundle.rs`, and every other Rust file. A2, A3, A4, and B10 were not implemented.
 - Deviations: none that change the research exit. One detail the note did not spell out: after an extract error, `units()` is called again and the session is still not opened. If that reload also fails, the alert shows the extract error and the reload error. A failed re-extract does not refresh the open model bundle and does not delete a directory that `overwrite: true` already replaced. `session.ts` stores `source` and `workspaceRoot` so that button can call `gvs_extract` without a second extractor. `gvsSessionFromUnit` still throws when `chara.packages[0]` is missing.

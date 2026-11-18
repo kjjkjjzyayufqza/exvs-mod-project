@@ -71,7 +71,7 @@ Phase 5 打包沿用既有重打包对话框；Phase 6 实机验证仍待用户�
 - [ ] `parse_ob_fhm2d`：SubFileStructure 的起点改为 meta `+0x10`（与现有 `sub_cursor` 交叉校验，不一致就报错，不做回退）；
   解析在「根 Folder 的 EndMark 闭合」处结束，剩余字节作为 `trailing_path_table` 解析成 NUL 分隔字符串并保留在结构里。
 - [ ] 单元测试：用字节构造一个 1 文件包（Folder + Item + EndMark + 路径字符串），断言解析成功、路径字符串被读出、Item `unk1` 被保留。
-- [ ] 真实文件验证（不入库）：`fhm2d_extract` 解 GX 的 `0x67AF23FA.fhm2d` 到 `tmp/fhm2d-extract/mission-gx-check/`，与架构文档附录 D 的已知输出比对。
+- [ ] 真实文件验证（不入库）：`fhm2d_tool extract` 解 GX 的 `0x67AF23FA.fhm2d` 到 `tmp/fhm2d-extract/mission-gx-check/`，与架构文档附录 D 的已知输出比对。
 
 ### Task 1.2：mission 哈希家族
 

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -52,6 +52,13 @@ export function MissingTexturePathFillPanel({
     new Set(slots.map(missingTexturePathSlotKey)),
   );
   const [bulkValue, setBulkValue] = useState("");
+  const onFillSlotRef = useRef(onFillSlot);
+  useLayoutEffect(() => {
+    onFillSlotRef.current = onFillSlot;
+  }, [onFillSlot]);
+  const dispatchFillSlot = useCallback((slot: MissingTexturePathSlotRef, basename: string) => {
+    onFillSlotRef.current(slot, basename);
+  }, []);
 
   useEffect(() => {
     const validKeys = new Set(
@@ -70,6 +77,18 @@ export function MissingTexturePathFillPanel({
     previousSlotKeysRef.current = validKeys;
   }, [slotKeySignature]);
 
+  const toggleSlotSelected = useCallback((key: string, checked: boolean) => {
+    setSelectedKeys((prev) => {
+      const next = new Set(prev);
+      if (checked) {
+        next.add(key);
+      } else {
+        next.delete(key);
+      }
+      return next;
+    });
+  }, []);
+
   if (slots.length === 0) {
     return null;
   }
@@ -81,17 +100,7 @@ export function MissingTexturePathFillPanel({
   const bulkValueTrimmed = bulkValue.trim();
   const canApplySelected = selectedCount > 0 && bulkValueTrimmed.length > 0;
 
-  const toggleSlotSelected = (key: string, checked: boolean) => {
-    setSelectedKeys((prev) => {
-      const next = new Set(prev);
-      if (checked) {
-        next.add(key);
-      } else {
-        next.delete(key);
-      }
-      return next;
-    });
-  };
+
 
   const toggleSelectAll = (checked: boolean) => {
     setSelectedKeys(
@@ -146,37 +155,81 @@ export function MissingTexturePathFillPanel({
         </div>
 
         {slotEntries.map(({ slot, key }) => (
-          <div
+          <TexturePathFillRow
             key={key}
-            className="grid min-h-8 grid-cols-[auto_minmax(0,1.1fr)_minmax(0,1fr)] items-center gap-2 border-b border-border/40 px-3 py-1.5 last:border-b-0 hover:bg-muted/20"
-          >
-            <Checkbox
-              checked={selectedKeys.has(key)}
-              onCheckedChange={(value) => toggleSlotSelected(key, value === true)}
-              aria-label={t("missingTextures.selectParam", { paramId: slot.paramId })}
-              className="h-3.5 w-3.5"
-            />
-            <div className="min-w-0" data-i18n-ignore="">
-              <Label className="font-mono text-[11px] font-normal text-foreground">{slot.paramId}</Label>
-              <p className="truncate text-[9px] leading-tight text-muted-foreground">
-                {profileLabel(slot.profile)} · {slot.materialLabel}
-              </p>
-            </div>
-            <div className="min-w-0 justify-self-stretch">
-              <SceneTextureSelectPicker
-                value={slot.value}
-                paramId={slot.paramId}
-                onChange={(basename) => onFillSlot(slot, basename)}
-              />
-              {getSlotMessage?.(slot) ? (
-                <p className="mt-1 wrap-break-word font-mono text-[9px] leading-tight text-destructive" data-i18n-ignore="">
-                  {getSlotMessage(slot)}
-                </p>
-              ) : null}
-            </div>
-          </div>
+            slot={slot}
+            slotKey={key}
+            selected={selectedKeys.has(key)}
+            onToggle={toggleSlotSelected}
+            onFillSlot={dispatchFillSlot}
+            message={getSlotMessage?.(slot) ?? null}
+          />
         ))}
       </div>
     </div>
   );
 }
+
+interface TexturePathFillRowProps {
+  slot: MissingTexturePathSlotRef;
+  slotKey: string;
+  selected: boolean;
+  onToggle: (key: string, checked: boolean) => void;
+  onFillSlot: MissingTexturePathFillPanelProps["onFillSlot"];
+  message: string | null;
+}
+
+const TexturePathFillRow = memo(function TexturePathFillRow({
+  slot,
+  slotKey,
+  selected,
+  onToggle,
+  onFillSlot,
+  message,
+}: TexturePathFillRowProps) {
+  const { t } = useTranslation("ssbh-motion");
+  return (
+    <div className={cn(
+      "grid min-h-8 grid-cols-[auto_minmax(0,1.1fr)_minmax(0,1fr)] items-center gap-2 border-b border-border/40 px-3 py-1.5 last:border-b-0 hover:bg-muted/20",
+      selected && "bg-accent/30",
+    )}>
+      <Checkbox
+        checked={selected}
+        onCheckedChange={(value) => onToggle(slotKey, value === true)}
+        aria-label={t("missingTextures.selectParam", { paramId: slot.paramId })}
+        className="h-3.5 w-3.5"
+      />
+      <div className="min-w-0" data-i18n-ignore="">
+        <Label className="font-mono text-[11px] font-normal text-foreground">{slot.paramId}</Label>
+        <p className="truncate text-[9px] leading-tight text-muted-foreground">
+          {profileLabel(slot.profile)} · {slot.materialLabel}
+        </p>
+      </div>
+      <div className="min-w-0 justify-self-stretch">
+        <SceneTextureSelectPicker
+          value={slot.value}
+          paramId={slot.paramId}
+          onChange={(basename) => onFillSlot(slot, basename)}
+        />
+        {message ? (
+          <p className="mt-1 wrap-break-word font-mono text-[9px] leading-tight text-destructive" data-i18n-ignore="">
+            {message}
+          </p>
+        ) : null}
+      </div>
+    </div>
+  );
+}, (previous, next) =>
+  previous.slotKey === next.slotKey &&
+  previous.selected === next.selected &&
+  previous.message === next.message &&
+  previous.onToggle === next.onToggle &&
+  previous.onFillSlot === next.onFillSlot &&
+  previous.slot.profile === next.slot.profile &&
+  previous.slot.materialLabel === next.slot.materialLabel &&
+  previous.slot.paramId === next.slot.paramId &&
+  previous.slot.materialIndex === next.slot.materialIndex &&
+  previous.slot.attributeIndex === next.slot.attributeIndex &&
+  previous.slot.value === next.slot.value &&
+  previous.slot.textureDataKind === next.slot.textureDataKind,
+);

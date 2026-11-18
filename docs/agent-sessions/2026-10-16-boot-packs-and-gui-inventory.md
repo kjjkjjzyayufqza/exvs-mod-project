@@ -21,7 +21,7 @@ Next steps: the editor work is planned in
 | `HUD_PACKAGE_INDEX.md` (repo root, 2026-10-07) | `hudidtable` format and the HUD type → pack lookup |
 | IDA, OB `vsac27_Release.exe` (instance `ida-47380`) | boot sequence, requesters, accessors, readers (functions below) |
 | `E:\OBHK0.3_v27\EXVS2-debug-20261015-212843.log` | `[GAME-LOG]<dplid>` lines: real load order of one boot → title → machine select → training battle run |
-| `E:\OBHK0.3_v27\data\x64\dplcache_release` | the packs, unpacked with `fhm2d_extract -t list -l folder` |
+| `E:\OBHK0.3_v27\data\x64\dplcache_release` | the packs, unpacked with `fhm2d_tool extract -t list -l folder` |
 
 Unpacked copies and machine-readable inventories (gitignored):
 

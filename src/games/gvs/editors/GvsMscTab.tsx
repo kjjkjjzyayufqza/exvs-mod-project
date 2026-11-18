@@ -23,9 +23,10 @@ import {
   type MscWorkspaceMode,
 } from "@/page/TestEditor/utils/mscWorkspaceUtils";
 import { runOperation } from "../../ps4-common/activity";
-import { readDir } from "@tauri-apps/plugin-fs";
+import { exists, readDir } from "@tauri-apps/plugin-fs";
 import { baseName, relativeTo } from "../../ps4-common/format";
 import type { Ps4EditorContext } from "../../ps4-common/workspace/Ps4Workspace";
+import { confirmRepack, repackChangeLine } from "../../ps4-common/repackConfirm";
 import { effectiveModRoot } from "../../ps4-common/workspaceStore";
 import { gvsApi } from "../api";
 import { gvsMissionPackageDir, isMissionScriptPackage } from "../missionScripts";
@@ -37,12 +38,14 @@ import { UnitBar, unitGate, useUnitArchive } from "./unitArchive";
 /**
  * EXVS2 MSC Workspace on a GVS unit pack: `0.bscex`, `1.cscex` and
  * `2.dscex` sit at the pack root, so the unit mode reads them directly. The
- * folder repack writes the GVS archive (`archives/XX/HASH.bin`) to the mod
- * folder instead of an FHM2D pack.
+ * folder repack writes the GVS archive (`XX/HASH.bin`) into the mod folder
+ * instead of an FHM2D pack.
  */
 export function GvsMscTab({ context }: { context: Ps4EditorContext }) {
   const { t } = useTranslation("gvs-workspace");
+  const { t: tc } = useTranslation("ps4-workspace");
   const workspace = useGvsStore((state) => state.workspace);
+  const sourceRoot = useGvsStore((state) => state.sourceRoot);
   const modRoot = useGvsStore((state) => state.modRoot);
   const workspaceChanged = useGvsStore((state) => state.workspaceChanged);
   const unitState = useUnitArchive("chara");
@@ -105,15 +108,26 @@ export function GvsMscTab({ context }: { context: Ps4EditorContext }) {
         ? {
             label: t(mode === "mission" ? "editors.mission.repack" : "editors.msc.repack"),
             run: async () => {
+              const root = effectiveModRoot(workspace, modRoot);
+              const targets = await gvsApi.repackTargets(repackDir, root);
+              const output = targets.modPath || targets.beside;
+              if (!output) throw new Error(t("modelEditor.modTargetMissing"));
+              const replacing = await exists(output).catch(() => false);
+              const accepted = await confirmRepack(tc, tc("package.repack"), {
+                pack: baseName(repackDir),
+                changes: repackChangeLine(tc, replacing),
+                output,
+              });
+              if (!accepted) return;
               const report = await runOperation("gvs", t(mode === "mission" ? "editors.mission.repacking" : "editors.msc.repacking"), () =>
-                gvsApi.repack(repackDir, undefined, effectiveModRoot(workspace, modRoot)),
+                gvsApi.repack(repackDir, undefined, root, sourceRoot),
                 { describe: (value) => value.outputPath },
               );
               if (report) workspaceChanged();
             },
           }
         : undefined,
-    [mode, modRoot, repackDir, t, workspace, workspaceChanged],
+    [mode, modRoot, repackDir, sourceRoot, t, tc, workspace, workspaceChanged],
   );
 
   const gate = mode === "unit" ? unitGate(unitState, context, t("editors.unit.noUnits"), t("editors.loading")) : null;

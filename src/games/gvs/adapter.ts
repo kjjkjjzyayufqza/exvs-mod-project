@@ -16,6 +16,7 @@ import type { TFunction } from "i18next";
 import { formatBytes, hex } from "../ps4-common/format";
 import type { ArchivePreview, Ps4GameAdapter } from "../ps4-common/gameAdapter";
 import { gvsApi } from "./api";
+import { useGvsStore } from "./store";
 import { gvsShort, gvsTone } from "./kinds";
 import { loadSceneScriptTitles } from "./missionScripts";
 import type { GvsInspection } from "./types";
@@ -118,7 +119,9 @@ export function useGvsAdapter(): Ps4GameAdapter {
       markClean: async () => undefined,
       repackTargets: (packageDir, modRoot) => gvsApi.repackTargets(packageDir, modRoot),
       repack: async (packageDir, output, modRoot) => {
-        const report = await gvsApi.repack(packageDir, output, modRoot);
+        const state = useGvsStore.getState();
+        const root = modRoot?.trim() ? modRoot : state.modRoot;
+        const report = await gvsApi.repack(packageDir, output, root, state.sourceRoot);
         return {
           outputPath: report.outputPath,
           outputLen: report.outputLen,

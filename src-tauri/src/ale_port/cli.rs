@@ -7,7 +7,8 @@ use clap::error::ErrorKind;
 use clap::{Parser, Subcommand};
 use serde::Serialize;
 
-use super::aleo::{self, Profile};
+use super::aleo::{self, Profile, ELEMENT_WORDS};
+use crate::format::effect_binary::parse_efxbn_bytes;
 use super::resources::{read_pack, Role};
 use super::stage::{install_stage, StageOptions};
 use super::{check, import, port, PortOptions};
@@ -33,6 +34,16 @@ enum Command {
         #[arg(long)]
         profile: String,
     },
+    /// Print the elements of one effect of a pack with their texture records.
+    Elements {
+        source: PathBuf,
+        /// mb or mbon.
+        #[arg(long)]
+        profile: String,
+        /// Effect hash in hex, or `all` for every effect of the pack keyed by hash.
+        #[arg(long)]
+        effect: String,
+    },
     /// Convert one pack into a staging folder (efxbn/, texture/, model/, manifest).
     Port {
         source: PathBuf,
@@ -48,6 +59,10 @@ enum Command {
         /// Effect-name dictionary `{"<CRC hex>": {"name": "EFF_..."}}`.
         #[arg(long)]
         effect_names: Option<PathBuf>,
+        /// Publish the common files as `eff_<prefix>_<rest>` and swap none of them for OB
+        /// textures (MBON ports: `mbon`); give the same prefix to the shared and the unit ports.
+        #[arg(long)]
+        shared_prefix: Option<String>,
         /// Staging folder to create.
         #[arg(long)]
         output: PathBuf,
@@ -75,6 +90,9 @@ enum Command {
         /// Replace effects installed earlier.
         #[arg(long)]
         replace: bool,
+        /// The prefix the common pack is published under in the OB common pack (MBON: `mbon`).
+        #[arg(long)]
+        shared_prefix: Option<String>,
     },
     /// Append a staging folder to an extracted OB effect pack (textures, models, then EFXBN).
     Import {
@@ -91,6 +109,21 @@ enum Command {
     Check {
         #[arg(required = true)]
         paths: Vec<PathBuf>,
+    },
+    /// Print EFXBN files as JSON: every block's fields with its 18 key arrays resolved to
+    /// `[percent, value]` pairs, and the texture parameters (comparison with shipped OB files).
+    EfxJson {
+        #[arg(required = true)]
+        files: Vec<PathBuf>,
+    },
+    /// Carry the corrected sphere / ring / box spawn fields of a fresh conversion into calibrated
+    /// EFXBN files: every `<deployed>/*.efxbn` with a same-named file in `<fresh>` is merged into
+    /// `<output>` (only blocks still holding the pre-2026-11-04 converter layout change).
+    SpawnMerge {
+        deployed: PathBuf,
+        fresh: PathBuf,
+        #[arg(long)]
+        output: PathBuf,
     },
 }
 
@@ -117,6 +150,80 @@ fn parse_role(text: &str) -> Result<Role, String> {
 
 fn to_json(value: &impl Serialize) -> Result<String, String> {
     serde_json::to_string_pretty(value).map_err(|error| error.to_string())
+}
+
+fn texture_json(record: &aleo::TextureRecord) -> serde_json::Value {
+    serde_json::json!({
+        "name": record.name,
+        "addressing": record.addressing,
+        "flip": [record.flip_u, record.flip_v],
+        "cornerU": record.corner_u,
+        "cornerV": record.corner_v,
+        "size": [record.width, record.height],
+        "uvMode": record.uv_mode,
+        "scroll": [record.scroll_speed, record.scroll_wrap as f32, record.scroll_angle as f32],
+        "cells": record.cells.iter().map(|cell| [cell.hold as f32, cell.u, cell.v]).collect::<Vec<_>>(),
+        "scrollKeys": record.scroll_keys.iter().map(|key| [key.frame as f32, key.value[0], key.value[1]]).collect::<Vec<_>>(),
+        "offsetKeys": record.offset_keys.iter().map(|key| [key.frame as f32, key.value[0], key.value[1]]).collect::<Vec<_>>(),
+    })
+}
+
+fn effect_elements(source: &std::path::Path, profile: Profile, effect: &str) -> Result<serde_json::Value, String> {
+    let pack = read_pack(source)?;
+    if effect == "all" {
+        let mut effects = serde_json::Map::new();
+        for (hash, bytes) in &pack.effects {
+            let definition = aleo::parse(bytes, profile).map_err(|error| format!("{} effect 0x{hash:08X}: {error}", source.display()))?;
+            effects.insert(format!("0x{hash:08X}"), definition_elements(&definition));
+        }
+        return Ok(serde_json::Value::Object(effects));
+    }
+    let hash = u32::from_str_radix(effect.trim_start_matches("0x"), 16).map_err(|error| format!("effect {effect}: {error}"))?;
+    let bytes = pack.effects.iter().find(|(key, _)| *key == hash).map(|(_, bytes)| bytes);
+    let bytes = bytes.ok_or_else(|| format!("{} has no effect 0x{hash:08X}", source.display()))?;
+    Ok(definition_elements(&aleo::parse(bytes, profile)?))
+}
+
+fn definition_elements(definition: &aleo::Definition) -> serde_json::Value {
+    let elements = definition.elements.iter().map(|element| {
+        serde_json::json!({
+            "index": element.index,
+            "kind": element.kind(),
+            "model": element.model_name,
+            "blend": element.word(75),
+            "renderFlags": element.render_flags(),
+            "w18": element.word(18),
+            "alphaTestRef": element.word(77),
+            "flags": element.flags(),
+            "endMode": element.end_mode(),
+            "rotation": [element.float(43), element.float(44), element.float(45)],
+            "rotationSpeed": [element.float(49), element.float(50), element.float(51)],
+            "orbitSpeed": [element.float(55), element.float(56), element.float(57)],
+            "emitterRotation": element.emitter_rotation.iter().map(|keys| keys.iter().map(|key| [key.frame as f32, key.value]).collect::<Vec<_>>()).collect::<Vec<_>>(),
+            "stripHistory": element.word(4),
+            "stripCrossSection": element.word(5),
+            "stripSplit": element.word(6),
+            "velocity": element.velocity.iter().map(|keys| keys.iter().map(|key| [key.frame as f32, key.value]).collect::<Vec<_>>()).collect::<Vec<_>>(),
+            "life": element.word(2),
+            "size": element.float(24),
+            "sizeKeys": element.size_curves.iter().map(|keys| keys.iter().map(|key| [key.frame as f32, key.value]).collect::<Vec<_>>()).collect::<Vec<_>>(),
+            "colors": element.colors.iter().map(|key| [key.frame, key.value[0], key.value[1], key.value[2]]).collect::<Vec<_>>(),
+            "alphas": element.alphas.iter().map(|key| [key.frame, key.value]).collect::<Vec<_>>(),
+            "w82": element.word(82),
+            "w83": element.word(83),
+            "spawnCount": element.spawn_count.iter().map(|key| [key.frame as f32, key.value as f32]).collect::<Vec<_>>(),
+            "spread": element.spread.iter().map(|keys| keys.iter().map(|key| [key.frame as f32, key.value]).collect::<Vec<_>>()).collect::<Vec<_>>(),
+            "direction": element.direction.iter().map(|keys| keys.iter().map(|key| [key.frame as f32, key.value]).collect::<Vec<_>>()).collect::<Vec<_>>(),
+            "shape": format!("{:?}", element.shape),
+            "forces": element.forces.iter().map(|force| format!("{force:?}")).collect::<Vec<_>>(),
+            "emitterOffset": element.emitter_offset.iter().map(|keys| keys.iter().map(|key| [key.frame as f32, key.value]).collect::<Vec<_>>()).collect::<Vec<_>>(),
+            "emitterScale": element.emitter_scale.iter().map(|keys| keys.iter().map(|key| [key.frame as f32, key.value]).collect::<Vec<_>>()).collect::<Vec<_>>(),
+            "words": (0..ELEMENT_WORDS).map(|word| format!("{:08X}", element.word(word))).collect::<Vec<_>>(),
+            "textures": element.textures.iter().map(texture_json).collect::<Vec<_>>(),
+            "distortion": element.distortion_textures.iter().map(texture_json).collect::<Vec<_>>(),
+        })
+    });
+    serde_json::Value::Array(elements.collect())
 }
 
 pub fn run(args: impl Iterator<Item = String>) -> Result<String, String> {
@@ -160,7 +267,8 @@ pub fn run(args: impl Iterator<Item = String>) -> Result<String, String> {
             }
             to_json(&summaries)
         }
-        Command::Port { source, profile, role, common, effect_names, output } => {
+        Command::Elements { source, profile, effect } => to_json(&effect_elements(&source, Profile::parse(&profile)?, &effect)?),
+        Command::Port { source, profile, role, common, effect_names, shared_prefix, output } => {
             let manifest = port(&PortOptions {
                 source,
                 profile: Profile::parse(&profile)?,
@@ -168,6 +276,7 @@ pub fn run(args: impl Iterator<Item = String>) -> Result<String, String> {
                 common,
                 effect_names,
                 extra_names: BTreeMap::new(),
+                shared_prefix,
                 output,
             })?;
             to_json(&serde_json::json!({
@@ -182,7 +291,7 @@ pub fn run(args: impl Iterator<Item = String>) -> Result<String, String> {
                 "unreferenced": manifest.unreferenced,
             }))
         }
-        Command::Stage { source, profile, common, effect_names, staging, stage_dir, replace } => to_json(&install_stage(&StageOptions {
+        Command::Stage { source, profile, common, effect_names, staging, stage_dir, replace, shared_prefix } => to_json(&install_stage(&StageOptions {
             source,
             profile: Profile::parse(&profile)?,
             common,
@@ -190,6 +299,7 @@ pub fn run(args: impl Iterator<Item = String>) -> Result<String, String> {
             staging,
             stage_dir,
             replace,
+            shared_prefix,
         })?),
         Command::Import { staging, effect_root, structure } => {
             let added = import(&staging, &effect_root, &structure)?;
@@ -203,5 +313,87 @@ pub fn run(args: impl Iterator<Item = String>) -> Result<String, String> {
             }
             to_json(&results)
         }
+        Command::SpawnMerge { deployed, fresh, output } => to_json(&spawn_merge(&deployed, &fresh, &output)?),
+        Command::EfxJson { files } => {
+            let mut results = Vec::with_capacity(files.len());
+            for file in files {
+                results.push(efx_json(&file)?);
+            }
+            to_json(&results)
+        }
     }
+}
+
+/// One EFXBN with its key arrays resolved per block.
+fn efx_json(path: &std::path::Path) -> Result<serde_json::Value, String> {
+    let bytes = std::fs::read(path).map_err(|error| format!("{}: {error}", path.display()))?;
+    let summary = parse_efxbn_bytes(&bytes, &path.display().to_string())?;
+    let keys = &summary.control_lookup_entries;
+    let mut blocks = Vec::with_capacity(summary.effects.len());
+    for block in &summary.effects {
+        let mut curves = serde_json::Map::new();
+        for reference in &block.control_references {
+            let start = reference.lookup_index as usize;
+            let end = start + reference.selector as usize;
+            let slice = keys.get(start..end).ok_or_else(|| {
+                format!("{} block {} {}: keys {start}..{end} outside {}", path.display(), block.index, reference.name, keys.len())
+            })?;
+            let value = match slice {
+                [single] => serde_json::json!(single.value),
+                many => serde_json::json!(many.iter().map(|key| [key.key, key.value]).collect::<Vec<_>>()),
+            };
+            curves.insert(reference.name.clone(), value);
+        }
+        let mut fields = serde_json::to_value(block).map_err(|error| error.to_string())?;
+        if let Some(object) = fields.as_object_mut() {
+            for noisy in ["controlReferences", "reserveArea", "pad01"] {
+                object.remove(noisy);
+            }
+            object.insert("curves".into(), serde_json::Value::Object(curves));
+        }
+        blocks.push(fields);
+    }
+    let parameters: Vec<serde_json::Value> = summary
+        .texture_parameters
+        .iter()
+        .map(|parameter| {
+            let mut value = serde_json::to_value(parameter).unwrap_or(serde_json::Value::Null);
+            if let Some(object) = value.as_object_mut() {
+                object.remove("reserveArea");
+            }
+            value
+        })
+        .collect();
+    Ok(serde_json::json!({ "path": path.display().to_string(), "blocks": blocks, "textureParameters": parameters }))
+}
+
+/// [`super::respawn::merge_spawn_shapes`] over every EFXBN of a folder.
+fn spawn_merge(deployed: &std::path::Path, fresh: &std::path::Path, output: &std::path::Path) -> Result<serde_json::Value, String> {
+    let io = |path: &std::path::Path| { let path = path.display().to_string(); move |error: std::io::Error| format!("{path}: {error}") };
+    std::fs::create_dir_all(output).map_err(io(output))?;
+    let mut files = serde_json::Map::new();
+    let mut entries: Vec<_> = std::fs::read_dir(deployed).map_err(io(deployed))?.collect::<Result<_, _>>().map_err(io(deployed))?;
+    entries.sort_by_key(|entry| entry.file_name());
+    for entry in entries {
+        let path = entry.path();
+        if path.extension().and_then(|ext| ext.to_str()) != Some("efxbn") {
+            continue;
+        }
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let fresh_path = fresh.join(&name);
+        if !fresh_path.is_file() {
+            // Not a converter output (an OB substitute or a vanilla file): copied unchanged.
+            let target = output.join(&name);
+            std::fs::copy(&path, &target).map_err(io(&target))?;
+            files.insert(name, serde_json::json!({ "notConverted": true }));
+            continue;
+        }
+        let deployed_bytes = std::fs::read(&path).map_err(io(&path))?;
+        let fresh_bytes = std::fs::read(&fresh_path).map_err(io(&fresh_path))?;
+        let (bytes, report) = super::respawn::merge_spawn_shapes(&deployed_bytes, &fresh_bytes, &name)?;
+        let target = output.join(&name);
+        std::fs::write(&target, bytes).map_err(io(&target))?;
+        files.insert(name, serde_json::to_value(report).map_err(|error| error.to_string())?);
+    }
+    Ok(serde_json::Value::Object(files))
 }

@@ -1,5 +1,21 @@
 # EFXBN Current Analysis Pickup
 
+## Current editor implementation (2026-11-12)
+
+The current production codec is `src-tauri/src/format/effect_binary.rs`, re-exported
+by `effect_folder.rs`. It represents the complete `0x18` header, `0x370` element
+records, curve keys and `0xB8` texture parameters using the reflected named fields.
+All eighteen control lanes are named. Declared `pad01` and reserve storage remain
+byte-preserving fields; they are not unnamed authoring controls. A zero-length
+trailing region is not an unresolved region. The older parser-priority notes
+below describe the historical pickup state, not the current editor schema.
+
+The editor now exposes the decoded texture parameter settings, preserves authored
+UV quads, separates model and face/strip scroll behavior, and synchronizes signed
+resource identities with unsigned native handles. Spawn form 7 has independent
+position and direction controls. See
+[implementation, evidence and remaining rendering limits](agent-sessions/2026-11-12-cli-icons-efxbn-editor.md).
+
 Canonical research summary:
 
 ```text

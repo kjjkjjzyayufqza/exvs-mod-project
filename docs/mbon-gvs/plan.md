@@ -460,12 +460,12 @@ Outcome: either a GVS placement editor and a port into an Over Boost stage folde
 
 ### Research
 
-Read `docs/mbon-gvs/stage-port.md` and the GVS `stage_list` schema. The shipped port is `mbon_stage_port` and reads MBON archives named by `stage_list` hash `CE74091E` on the MBON side.
+Read `docs/mbon-gvs/stage-port.md` and the GVS `stage_list` schema. The shipped port is `mbon_tool stage-port` and reads MBON archives named by `stage_list` hash `CE74091E` on the MBON side.
 
 Answer:
 
 1. Which archive hash does a GVS `stage_list` row store, and which container magics are inside one extracted GVS stage (models, collision, spawn)?
-2. Which of those magics does `mbon_stage_port` already accept?
+2. Which of those magics does `mbon_tool stage-port` already accept?
 3. Placement editing: is there a placement file in the GVS stage at all?
 
 Exit: "port these magics through a GVS-side adapter that does not link `exvs_gvs` into `exvs_mbon`" or "stop, layout differs". Composition root is the only place a port may call both crates.
@@ -513,7 +513,7 @@ Outcome: `gvs_tool` can replace a model member, save one param cell, write one m
 
 ### Research
 
-Read the `ModelBundle` arm in `src-tauri/crates/gvs/src/bin/gvs_tool.rs` and the four functions in `model_bundle.rs` that the Tauri commands already call.
+Read the `ModelBundle` arm in `src-tauri/crates/gvs/src/cli.rs` and the four functions in `model_bundle.rs` that the Tauri commands already call.
 
 Answer:
 
@@ -525,7 +525,7 @@ Exit: four subcommands (`model-bundle-replace-model`, `model-bundle-save-param`,
 ### Implementation
 
 - Add the four arms. Errors from a model index passed to replace-other print the Rust error and exit non-zero.
-- Test first: on the synthetic package the library test already builds, replace-other changes one index, and replace-other on the model index fails. Prefer calling the library functions from a Rust test if invoking the binary rebuilds `app.exe`. A binary test is allowed only when `cargo test -p exvs_gvs --bin gvs_tool` does not link `app.exe`.
+- Test first: on the synthetic package the library test already builds, replace-other changes one index, and replace-other on the model index fails. Prefer calling the library functions from a Rust test if invoking the binary rebuilds `app.exe`. A binary test is allowed only when `cargo test -p exvs_gvs --lib cli::tests` does not link `app.exe`.
 
 ### Audit
 

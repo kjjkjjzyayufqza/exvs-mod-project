@@ -4,7 +4,8 @@
   "identity": {
     "preserved": "対象の識別情報を保持",
     "index": "インデックス {{index}}",
-    "help": "モデル名、順序、NUHLPB は対象側に保持されます。"
+    "help": "モデル名、順序、NUHLPB は対象側に保持されます。",
+    "gvsHelp": "対象モデルの識別子と元のノード位置を維持します。独立した GVS 補助制約は保持します。"
   },
   "scope": {
     "label": "置換範囲",
@@ -14,7 +15,8 @@
     },
     "numshb": {
       "title": "メッシュとマテリアル",
-      "help": "NUMSHB、NUMDLB、両方の NUMATB を上書きします。スケルトン、JNTTBL、NUHLPB、テクスチャ、構造 JSON は変更しません。"
+      "help": "NUMSHB、NUMDLB、両方の NUMATB を上書きします。スケルトン、JNTTBL、NUHLPB、テクスチャ、構造 JSON は変更しません。",
+      "gvsHelp": "メッシュ、モデルの対応付け、マテリアル設定を置換します。スケルトン、ジョイント、補助制約、テクスチャは保持します。"
     },
     "fullFbx": {
       "title": "FBX / DAE から一式置換",
@@ -41,7 +43,9 @@
     "untouched": "変更なし：NUSKTB、JNTTBL、NUHLPB、テクスチャ、構造 JSON。",
     "meshObjects": "メッシュオブジェクトと現在の NUMDLB の比較",
     "skinBones": "スキンボーンと対象 NUSKTB の比較",
-    "skinBonesHelp": "ボーン名のみを比較します。対象スケルトンは置換しません。名前の不一致は警告のみで、確認はブロックしません。"
+    "skinBonesHelp": "ボーン名のみを比較します。対象スケルトンは置換しません。名前の不一致は警告のみで、確認はブロックしません。",
+    "gvsUntouched": "保持：スケルトン、ジョイント、補助制約、テクスチャ。",
+    "gvsSkinBonesHelp": "対象のスケルトンを保持します。ボーン名の差分と以下の検証結果を確認してください。"
   },
   "counts": {
     "targetBones": "対象ボーン",

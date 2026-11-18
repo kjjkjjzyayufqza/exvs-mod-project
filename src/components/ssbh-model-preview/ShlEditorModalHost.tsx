@@ -16,6 +16,7 @@ type ShlEditorModalHostProps = {
   /** Structure-JSON model folder names in order; index = folder_index. */
   modelFolderNames?: string[];
   bodySlotRequired?: boolean;
+  structureLocked?: boolean;
 };
 
 export function ShlEditorModalHost({
@@ -29,6 +30,7 @@ export function ShlEditorModalHost({
   viewportSuspend,
   modelFolderNames,
   bodySlotRequired = true,
+  structureLocked = false,
 }: ShlEditorModalHostProps) {
   const topZIndex = useMemo(
     () => (sessions.length === 0 ? 0 : Math.max(...sessions.map((session) => session.zIndex))),
@@ -55,6 +57,7 @@ export function ShlEditorModalHost({
             viewportSuspend={viewportSuspend}
             modelFolderNames={modelFolderNames}
             bodySlotRequired={bodySlotRequired}
+            structureLocked={structureLocked}
           />
         ))}
       </div>

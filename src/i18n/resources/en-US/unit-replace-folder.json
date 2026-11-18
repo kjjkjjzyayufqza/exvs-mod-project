@@ -4,7 +4,8 @@
   "identity": {
     "preserved": "Target identity is preserved",
     "index": "index {{index}}",
-    "help": "Model name, order, and NUHLPB stay on the target."
+    "help": "Model name, order, and NUHLPB stay on the target.",
+    "gvsHelp": "Model identity and native group position are preserved. Independent GVS helpers remain."
   },
   "scope": {
     "label": "Replace scope",
@@ -14,7 +15,8 @@
     },
     "numshb": {
       "title": "Mesh and materials",
-      "help": "Overwrite NUMSHB, NUMDLB, and both NUMATB files. Skeleton, JNTTBL, NUHLPB, textures, and structure JSON stay."
+      "help": "Overwrite NUMSHB, NUMDLB, and both NUMATB files. Skeleton, JNTTBL, NUHLPB, textures, and structure JSON stay.",
+      "gvsHelp": "Overwrite mesh, model mapping and material profiles. Skeleton, joint, helper and texture members stay."
     },
     "fullFbx": {
       "title": "Full replace from FBX / DAE",
@@ -41,7 +43,9 @@
     "untouched": "Untouched: NUSKTB, JNTTBL, NUHLPB, textures, and structure JSON.",
     "meshObjects": "Mesh objects vs current NUMDLB",
     "skinBones": "Skin bones vs target NUSKTB",
-    "skinBonesHelp": "Compares bone names only. The target skeleton is not replaced. Missing names warn but do not block."
+    "skinBonesHelp": "Compares bone names only. The target skeleton is not replaced. Missing names warn but do not block.",
+    "gvsUntouched": "Untouched: skeleton, joint, helper and texture members.",
+    "gvsSkinBonesHelp": "The target skeleton is retained. Review bone-name differences and the validation issues below."
   },
   "counts": {
     "targetBones": "Target bones",

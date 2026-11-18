@@ -62,7 +62,7 @@ pub const BULLETPARAM_COMMAND_POOL: ParamCommandPool = &[
     (0x319126CE, 1, "inherit_speed_hash"),   // [D:HASH] 34 unique. was "inherit_speed_flag"
     (0x32ACABFB, 2, "lifetime"),             // [D:0~100000] frames
     (0x36FCE2D7, 1, "child_bullet_hash"),    // [D:HASH] 204 unique
-    (0x397CE80D, 1, "collision_type"),       // [D:0~2] enum, 3 types
+    (0x397CE80D, 1, "collision_type"),       // [D:0~2] enum, 3 types. [V:sub_1406AED10/sub_1406AEE00] launch aim mode, not collision: 0 = never aimed at the target, 1 = ballistic launch toward it (sub_1406AE2C0), else cone aim (sub_1406AE000). Class 20 = 1 in 16/16 rows
     (0x3B52DAAB, 5, "rotation_angle"),       // [D:-180~360] degrees [C:150080102=deploy_offset_x]
     (0x3C3F1EB2, 5, "elevation_angle"),      // [D:-135~1200] degrees [C:150080102=standby_yaw_deg]
     (0x3CDF1516, 1, "homing_type"),          // [D:0~3] enum, 4 types

@@ -1,7 +1,7 @@
 //! ALE → EFXBN converter: reader, curve, EFXBN and mapping rules that need no game files.
 
 use app_lib::ale_port::aleo::{self, Key, Profile, Shape};
-use app_lib::ale_port::convert::orient;
+use app_lib::ale_port::convert::{center_pivot, orient};
 use app_lib::ale_port::curve::{convert, sample};
 use app_lib::ale_port::efx::{Block, Curve, EfxFile, Slot, MAX_CURVE_KEYS, TYPE_BILLBOARD, TYPE_EMITTER};
 use app_lib::ale_port::resources::{common_map, stem};
@@ -140,6 +140,16 @@ fn orientation_maps_points_like_the_texture_matcher() {
     assert_eq!(orient(1, 0.25, 0.75), (0.75, 0.75));
     assert_eq!(orient(2, 0.25, 0.75), (0.75, 0.75));
     assert_eq!(orient(6, 1.0, 0.0), (1.0, 1.0));
+}
+
+#[test]
+fn pivot_y_flips_and_zero_stays_positive() {
+    // MB p = +1 hangs the quad below its anchor; EFX needs -1 for that.
+    assert_eq!(center_pivot(0.5, 1.0), [0.5, -1.0]);
+    assert_eq!(center_pivot(-1.0, -0.25), [-1.0, 0.25]);
+    let zero = center_pivot(0.0, 0.0);
+    assert_eq!(zero[1].to_bits(), 0.0f32.to_bits());
+    assert_eq!(center_pivot(0.0, -0.0)[1].to_bits(), 0.0f32.to_bits());
 }
 
 #[test]

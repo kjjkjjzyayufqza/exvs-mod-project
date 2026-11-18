@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 
@@ -17,6 +17,7 @@ import { toast } from "sonner";
 
 import { CopyInfoToAiButton } from "@/components/CopyInfoToAiButton";
 import { useDaeSsbhSessionStore } from "@/components/ssbh-model-preview/store/daeSsbhSessionStore";
+import { NumatbTextureOptionsProvider, useNumatbTextureOptionsOverride } from "@/components/ssbh-model-preview/numatbTextureOptionsContext";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -102,9 +103,10 @@ import {
   EXVS_COMMON_NEW_SHL_MODEL_TYPE,
   parseExvsCommonRuntimeModelId,
 } from "../utils/exvsCommonService";
+import type { UnitModelManagerFormatAdapter } from "../utils/unitModelManagerFormatAdapter";
 
 interface UnitModelModelManagerPanelProps {
-  structureJson: unknown | null;
+  structureJson?: unknown | null;
   structureJsonPath?: string | null;
   modelRoot?: string | null;
   selectedModelLabel?: string | null;
@@ -119,6 +121,11 @@ interface UnitModelModelManagerPanelProps {
   onExportModel?: (modelLabel: string) => void;
   className?: string;
   profile?: "unit" | "exvsCommon";
+  formatAdapter?: UnitModelManagerFormatAdapter;
+  disabled?: boolean;
+  beforeMutate?: () => Promise<boolean>;
+  onBusyChange?: (busy: boolean) => void;
+  onDirtyChange?: (dirty: boolean) => void;
 }
 
 interface ModelSummary {
@@ -309,7 +316,7 @@ function showMutationSyncWarning(syncWarning: string | undefined, warningText: s
  */
 export function UnitModelModelManagerPanel({
   structureJson,
-  structureJsonPath,
+  structureJsonPath: structureJsonPathProp,
   modelRoot,
   selectedModelLabel,
   onSelectModel,
@@ -318,14 +325,24 @@ export function UnitModelModelManagerPanel({
   onExportModel,
   className,
   profile = "unit",
+  formatAdapter,
+  disabled = false,
+  beforeMutate,
+  onBusyChange,
+  onDirtyChange,
 }: UnitModelModelManagerPanelProps) {
   const { t } = useTranslation("unit-inspector-manager");
+  const structureJsonPath = structureJsonPathProp ?? undefined;
+  const inheritedTextureOptions = useNumatbTextureOptionsOverride();
+  const conversionTextureOptions = formatAdapter?.type === "gvs" ? formatAdapter.textureOptions ?? null : inheritedTextureOptions;
   const isExvsCommon = profile === "exvsCommon";
   const [busy, setBusy] = useState<string | null>(null);
   const [addFolderPreview, setAddFolderPreview] = useState<{
     source: string;
     validation: UnitModelSourceValidation;
     texturePlan: UnitModelSourceTexturePlan;
+    warnings?: string[];
+    blockers?: string[];
   } | null>(null);
   const [commonModelIdText, setCommonModelIdText] = useState("");
   const [commonStaticMeshModelId, setCommonStaticMeshModelId] = useState<number | null>(null);
@@ -358,12 +375,23 @@ export function UnitModelModelManagerPanel({
   replaceTargetRef.current = replaceTarget;
   const suppressReplaceCloseRef = useRef(false);
 
-  const canMutate = Boolean(modelRoot && structureJsonPath);
+  const canMutate = Boolean(modelRoot && (formatAdapter || structureJsonPath)) && !disabled;
+  const documentPath = formatAdapter?.documentPath ?? structureJsonPath;
+  const dirty = addFolderPreview !== null || replaceTarget !== null || removeTarget !== null || showImportConfig || commonStaticMeshIdOpen;
+  useEffect(() => { onBusyChange?.(busy !== null); }, [busy, onBusyChange]);
+  useEffect(() => () => { onBusyChange?.(false); }, [onBusyChange]);
+  useEffect(() => { onDirtyChange?.(dirty); }, [dirty, onDirtyChange]);
+  useEffect(() => () => { onDirtyChange?.(false); }, [onDirtyChange]);
+  const allowAction = async () => canMutate && busy === null && (!beforeMutate || await beforeMutate());
 
   const viewportSuspend = useCallbackModalViewportSuspendInteraction(onViewportSuspendChange);
 
   const handleRevealModel = useCallback(
     (node: UnitModelTreeNode) => {
+      if (formatAdapter) {
+        void formatAdapter.revealModel(node).catch((error) => toast.error(t("manager.errors.revealModel"), { description: String(error) }));
+        return;
+      }
       if (!structureJsonPath) return;
       const abs = resolveUnitModelRevealAbsPath(structureJsonPath, node);
       if (!abs) {
@@ -374,11 +402,12 @@ export function UnitModelModelManagerPanel({
         toast.error(t("manager.errors.revealModel"), { description: String(error) });
       });
     },
-    [structureJsonPath, t],
+    [formatAdapter, structureJsonPath, t],
   );
 
   const handleAddFolder = async () => {
-    if (!modelRoot || !structureJsonPath) {
+    if (!await allowAction()) return;
+    if (!modelRoot || (!formatAdapter && !structureJsonPath)) {
       toast.error(t("manager.errors.openFolder"));
       return;
     }
@@ -399,6 +428,15 @@ export function UnitModelModelManagerPanel({
         source,
         "directory",
       );
+      if (formatAdapter) {
+        const preview = await formatAdapter.validateSourceFolder(source);
+        setAddFolderPreview({ source, ...preview });
+        return;
+      }
+      if (!modelRoot || !structureJsonPath) {
+        toast.error(t("manager.errors.openFolder"));
+        return;
+      }
       const validation = await validateUnitModelSourceFolder(source);
       const inventory = await listUnitModelTextures(modelRoot, structureJsonPath);
       // fhm2d records carry no names, so a numatb reference resolves against the name stored
@@ -419,9 +457,9 @@ export function UnitModelModelManagerPanel({
   };
 
   const handleConfirmAddFolder = async () => {
-    if (!modelRoot || !structureJsonPath || !addFolderPreview) return;
+    if (!canMutate || busy !== null || !modelRoot || (!formatAdapter && !structureJsonPath) || !addFolderPreview) return;
     const { source, validation, texturePlan } = addFolderPreview;
-    if (texturePlan.missing.length > 0) {
+    if (texturePlan.missing.length > 0 || addFolderPreview.blockers?.length) {
       toast.error(t("manager.errors.missingTextures"));
       return;
     }
@@ -430,7 +468,7 @@ export function UnitModelModelManagerPanel({
       const commonModelId = isExvsCommon
         ? parseExvsCommonRuntimeModelId(commonModelIdText)
         : undefined;
-      const result = await addUnitModelModel(
+      const result = formatAdapter ? await formatAdapter.addModel(source) : await addUnitModelModel(
         modelRoot,
         source,
         structureJsonPath,
@@ -449,12 +487,12 @@ export function UnitModelModelManagerPanel({
             }),
       });
       showMutationSyncWarning(result.syncWarning, t("manager.errors.textureSync"));
-      if (validation.ignoredSourceNuhlpb && !isExvsCommon) {
+      if (validation.ignoredSourceNuhlpb && !isExvsCommon && !formatAdapter) {
         toast.info(t("manager.success.nuhlpbIgnored"));
       }
       setAddFolderPreview(null);
       setCommonModelIdText("");
-      emitUnitModelTexturesChanged();
+      if (!formatAdapter) emitUnitModelTexturesChanged();
       onMutated?.();
     } catch (error) {
       toast.error(t("manager.errors.addFailed"), { description: String(error) });
@@ -464,7 +502,8 @@ export function UnitModelModelManagerPanel({
   };
 
   const handleAddStaticMesh = async () => {
-    if (!modelRoot || !structureJsonPath) {
+    if (!await allowAction()) return;
+    if (!modelRoot || (!formatAdapter && !structureJsonPath)) {
       toast.error(t("manager.errors.openFolder"));
       return;
     }
@@ -477,7 +516,7 @@ export function UnitModelModelManagerPanel({
   };
 
   const startStaticMeshImport = async (commonModelId: number | null) => {
-    if (!modelRoot || !structureJsonPath) {
+    if (!modelRoot || (!formatAdapter && !structureJsonPath)) {
       toast.error(t("manager.errors.openFolder"));
       return;
     }
@@ -606,7 +645,7 @@ export function UnitModelModelManagerPanel({
 
   const handleConfirmStaticMeshImport = async () => {
     const entry = importEntries[0];
-    if (!entry || !entry.analysis || !modelRoot || !structureJsonPath) return;
+    if (!canMutate || busy !== null || !entry || !entry.analysis || !modelRoot || (!formatAdapter && !structureJsonPath)) return;
     const session = useDaeSsbhSessionStore.getState();
     const baseFilename = sanitizeBaseFilename(session.outputBaseName);
     setBusy("import-static");
@@ -621,6 +660,7 @@ export function UnitModelModelManagerPanel({
         sessionState: session,
         sourcePath: entry.filePath,
         stageRoot: modelRoot,
+        validateReferences: conversionTextureOptions?.validateReferences,
       });
       const importConfig = buildSsbhSessionImportConfig(
         entry.config,
@@ -645,10 +685,15 @@ export function UnitModelModelManagerPanel({
         writeMayaProfile: true,
       };
 
-      const result = await importUnitModelStaticMesh(
+      const options = {
+        sourcePath: entry.filePath,
+        config: importConfig,
+        includeGeometryNames: [...session.includeGeometryNames],
+      };
+      const result = formatAdapter ? await formatAdapter.importStaticMesh(options, handleStaticMeshProgress) : await importUnitModelStaticMesh(
         {
           modelRoot,
-          structureJsonPath,
+          structureJsonPath: structureJsonPath!,
           sourcePath: entry.filePath,
           config: importConfig,
           includeGeometryNames: [...session.includeGeometryNames],
@@ -671,7 +716,7 @@ export function UnitModelModelManagerPanel({
       showMutationSyncWarning(result.syncWarning, t("manager.errors.textureSync"));
       setImportEntries([]);
       setCommonStaticMeshModelId(null);
-      emitUnitModelTexturesChanged();
+      if (!formatAdapter) emitUnitModelTexturesChanged();
       onMutated?.();
     } catch (error) {
       toast.error(t("manager.errors.importFailed"), {
@@ -685,10 +730,10 @@ export function UnitModelModelManagerPanel({
   };
 
   const handleRemove = async (label: string) => {
-    if (!modelRoot || !structureJsonPath) return;
+    if (!canMutate || busy !== null || !modelRoot || (!formatAdapter && !structureJsonPath)) return;
     setBusy(`remove:${label}`);
     try {
-      const result = await removeUnitModelModel(
+      const result = formatAdapter ? await formatAdapter.removeModel(label) : await removeUnitModelModel(
         modelRoot,
         label,
         structureJsonPath,
@@ -702,7 +747,7 @@ export function UnitModelModelManagerPanel({
       });
       showMutationSyncWarning(result.syncWarning, t("manager.errors.textureSync"));
       setRemoveTarget(null);
-      emitUnitModelTexturesChanged();
+      if (!formatAdapter) emitUnitModelTexturesChanged();
       onMutated?.();
     } catch (error) {
       toast.error(t("manager.errors.removeFailed"), { description: String(error) });
@@ -711,20 +756,20 @@ export function UnitModelModelManagerPanel({
     }
   };
 
-  const handleRequestRemove = (label: string) => {
-    if (!canMutate || busy !== null) return;
+  const handleRequestRemove = async (label: string) => {
+    if (!await allowAction()) return;
     setRemoveTarget(label);
   };
 
   const handleCreateNumatbTemplate = async (model: ModelSummary) => {
-    if (!structureJsonPath) {
+    if (!documentPath) {
       toast.error(t("manager.errors.openFolder"));
       return;
     }
     setBusy(`template:${model.label}`);
     try {
-      const result = await createNumatbTemplateFromUnitModel({
-        structureJsonPath,
+      const result = formatAdapter ? await formatAdapter.createNumatbTemplate(model.node) : await createNumatbTemplateFromUnitModel({
+        structureJsonPath: structureJsonPath!,
         model: model.node,
         templateName: model.label,
       });
@@ -749,8 +794,9 @@ export function UnitModelModelManagerPanel({
     }
   };
 
-  const handleOpenReplace = (label: string, index: number) => {
-    if (!modelRoot || !structureJsonPath) {
+  const handleOpenReplace = async (label: string, index: number) => {
+    if (!await allowAction()) return;
+    if (!modelRoot || (!formatAdapter && !structureJsonPath)) {
       toast.error(t("manager.errors.openFolder"));
       return;
     }
@@ -760,14 +806,39 @@ export function UnitModelModelManagerPanel({
     setReplaceNumshbPreview(null);
   };
 
-  const cleanupReplaceTempDir = async (path?: string) => {
-    if (!path) return;
+  const ownedReplaceTempDirsRef = useRef(new Set<string>());
+  const activeReplaceTempDirsRef = useRef(new Set<string>());
+  const pendingReplaceTempCleanupRef = useRef(new Set<string>());
+  const replaceTempOwnerMountedRef = useRef(true);
+  const cleanupReplaceTempDir = useCallback(async (path?: string) => {
+    if (!path || !ownedReplaceTempDirsRef.current.has(path)) return;
+    if (activeReplaceTempDirsRef.current.has(path)) {
+      pendingReplaceTempCleanupRef.current.add(path);
+      return;
+    }
+    ownedReplaceTempDirsRef.current.delete(path);
+    pendingReplaceTempCleanupRef.current.delete(path);
     try {
       await remove(path, { recursive: true });
     } catch {
       // Temp conversion files are best-effort cleanup.
     }
+  }, []);
+  const holdReplaceTempDir = (path?: string) => {
+    if (path && ownedReplaceTempDirsRef.current.has(path)) activeReplaceTempDirsRef.current.add(path);
   };
+  const releaseReplaceTempDir = async (path?: string) => {
+    if (!path) return;
+    activeReplaceTempDirsRef.current.delete(path);
+    if (!replaceTempOwnerMountedRef.current || pendingReplaceTempCleanupRef.current.has(path)) await cleanupReplaceTempDir(path);
+  };
+  useEffect(() => {
+    replaceTempOwnerMountedRef.current = true;
+    return () => {
+      replaceTempOwnerMountedRef.current = false;
+      for (const path of ownedReplaceTempDirsRef.current) void cleanupReplaceTempDir(path);
+    };
+  }, [cleanupReplaceTempDir]);
 
   const handleCloseReplace = () => {
     if (busy?.startsWith("replace:")) return;
@@ -782,6 +853,7 @@ export function UnitModelModelManagerPanel({
   };
 
   const handleReplaceScopeChange = (scope: UnitModelReplaceScope) => {
+    if (busy !== null || disabled) return;
     const tempPath = replaceNumshbPreview?.tempDir ?? replaceFolderPreview?.tempDir;
     setReplaceScope(scope);
     setReplaceFolderPreview(null);
@@ -790,7 +862,7 @@ export function UnitModelModelManagerPanel({
   };
 
   const handleChooseFullFolder = async () => {
-    if (!modelRoot || !structureJsonPath || !replaceTarget) {
+    if (!modelRoot || (!formatAdapter && !structureJsonPath) || !replaceTarget || disabled || busy !== null) {
       toast.error(t("manager.errors.openFolder"));
       return;
     }
@@ -812,7 +884,7 @@ export function UnitModelModelManagerPanel({
         source,
         "directory",
       );
-      const preview = await previewUnitModelModelReplacement(
+      const preview = formatAdapter ? await formatAdapter.previewReplacement(label, source) : await previewUnitModelModelReplacement(
         modelRoot,
         label,
         source,
@@ -829,7 +901,7 @@ export function UnitModelModelManagerPanel({
   };
 
   const handleChooseExistingNumshb = async () => {
-    if (!modelRoot || !structureJsonPath || !replaceTarget) {
+    if (!modelRoot || (!formatAdapter && !structureJsonPath) || !replaceTarget || disabled || busy !== null) {
       toast.error(t("manager.errors.openFolder"));
       return;
     }
@@ -852,7 +924,7 @@ export function UnitModelModelManagerPanel({
         source,
         "directory",
       );
-      const preview = await previewUnitModelNumshbReplacement(
+      const preview = formatAdapter ? await formatAdapter.previewNumshbReplacement(label, source) : await previewUnitModelNumshbReplacement(
         modelRoot,
         label,
         source,
@@ -871,7 +943,7 @@ export function UnitModelModelManagerPanel({
   };
 
   const handleConvertReplaceNumshb = async () => {
-    if (!modelRoot || !structureJsonPath || !replaceTarget) {
+    if (!modelRoot || (!formatAdapter && !structureJsonPath) || !replaceTarget || disabled || busy !== null) {
       toast.error(t("manager.errors.openFolder"));
       return;
     }
@@ -981,7 +1053,7 @@ export function UnitModelModelManagerPanel({
   };
 
   const handleConvertReplaceFull = async () => {
-    if (!modelRoot || !structureJsonPath || !replaceTarget) {
+    if (!modelRoot || (!formatAdapter && !structureJsonPath) || !replaceTarget || disabled || busy !== null) {
       toast.error(t("manager.errors.openFolder"));
       return;
     }
@@ -1097,7 +1169,7 @@ export function UnitModelModelManagerPanel({
       toast.error(t("manager.errors.analysisNotReady"));
       return;
     }
-    if (!modelRoot || !structureJsonPath || !target) {
+    if (!modelRoot || (!formatAdapter && !structureJsonPath) || !target || disabled || busy !== null) {
       toast.error(t("manager.errors.replaceTargetMissing"));
       return;
     }
@@ -1116,6 +1188,8 @@ export function UnitModelModelManagerPanel({
     });
     const stamp = `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
     const outputDir = await join(await tempDir(), "unit-model-replace-numshb", stamp);
+    ownedReplaceTempDirsRef.current.add(outputDir);
+    holdReplaceTempDir(outputDir);
     try {
       await mkdir(outputDir, { recursive: true });
       const convertParams = {
@@ -1135,22 +1209,25 @@ export function UnitModelModelManagerPanel({
         mayaFile: session.mayaFile,
         nustFile: session.nustFile,
       };
-      const converted =
-        entry.sourceFormat === "fbx"
+      if (formatAdapter) {
+        const config = buildSsbhSessionImportConfig(entry.config, session, baseFilename, { geometryNames: session.includeGeometryNames });
+        await formatAdapter.stageStaticMesh({ sourcePath: entry.filePath, outputDir, config, includeGeometryNames: [...session.includeGeometryNames] }, handleStaticMeshProgress);
+      }
+      const converted = formatAdapter ? null : entry.sourceFormat === "fbx"
           ? await ssbhConvertFbxToSsbh({ fbxPath: entry.filePath, ...convertParams })
           : await ssbhConvertDaeToSsbh({ daePath: entry.filePath, ...convertParams });
       const missingOutputs = [
-        ["NUMSHB", converted.files.numshbPath],
-        ["NUMDLB", converted.files.numdlbPath],
-        ["Maya NUMATB", converted.files.mayaNumatbPath],
-        ["Nust NUMATB", converted.files.nustNumatbPath],
-      ].filter(([, path]) => !path?.trim());
+        ["NUMSHB", converted?.files.numshbPath],
+        ["NUMDLB", converted?.files.numdlbPath],
+        ["Maya NUMATB", converted?.files.mayaNumatbPath],
+        ["Nust NUMATB", converted?.files.nustNumatbPath],
+      ].filter(([, path]) => !formatAdapter && !path?.trim());
       if (missingOutputs.length > 0) {
         throw new Error(
           `Conversion did not produce ${missingOutputs.map(([label]) => label).join(", ")}.`,
         );
       }
-      const preview = await previewUnitModelNumshbReplacement(
+      const preview = formatAdapter ? await formatAdapter.previewNumshbReplacement(target.label, outputDir) : await previewUnitModelNumshbReplacement(
         modelRoot,
         target.label,
         outputDir,
@@ -1170,6 +1247,7 @@ export function UnitModelModelManagerPanel({
       setShowImportConfig(true);
       await cleanupReplaceTempDir(outputDir);
     } finally {
+      await releaseReplaceTempDir(outputDir);
       setImportProgress({ open: false, progress: 0, steps: [] });
       setBusy(null);
     }
@@ -1182,7 +1260,7 @@ export function UnitModelModelManagerPanel({
       toast.error(t("manager.errors.analysisNotReady"));
       return;
     }
-    if (!modelRoot || !structureJsonPath || !target) {
+    if (!modelRoot || (!formatAdapter && !structureJsonPath) || !target || disabled || busy !== null) {
       toast.error(t("manager.errors.replaceTargetMissing"));
       return;
     }
@@ -1198,12 +1276,15 @@ export function UnitModelModelManagerPanel({
     });
     const stamp = `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
     const outputDir = await join(await tempDir(), "unit-model-replace-full", stamp);
+    ownedReplaceTempDirsRef.current.add(outputDir);
+    holdReplaceTempDir(outputDir);
     try {
       await mkdir(outputDir, { recursive: true });
       await assertSsbhSessionTextureReferencesResolvable({
         sessionState: session,
         sourcePath: entry.filePath,
         stageRoot: modelRoot,
+        validateReferences: conversionTextureOptions?.validateReferences,
       });
       const importConfig = buildSsbhSessionImportConfig(
         entry.config,
@@ -1227,7 +1308,9 @@ export function UnitModelModelManagerPanel({
         writeJnttbl: true,
         writeMayaProfile: true,
       };
-      await stageUnitModelStaticMesh(
+      const stageOptions = { sourcePath: entry.filePath, outputDir, config: importConfig, includeGeometryNames: [...session.includeGeometryNames] };
+      if (formatAdapter) await formatAdapter.stageStaticMesh(stageOptions, handleStaticMeshProgress);
+      else await stageUnitModelStaticMesh(
         {
           modelRoot,
           outputDir,
@@ -1237,7 +1320,7 @@ export function UnitModelModelManagerPanel({
         },
         handleStaticMeshProgress,
       );
-      const preview = await previewUnitModelModelReplacement(
+      const preview = formatAdapter ? await formatAdapter.previewReplacement(target.label, outputDir) : await previewUnitModelModelReplacement(
         modelRoot,
         target.label,
         outputDir,
@@ -1258,13 +1341,14 @@ export function UnitModelModelManagerPanel({
       setShowImportConfig(true);
       await cleanupReplaceTempDir(outputDir);
     } finally {
+      await releaseReplaceTempDir(outputDir);
       setImportProgress({ open: false, progress: 0, steps: [] });
       setBusy(null);
     }
   };
 
   const handleConfirmReplaceFolder = async () => {
-    if (!modelRoot || !structureJsonPath || !replaceTarget) return;
+    if (!canMutate || busy !== null || !modelRoot || (!formatAdapter && !structureJsonPath) || !replaceTarget) return;
     if (replaceScope === "numshb") {
       if (!replaceNumshbPreview) return;
       if (replaceNumshbPreview.preview.blockers.length > 0) {
@@ -1272,9 +1356,12 @@ export function UnitModelModelManagerPanel({
         return;
       }
       const targetName = replaceNumshbPreview.preview.target.modelName;
+      const tempPath = replaceNumshbPreview.tempDir;
+      holdReplaceTempDir(tempPath);
       setBusy(`replace:${targetName}`);
       try {
-        await replaceUnitModelNumshb(
+        if (formatAdapter) await formatAdapter.replaceNumshb(replaceTarget.label, replaceNumshbPreview.source);
+        else await replaceUnitModelNumshb(
           modelRoot,
           targetName,
           replaceNumshbPreview.source,
@@ -1283,7 +1370,6 @@ export function UnitModelModelManagerPanel({
         toast.success(t("manager.success.meshReplaced", { name: targetName }), {
           description: t("manager.success.meshOverwrite"),
         });
-        const tempPath = replaceNumshbPreview.tempDir;
         setReplaceTarget(null);
         setReplaceNumshbPreview(null);
         await cleanupReplaceTempDir(tempPath);
@@ -1293,6 +1379,7 @@ export function UnitModelModelManagerPanel({
           description: error instanceof Error ? error.message : String(error),
         });
       } finally {
+        await releaseReplaceTempDir(tempPath);
         setBusy(null);
       }
       return;
@@ -1304,9 +1391,11 @@ export function UnitModelModelManagerPanel({
       return;
     }
     const targetName = preview.target.modelName;
+    const tempPath = replaceFolderPreview.tempDir;
+    holdReplaceTempDir(tempPath);
     setBusy(`replace:${targetName}`);
     try {
-      const result = await replaceUnitModelModel(
+      const result = formatAdapter ? await formatAdapter.replaceModel(replaceTarget.label, source) : await replaceUnitModelModel(
         modelRoot,
         targetName,
         source,
@@ -1321,22 +1410,23 @@ export function UnitModelModelManagerPanel({
         }),
       });
       showMutationSyncWarning(result.syncWarning, t("manager.errors.textureSync"));
-      const tempPath = replaceFolderPreview.tempDir;
       setReplaceTarget(null);
       setReplaceFolderPreview(null);
       await cleanupReplaceTempDir(tempPath);
-      emitUnitModelTexturesChanged();
+      if (!formatAdapter) emitUnitModelTexturesChanged();
       onMutated?.();
     } catch (error) {
       toast.error(t("manager.errors.replaceModelFailed"), {
         description: error instanceof Error ? error.message : String(error),
       });
     } finally {
+      await releaseReplaceTempDir(tempPath);
       setBusy(null);
     }
   };
 
   const parsed = useMemo<{ models: ModelSummary[]; error: string | null }>(() => {
+    if (formatAdapter) return { models: formatAdapter.models, error: null };
     if (structureJson == null) return { models: [], error: null };
     try {
       const tree = buildUnitModelStructureTree(structureJson);
@@ -1349,7 +1439,7 @@ export function UnitModelModelManagerPanel({
     } catch (error) {
       return { models: [], error: error instanceof Error ? error.message : String(error) };
     }
-  }, [structureJson]);
+  }, [formatAdapter, structureJson]);
 
   const addFolderDuplicate =
     addFolderPreview != null &&
@@ -1420,7 +1510,7 @@ export function UnitModelModelManagerPanel({
               buildPayload={() => ({
                 kind: "unit-model-list",
                 scope: "models",
-                note: structureJsonPath ? `from ${structureJsonPath}` : undefined,
+                note: documentPath ? `from ${documentPath}` : undefined,
                 data: parsed.models.map((m) => ({ label: m.label, fileTypes: m.fileTypes, node: m.node })),
               })}
             />
@@ -1443,12 +1533,12 @@ export function UnitModelModelManagerPanel({
                   model={model}
                   modelIndex={modelIndex}
                   isSelected={isSelected}
-                  busy={busy}
+                  busy={disabled ? "host" : busy}
                   canMutate={canMutate}
-                  structureJsonPath={structureJsonPath}
+                  structureJsonPath={documentPath}
                   onSelectModel={onSelectModel}
                   onExportModel={onExportModel}
-                  onRevealModel={structureJsonPath ? handleRevealModel : undefined}
+                  onRevealModel={documentPath ? handleRevealModel : undefined}
                   onCreateNumatbTemplate={(entry) => void handleCreateNumatbTemplate(entry)}
                   onOpenReplace={handleOpenReplace}
                   onRequestRemove={handleRequestRemove}
@@ -1477,10 +1567,13 @@ export function UnitModelModelManagerPanel({
         }}
       />
       <UnitModelAddFolderModal
+        type={formatAdapter?.type ?? "exvs2"}
         open={addFolderPreview !== null}
         validation={addFolderPreview?.validation ?? null}
         duplicateName={addFolderDuplicate}
         texturePlan={addFolderPreview?.texturePlan ?? null}
+        warnings={addFolderPreview?.warnings}
+        blockers={addFolderPreview?.blockers}
         busy={busy === "add-folder"}
         exvsCommon={isExvsCommon}
         modelIdText={commonModelIdText}
@@ -1489,6 +1582,7 @@ export function UnitModelModelManagerPanel({
         onCancel={() => setAddFolderPreview(null)}
       />
       <UnitModelReplaceFolderModal
+        type={formatAdapter?.type ?? "exvs2"}
         open={
           replaceTarget !== null && !showImportConfig && !importProgress.open
         }
@@ -1497,7 +1591,7 @@ export function UnitModelModelManagerPanel({
         scope={replaceScope}
         fullPreview={replaceFolderPreview?.preview ?? null}
         numshbPreview={replaceNumshbPreview?.preview ?? null}
-        busy={busy === `replace:${replaceTarget?.label ?? ""}`}
+        busy={busy !== null || disabled}
         onScopeChange={handleReplaceScopeChange}
         onChooseFullFolder={() => void handleChooseFullFolder()}
         onChooseExistingNumshb={() => void handleChooseExistingNumshb()}
@@ -1510,6 +1604,7 @@ export function UnitModelModelManagerPanel({
         onCancel={handleCloseReplace}
       />
       <UnitModelRemoveModelModal
+        type={formatAdapter?.type ?? "exvs2"}
         open={removeTarget !== null}
         modelLabel={removeTarget}
         busy={removeTarget !== null && busy === `remove:${removeTarget}`}
@@ -1519,6 +1614,7 @@ export function UnitModelModelManagerPanel({
         onCancel={() => setRemoveTarget(null)}
       />
       {showImportConfig && importEntries.length > 0 ? (
+        <NumatbTextureOptionsProvider value={conversionTextureOptions}>
         <DaeImportConfigModal
           entries={importEntries}
           havokInfo={null}
@@ -1546,6 +1642,7 @@ export function UnitModelModelManagerPanel({
             setImportEntries([]);
           }}
         />
+        </NumatbTextureOptionsProvider>
       ) : null}
       <StageImportProgressDialog
         open={importProgress.open}

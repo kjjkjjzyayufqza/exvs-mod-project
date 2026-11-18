@@ -10,7 +10,7 @@
 //! Havok preview tool. Each variant changes ONE factor so the hang cause can be
 //! isolated (structure/template vs hand-encoded mesh-tree data vs triangle count).
 //!
-//! Usage: cargo run --bin gen_hkt_variants -- <numshb> [out_dir]
+//! Usage: cargo run --bin hkt_tool -- variants <numshb> [out_dir]
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -173,17 +173,18 @@ fn gen(fm: &str, label: &str, mesh: &CollisionTriMesh, out_dir: &Path, name_fix:
     }
 }
 
-fn main() {
-    let preview: Vec<String> = std::env::args().skip(1).collect();
+pub fn run_with_args(arguments: &[String]) {
+    let preview: Vec<String> = arguments.iter().cloned().collect();
     if app_lib::cli_attribution::is_help_request(&preview) {
-        app_lib::cli_attribution::print_help("Usage: gen_hkt_variants <numshb> [out_dir]");
+        app_lib::cli_attribution::print_help("Usage: hkt_tool variants <numshb> <out_dir>");
     }
-    let numshb = std::env::args().nth(1).unwrap_or_else(|| {
+    let numshb = arguments.get(0).cloned().unwrap_or_else(|| {
         r"e:\XB\解包\com\test\0x16F73C97\0\0\sssssccccc\0\sssssccccc.numshb".to_string()
     });
     let out_dir = PathBuf::from(
-        std::env::args()
-            .nth(2)
+        arguments
+            .get(1)
+            .cloned()
             .unwrap_or_else(|| r"e:\XB\解包\com\test\_hkt_variants".to_string()),
     );
     fs::create_dir_all(&out_dir).expect("create out dir");

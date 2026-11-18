@@ -23,7 +23,7 @@ each step, including omissions and current artifacts.
 - MB practice's object table is one zero-length blob. The stage reader accepts
   only that exact singleton sentinel as empty. Nonempty/mixed malformed tables
   still fail, and placements referencing absent objects remain invalid.
-- `mbon_stage_port repack-list` validates the source stage-list binary and
+- `mbon_tool stage-port repack-list` validates the source stage-list binary and
   uses the existing Workspace FHM2D packer to produce the list test pack.
 - Corrected the report's stale `vsngSkydomeFog` recipe to `vsngSkydome`.
 

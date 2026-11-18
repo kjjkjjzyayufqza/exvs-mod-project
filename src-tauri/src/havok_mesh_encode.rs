@@ -106,6 +106,9 @@ struct SectionBuild {
     first_primitive_index: u32,
     first_data_run_index: u32,
     primitive_key_count: u32,
+    /// `hkcdDefaultStaticMeshTree::PrimitiveDataRun` rows: (shape tag, first section-local
+    /// primitive, primitive count), consecutive primitives with one tag sharing a row.
+    data_runs: Vec<(u16, u32, u32)>,
 }
 
 #[derive(Clone)]
@@ -241,8 +244,29 @@ pub fn build_authored_collision_set_xml_shared_vertices_scaled(
     set: &AuthoredCollisionSet,
     tolerance_scale: f64,
 ) -> Result<String, String> {
+    let tags: Vec<Vec<u16>> = set.shapes.iter().map(|shape| vec![0; shape.primitives.len()]).collect();
+    build_authored_collision_set_xml_shared_vertices_tagged(set, tolerance_scale, &tags)
+}
+
+/// [`build_authored_collision_set_xml_shared_vertices_scaled`] with one shape tag per primitive
+/// (`tags[shape][primitive]`). Over Boost decodes a stage tag with its UFM codec
+/// (`sub_1401BF650`): user data = `tag >> 13` (the surface kind the game reads), collision filter
+/// = bits 8..12, material palette index = bits 0..7. Shipped stages use 0x0000..0x8000.
+pub fn build_authored_collision_set_xml_shared_vertices_tagged(
+    set: &AuthoredCollisionSet,
+    tolerance_scale: f64,
+    tags: &[Vec<u16>],
+) -> Result<String, String> {
+    if tags.len() != set.shapes.len() {
+        return Err(format!("{} shape tag lists for {} shapes", tags.len(), set.shapes.len()));
+    }
+    for (index, (shape, shape_tags)) in set.shapes.iter().zip(tags).enumerate() {
+        if shape_tags.len() != shape.primitives.len() {
+            return Err(format!("shape {index}: {} tags for {} primitives", shape_tags.len(), shape.primitives.len()));
+        }
+    }
     build_authored_collision_set_xml_sample_template_with_precision(
-        set, COLLISION_SAMPLE_TEMPLATE_XML, tolerance_scale, true,
+        set, COLLISION_SAMPLE_TEMPLATE_XML, tolerance_scale, true, Some(tags),
     )
 }
 
@@ -277,14 +301,16 @@ pub fn build_authored_collision_set_xml_sample_template(
     template_xml: &str,
     tolerance_scale: f64,
 ) -> Result<String, String> {
-    build_authored_collision_set_xml_sample_template_with_precision(set, template_xml, tolerance_scale, false)
+    build_authored_collision_set_xml_sample_template_with_precision(set, template_xml, tolerance_scale, false, None)
 }
 
+/// `tags`: one shape tag per primitive of each shape; `None` tags every primitive 0.
 fn build_authored_collision_set_xml_sample_template_with_precision(
     set: &AuthoredCollisionSet,
     template_xml: &str,
     tolerance_scale: f64,
     all_shared_vertices: bool,
+    tags: Option<&[Vec<u16>]>,
 ) -> Result<String, String> {
     if set.shapes.is_empty() {
         return Err("Cannot build Havok collision XML with no authored shapes".into());
@@ -341,7 +367,7 @@ fn build_authored_collision_set_xml_sample_template_with_precision(
         &format_body_cinfos_xml(template_xml, &shape_ids)?,
     )?;
 
-    for (shape, (shape_id, data_id)) in set.shapes.iter().zip(shape_data_ids.iter()) {
+    for (shape_index, (shape, (shape_id, data_id))) in set.shapes.iter().zip(shape_data_ids.iter()).enumerate() {
         let (mut global_min, mut global_max) = padded_aabb(shape)?;
         if all_shared_vertices {
             // The tagfile domain is hkReal (f32). Quantize against the exact
@@ -349,7 +375,16 @@ fn build_authored_collision_set_xml_sample_template_with_precision(
             global_min = global_min.map(|v| f64::from(v as f32));
             global_max = global_max.map(|v| f64::from(v as f32));
         }
-        let build = split_and_encode_sections_with_precision(shape, global_min, global_max, all_shared_vertices)?;
+        let untagged;
+        let shape_tags = match tags {
+            Some(tags) => tags[shape_index].as_slice(),
+            None => {
+                untagged = vec![0u16; shape.primitives.len()];
+                untagged.as_slice()
+            }
+        };
+        let build =
+            split_and_encode_sections_with_precision(shape, shape_tags, global_min, global_max, all_shared_vertices)?;
         let max_key = section_indexed_max_key(&build.sections);
         let shape_key_bits = key_bits_for_max_key(max_key);
         let mesh_tree = format_mesh_tree_xml(&build, global_min, global_max)?;
@@ -904,11 +939,24 @@ fn split_and_encode_sections(
     global_min: [f64; 3],
     global_max: [f64; 3],
 ) -> Result<MeshBuild, String> {
-    split_and_encode_sections_with_precision(mesh, global_min, global_max, false)
+    split_and_encode_sections_with_precision(mesh, &vec![0; mesh.primitives.len()], global_min, global_max, false)
+}
+
+/// Section-local data runs of `tags` (one per section primitive, in section order).
+fn primitive_data_runs(tags: &[u16]) -> Vec<(u16, u32, u32)> {
+    let mut runs: Vec<(u16, u32, u32)> = Vec::new();
+    for (index, &tag) in tags.iter().enumerate() {
+        match runs.last_mut() {
+            Some((value, _, count)) if *value == tag => *count += 1,
+            _ => runs.push((tag, index as u32, 1)),
+        }
+    }
+    runs
 }
 
 fn split_and_encode_sections_with_precision(
     mesh: &CollisionPrimitiveMesh,
+    tags: &[u16],
     global_min: [f64; 3],
     global_max: [f64; 3],
     all_shared_vertices: bool,
@@ -916,6 +964,9 @@ fn split_and_encode_sections_with_precision(
     let source_primitives = mesh.primitives.clone();
     if source_primitives.is_empty() {
         return Err("Cannot encode an empty Havok collision mesh".into());
+    }
+    if tags.len() != source_primitives.len() {
+        return Err(format!("{} shape tags for {} primitives", tags.len(), source_primitives.len()));
     }
 
     let source_primitive_bounds: Vec<Aabb> = source_primitives
@@ -1042,6 +1093,8 @@ fn split_and_encode_sections_with_precision(
             .iter()
             .map(|primitive| encoded_primitive_key_count(*primitive))
             .sum();
+        let section_tags: Vec<u16> = seed.primitive_indices.iter().map(|&primitive_idx| tags[primitive_idx]).collect();
+        let data_runs = primitive_data_runs(&section_tags);
 
         sections.push(SectionBuild {
             codec_parms: codec,
@@ -1056,6 +1109,7 @@ fn split_and_encode_sections_with_precision(
             first_primitive_index: global_prim_offset,
             first_data_run_index: global_data_run_offset,
             primitive_key_count: section_primitive_key_count,
+            data_runs,
         });
         bvh_bounds_by_section.push(section_bvh_bounds);
 
@@ -1070,7 +1124,7 @@ fn split_and_encode_sections_with_precision(
             .unwrap_or(0);
         global_data_run_offset += sections
             .last()
-            .map(|s| (s.primitive_key_count > 0) as u32)
+            .map(|s| if s.primitive_key_count > 0 { s.data_runs.len() as u32 } else { 0 })
             .unwrap_or(0);
     }
 
@@ -1475,7 +1529,7 @@ fn format_section_xml(sec: &SectionBuild, leaf_index: usize) -> Result<String, S
                 <field name="firstDataRunIndex"><integer value="{first_run}"/></field>
                 <field name="numPackedVertices"><integer value="{num_packed}"/></field>
                 <field name="numPrimitives"><integer value="{num_prims}"/></field>
-                <field name="numDataRuns"><integer value="1"/></field>
+                <field name="numDataRuns"><integer value="{num_runs}"/></field>
                 <field name="page"><integer value="0"/></field>
                 <field name="leafIndex"><integer value="{leaf_index}"/></field>
                 <field name="layerData"><integer value="0"/></field>
@@ -1489,6 +1543,7 @@ fn format_section_xml(sec: &SectionBuild, leaf_index: usize) -> Result<String, S
         first_shared = sec.first_shared_vertex_index,
         first_prim = sec.first_primitive_index,
         first_run = sec.first_data_run_index,
+        num_runs = sec.data_runs.len(),
         num_packed = sec.packed_vertices.len(),
         num_prims = sec.primitives.len(),
         leaf_index = leaf_index,
@@ -1590,15 +1645,16 @@ fn format_mesh_tree_xml(
     }
 
     let mut data_runs = String::new();
-    for sec in sections {
+    let mut run_count = 0usize;
+    for (value, index, count) in sections.iter().flat_map(|sec| sec.data_runs.iter()) {
+        run_count += 1;
         data_runs.push_str(&format!(
             r#"<record>
-                <field name="value"><integer value="0"/></field>
-                <field name="index"><integer value="0"/></field>
-                <field name="count"><integer value="{}"/></field>
+                <field name="value"><integer value="{value}"/></field>
+                <field name="index"><integer value="{index}"/></field>
+                <field name="count"><integer value="{count}"/></field>
               </record>
-"#,
-            sec.primitives.len()
+"#
         ));
     }
 
@@ -1654,7 +1710,7 @@ fn format_mesh_tree_xml(
         mesh_node_records = mesh_node_records,
         total_primitive_keys = total_primitive_keys,
         section_count = sections.len(),
-        run_count = sections.len(),
+        run_count = run_count,
         total_shared_indices = total_shared_indices,
         shared_index_integers = shared_index_integers,
         total_shared_vertices = build.shared_vertices.len(),
@@ -2599,6 +2655,7 @@ mod tests {
             first_shared_vertex_index: 0,
             first_primitive_index: 0,
             first_data_run_index: 0,
+            data_runs: Vec::new(),
         }
     }
 

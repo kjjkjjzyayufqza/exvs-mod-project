@@ -3333,10 +3333,11 @@ fn unk2_for_ext(ext: &str) -> &'static str {
 ///
 /// All 45 animations in the 18 vanilla OB stage packs are fhm2d type 0x11, sit after
 /// the model's jnttbl, and take their role from their tracks: UV-only clips are 0x60
-/// with unk3 0, clips with a Transform track are 0x61 with unk3 1. A model holds at
-/// most one of each, 0x60 first. IDA: `ModelDataSet::SetupNewFormat` (sub_1402EE420)
-/// loads 0x60 into one NuAnimSource slot, keys 0x61 by unk3, and throws on any other
-/// role.
+/// with unk3 0, clips with a Transform track are 0x61 with unk3 1 (vanilla models hold at
+/// most one of each, 0x60 first). IDA: `ModelDataSet::SetupNewFormat` (sub_1402EE420)
+/// loads 0x60 into one NuAnimSource slot, keys 0x61 by unk3 (slot i = key i + 1, fewer
+/// than 8, no gaps), and throws on any other role, so a model may carry up to six 0x61
+/// clips keyed 1..N for `VDK_ANIM_INDEX` 1..6.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum StageAnimRole {
     UvOnly,
@@ -3355,6 +3356,15 @@ impl StageAnimRole {
         match self {
             Self::UvOnly => 0,
             Self::Transform => 1,
+        }
+    }
+
+    /// One UV-only clip per model; Transform clips are keyed 1..N and a placement selects
+    /// one with `VDK_ANIM_INDEX` 1..6 (`StagePlacement_ParseKeyValueAnim` 0x1405CB590).
+    pub(crate) fn max_per_folder(self) -> usize {
+        match self {
+            Self::UvOnly => 1,
+            Self::Transform => 6,
         }
     }
 }
@@ -3384,6 +3394,12 @@ fn classify_stage_anim(data: &[u8], label: &str) -> Result<StageAnimRole, String
     use ssbh_lib::formats::anim::{Anim, TrackTypeV1};
     let anim = Anim::read(&mut Cursor::new(data))
         .map_err(|e| format!("Failed to parse animation {label}: {e}"))?;
+    // The game copies every property buffer into a buffer it grows only once per property;
+    // a longer curve corrupts the heap or crashes the stage load.
+    if matches!(anim, Anim::V12 { .. }) {
+        crate::format::ob_anim_converter::check_converter_capacity(&anim)
+            .map_err(|e| format!("Animation {label} would crash the game: {e}"))?;
+    }
     let Anim::V12 { tracks, .. } = anim else {
         return Err(format!(
             "Animation {label} is not SSBH ANIM v1.2; vanilla stage packs only use v1.2"
@@ -3404,29 +3420,46 @@ fn classify_stage_anim(data: &[u8], label: &str) -> Result<StageAnimRole, String
 
 /// Classify every animation under a stage root, keyed by its disk path.
 pub(crate) fn collect_stage_anim_roles(root: &Path) -> Result<HashMap<PathBuf, StageAnimRole>, String> {
-    let mut roles = HashMap::new();
-    let mut seen_in_folder: HashMap<(PathBuf, StageAnimRole), PathBuf> = HashMap::new();
+    use rayon::prelude::*;
+
+    let mut files = Vec::new();
     let mut pending = vec![root.to_path_buf()];
     while let Some(dir) = pending.pop() {
-        let (dirs, files) = collect_sorted_entries(&dir);
+        let (dirs, dir_files) = collect_sorted_entries(&dir);
         pending.extend(dirs);
-        for file in files {
-            if !file_has_ssbh_anim_header(&file)? {
-                continue;
+        files.extend(dir_files.into_iter().map(|file| (dir.clone(), file)));
+    }
+    // Opening every file of the stage dominates; probe the headers in parallel, then report
+    // in walk order so the first error is the one a sequential walk would hit.
+    let probes: Vec<Result<Option<StageAnimRole>, String>> = files
+        .par_iter()
+        .map(|(_, file)| {
+            if !file_has_ssbh_anim_header(file)? {
+                return Ok(None);
             }
             let data =
-                fs::read(&file).map_err(|e| format!("Failed to read {}: {e}", file.display()))?;
-            let role = classify_stage_anim(&data, &file.display().to_string())?;
-            if let Some(other) = seen_in_folder.insert((dir.clone(), role), file.clone()) {
-                return Err(format!(
-                    "{} and {} are both {role:?} animations in one model folder; vanilla stage \
-                     models hold at most one of each",
-                    other.display(),
-                    file.display()
-                ));
-            }
-            roles.insert(file, role);
+                fs::read(file).map_err(|e| format!("Failed to read {}: {e}", file.display()))?;
+            classify_stage_anim(&data, &file.display().to_string()).map(Some)
+        })
+        .collect();
+    let mut roles = HashMap::new();
+    let mut seen_in_folder: HashMap<(PathBuf, StageAnimRole), Vec<PathBuf>> = HashMap::new();
+    for ((dir, file), probe) in files.into_iter().zip(probes) {
+        let Some(role) = probe? else {
+            continue;
+        };
+        let clips = seen_in_folder.entry((dir, role)).or_default();
+        clips.push(file.clone());
+        if clips.len() > role.max_per_folder() {
+            return Err(format!(
+                "{} holds {} {role:?} animations; a stage model takes at most {} ({})",
+                file.parent().map_or_else(String::new, |dir| dir.display().to_string()),
+                clips.len(),
+                role.max_per_folder(),
+                clips.iter().map(|clip| clip.display().to_string()).collect::<Vec<_>>().join(", ")
+            ));
         }
+        roles.insert(file, role);
     }
     Ok(roles)
 }
@@ -4137,9 +4170,20 @@ fn build_exvs_model_folder(
         }
     }
 
-    // ⑨ Animations: role 0x60 (UV-only) before 0x61 (Transform).
+    // ⑨ Animations: role 0x60 (UV-only) before 0x61 (Transform). The Transform clips take keys
+    // 1..N in file-name order; `ModelDataSet::SetupNewFormat` (sub_1402EE420) fills slot i with
+    // key i + 1, and `VDK_ANIM_INDEX` N plays slot N - 1.
+    let mut transform_key = 0;
     for (f, role) in &anim_files {
-        push_exvs_model_item(c, f, StageModelFile::Animation(*role), root, folder_name);
+        let key = match role {
+            StageAnimRole::UvOnly => role.unk3(),
+            StageAnimRole::Transform => {
+                transform_key += 1;
+                transform_key
+            }
+        };
+        let idx = c.add_file(exvs_file_url(f, root, folder_name), ".nuanmb".to_string());
+        c.push_item_ex(idx, role.unk2(), key);
     }
 
     // Non-texture subdirs (recurse)
@@ -4766,7 +4810,30 @@ fn rebuild_structure_shared(
     Ok(structure_path)
 }
 
+/// Copy a stage folder: folders are created while walking, files are copied in parallel.
 fn copy_stage_dir_recursive(src: &Path, dst: &Path) -> Result<(), String> {
+    use rayon::prelude::*;
+
+    let mut copies = Vec::new();
+    collect_stage_dir_copies(src, dst, &mut copies)?;
+    let copied: Vec<Result<u64, String>> = copies
+        .par_iter()
+        .map(|(from, to)| {
+            fs::copy(from, to)
+                .map_err(|e| format!("Failed to copy {} to {}: {e}", from.display(), to.display()))
+        })
+        .collect();
+    for result in copied {
+        result?;
+    }
+    Ok(())
+}
+
+fn collect_stage_dir_copies(
+    src: &Path,
+    dst: &Path,
+    copies: &mut Vec<(PathBuf, PathBuf)>,
+) -> Result<(), String> {
     fs::create_dir_all(dst)
         .map_err(|e| format!("Failed to create temp repack dir {}: {e}", dst.display()))?;
 
@@ -4783,15 +4850,9 @@ fn copy_stage_dir_recursive(src: &Path, dst: &Path) -> Result<(), String> {
         let dst_path = dst.join(entry.file_name());
 
         if file_type.is_dir() {
-            copy_stage_dir_recursive(&entry.path(), &dst_path)?;
+            collect_stage_dir_copies(&entry.path(), &dst_path, copies)?;
         } else if file_type.is_file() {
-            fs::copy(entry.path(), &dst_path).map_err(|e| {
-                format!(
-                    "Failed to copy {} to {}: {e}",
-                    entry.path().display(),
-                    dst_path.display()
-                )
-            })?;
+            copies.push((entry.path(), dst_path));
         }
     }
 

@@ -29,6 +29,10 @@
     "verifyModified": "Rebuild differs from the original (modified)",
     "unverified": "Not verified since the last change",
     "repack": "Repack",
+    "repackConfirm": "Pack: {{pack}}\nChanges: {{changes}}\nOutput: {{output}}",
+    "repackCreate": "Creates the mod archive. Game files stay unchanged.",
+    "repackReplace": "Replaces the existing mod archive. Game files stay unchanged.",
+    "repackBatch": "Repacks {{count}} packages. Game files stay unchanged.",
     "repackHint": "Write the archive into the mod output folder as archives/XX/HASH.bin",
     "repackAs": "Repack as",
     "repacking": "Repack package",
@@ -472,5 +476,15 @@
       "boost-studio": "BoostStudio",
       "scharacterlist": "SCharacterList"
     }
+  },
+  "context": {
+    "openFolder": "Open in file manager",
+    "revealFile": "Show in folder",
+    "copyPath": "Copy full path",
+    "copyName": "Copy name",
+    "openPackage": "Open package",
+    "expand": "Expand folder",
+    "collapse": "Collapse folder",
+    "emptyEditor": "Select an editor tab or open a package."
   }
 }

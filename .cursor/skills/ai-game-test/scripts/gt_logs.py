@@ -6,7 +6,7 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-from gt_paths import FAULT_LOG, GAME_ROOT, IDA_IMAGE_BASE, LOG_PATTERN
+from gt_paths import FAULT_LOG, GAME_ROOT, IDA_IMAGE_BASE, LAB_BIN, LAB_ROOT, LOG_PATTERN
 
 # One line per interesting event of a run; `--grep` adds more.
 EVENT_LINE = re.compile(r"ProjectileHook\].*(fill:|constructed|no |fail|refused|differs|goes live|is live)"
@@ -27,14 +27,42 @@ MACHINE_SELECT_MARK = "[MachineSelectRing] versus opened"
 PLAYER_PLACED = re.compile(r"\[TrainingBattleRules\] player placed \(record \d+ with machine (\d+)")
 UNIT_TASK = re.compile(r"\[gizmo\]\[discovery\] slot=(\d+) class=(\S+) task=(0x[0-9A-Fa-f]+)")
 POLL_SECONDS = 0.25
+# EXVS2-debug-YYYYMMDD-HHMMSS-<pid>.log (logs from before the process id was added end at the time).
+LOG_PID = re.compile(r"-debug-\d{8}-\d{6}-(\d+)\.log$")
+# EXVS2-POC InstanceGuard: "[Instance] folder e:\obhk0.3_v27\lab\p1, serial ..., bind ...", within the boot lines.
+LAB_INSTANCE_MARK = f"[Instance] folder {str(LAB_ROOT.resolve()).lower()}\\".encode()
+LAB_MARK_WINDOW = 256 * 1024
+
+
+def log_pid(path: Path) -> int | None:
+    """The hook DLL ends a log name with its process id (older logs have none)."""
+    match = LOG_PID.search(path.name)
+    return int(match.group(1)) if match else None
+
+
+def is_lab_log(path: Path) -> bool:
+    """A lab client logs its instance folder (lower case) at boot, right after the socket setup."""
+    with path.open("rb") as handle:
+        return LAB_INSTANCE_MARK in handle.read(LAB_MARK_WINDOW)
 
 
 def newest_log() -> Path:
-    """The current run's log. Names carry the start time; the mtime of an open file lags on Windows."""
-    logs = sorted(GAME_ROOT.glob(LOG_PATTERN), key=lambda path: path.name)
-    if not logs:
-        raise LookupError(f"no {LOG_PATTERN} in {GAME_ROOT}")
-    return logs[-1]
+    """The current run's log of the user's client. Names carry the start time; the mtime of an open file lags on
+    Windows. Lab client logs (gt_lab) are left out."""
+    for path in sorted(GAME_ROOT.glob(LOG_PATTERN), key=lambda path: path.name, reverse=True):
+        if not is_lab_log(path):
+            return path
+    raise LookupError(f"no {LOG_PATTERN} of the user's client in {GAME_ROOT}")
+
+
+def log_for_pid(pid: int) -> Path | None:
+    """The run log of one client process, or None before the DLL created it."""
+    # A lab client started from LAB_BIN writes its log next to that executable.
+    folders = [GAME_ROOT] + ([LAB_BIN] if LAB_BIN else [])
+    matches = [path for folder in folders for path in folder.glob(f"EXVS2-debug-*-{pid}.log") if log_pid(path) == pid]
+    if len(matches) > 1:
+        raise LookupError(f"{len(matches)} logs end with process id {pid}")
+    return matches[0] if matches else None
 
 
 def read_text(path: Path, start: int = 0) -> str:
@@ -65,16 +93,33 @@ def events(lines: list[str], grep: str | None = None, width: int = 220) -> list[
 
 def wait_for_line(pattern: str, path_after: float, timeout: float, tick: Callable[[], None]) -> tuple[Path, str]:
     """Wait for a line in a log newer than `path_after` (a time.time() stamp); `tick` runs every poll."""
+    return wait_for_first((pattern,), path_after, timeout, tick)
+
+
+def wait_for_first(patterns: tuple[str, ...], path_after: float, timeout: float,
+                   tick: Callable[[], None]) -> tuple[Path, str]:
+    """The first line holding any of `patterns` in a log newer than `path_after`; `tick` runs every poll."""
+    def current() -> Path | None:
+        log = newest_log()
+        return log if log.stat().st_ctime >= path_after else None
+
+    return wait_in(current, patterns, timeout, tick)
+
+
+def wait_in(source: Callable[[], Path | None], patterns: tuple[str, ...], timeout: float,
+            tick: Callable[[], None]) -> tuple[Path, str]:
+    """The first line holding any of `patterns` in the log `source` names (None: not there yet)."""
     deadline = time.time() + timeout
     while time.time() < deadline:
         tick()
-        log = newest_log()
-        if log.stat().st_ctime >= path_after:
+        log = source()
+        if log is not None:
             for line in read_text(log).splitlines():
-                if pattern in line:
+                if any(pattern in line for pattern in patterns):
                     return log, line
         time.sleep(POLL_SECONDS)
-    raise TimeoutError(f"'{pattern}' did not appear in {timeout:.0f} s: take a `shot` (21-01 means the LM is not up)")
+    wanted = " or ".join(f"'{pattern}'" for pattern in patterns)
+    raise TimeoutError(f"{wanted} did not appear in {timeout:.0f} s: take a `shot` (21-01 means no server or LM)")
 
 
 def wait_for_regex(cursor: LogCursor, pattern: re.Pattern[str], timeout: float) -> re.Match[str]:

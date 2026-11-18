@@ -84,6 +84,7 @@ import { animeExvsOnBeforeCompile, createAnimeExvsUniforms } from "@/components/
 import { AnimePreviewPostFx } from "@/components/ssbh-model-preview/AnimePreviewPostFx";
 import { SceneTexturePool } from "../utils/SceneTexturePool";
 import { buildImportedDaeDisplayRoot } from "../utils/importedDaeSceneNormalize";
+import { placementDegreesFromObject, placementEulerTuple, setPlacementEuler } from "../utils/placementEuler";
 import {
   shouldInvalidateViewportForGizmoEvent,
   shouldRenderGizmoControls,
@@ -109,8 +110,6 @@ import {
 import { DEFAULT_SCENE_GIZMO_SIZE } from "../utils/sceneEditorSettings";
 import { HavokCollisionOverlay, type ObjectTransform } from "./havok/HavokCollisionOverlay";
 import type { HavokMeshData } from "@/utils/havokXmlParser";
-
-const DEG2RAD = Math.PI / 180;
 
 type ViewportPickRefs = {
   clickGestureRef?: React.RefObject<{ x: number; y: number } | null>;
@@ -294,13 +293,14 @@ export type PlacementGizmoMode = "translate" | "rotate" | "scale";
 const MIN_GIZMO_SCALE = 1e-4;
 
 function readTransformFromGroup(group: THREE.Group): TransformData {
+  const [rotX, rotY, rotZ] = placementDegreesFromObject(group);
   return {
     posX: group.position.x,
     posY: group.position.y,
     posZ: group.position.z,
-    rotX: THREE.MathUtils.radToDeg(group.rotation.x),
-    rotY: THREE.MathUtils.radToDeg(group.rotation.y),
-    rotZ: THREE.MathUtils.radToDeg(group.rotation.z),
+    rotX,
+    rotY,
+    rotZ,
     scaleX: Math.max(MIN_GIZMO_SCALE, group.scale.x),
     scaleY: Math.max(MIN_GIZMO_SCALE, group.scale.y),
     scaleZ: Math.max(MIN_GIZMO_SCALE, group.scale.z),
@@ -309,11 +309,7 @@ function readTransformFromGroup(group: THREE.Group): TransformData {
 
 function applyTransformToGroup(group: THREE.Object3D, transform: TransformData): void {
   group.position.set(transform.posX, transform.posY, transform.posZ);
-  group.rotation.set(
-    transform.rotX * DEG2RAD,
-    transform.rotY * DEG2RAD,
-    transform.rotZ * DEG2RAD,
-  );
+  setPlacementEuler(group.rotation, transform.rotX, transform.rotY, transform.rotZ);
   const [sx, sy, sz] = placementScaleForViewport(
     transform.scaleX,
     transform.scaleY,
@@ -1336,12 +1332,7 @@ const ImportedDaeGroup = memo(function ImportedDaeGroup({
     [transform.posX, transform.posY, transform.posZ],
   );
   const groupRotation = useMemo(
-    () =>
-      [
-        transform.rotX * DEG2RAD,
-        transform.rotY * DEG2RAD,
-        transform.rotZ * DEG2RAD,
-      ] as [number, number, number],
+    () => placementEulerTuple(transform.rotX, transform.rotY, transform.rotZ),
     [transform.rotX, transform.rotY, transform.rotZ],
   );
   const groupScale = useMemo(
@@ -2100,8 +2091,7 @@ const InstancedStageModel = memo(function InstancedStageModel({
     for (let i = 0; i < nonSelectedInstances.length; i++) {
       const { entry } = nonSelectedInstances[i];
       pos.set(entry.posX, entry.posY, entry.posZ);
-      euler.set(entry.rotX * DEG2RAD, entry.rotY * DEG2RAD, entry.rotZ * DEG2RAD);
-      quat.setFromEuler(euler);
+      quat.setFromEuler(setPlacementEuler(euler, entry.rotX, entry.rotY, entry.rotZ));
       const [sx, sy, sz] = placementScaleForViewport(entry.scaleX, entry.scaleY, entry.scaleZ);
       scl.set(sx, sy, sz);
       m.compose(pos, quat, scl);
@@ -2491,11 +2481,7 @@ const StageModelGroup = memo(function StageModelGroup({
   const euler = useMemo(
     () =>
       rotation
-        ? new THREE.Euler(
-            rotation[0] * DEG2RAD,
-            rotation[1] * DEG2RAD,
-            rotation[2] * DEG2RAD,
-          )
+        ? setPlacementEuler(new THREE.Euler(), rotation[0], rotation[1], rotation[2])
         : undefined,
     [rotation]
   );
@@ -2686,7 +2672,7 @@ const EffectMarker = memo(function EffectMarker({
       <group
         ref={assignGroupRef}
         position={[entry.posX, entry.posY, entry.posZ]}
-        rotation={[entry.rotX * DEG2RAD, entry.rotY * DEG2RAD, entry.rotZ * DEG2RAD]}
+        rotation={placementEulerTuple(entry.rotX, entry.rotY, entry.rotZ)}
         scale={[
           Math.max(1e-4, entry.scaleX),
           Math.max(1e-4, entry.scaleY),

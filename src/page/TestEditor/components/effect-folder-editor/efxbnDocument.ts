@@ -15,6 +15,11 @@ import {
   readEfxbnField,
   type EfxbnFieldDescriptor,
 } from "./efxbnFieldSchema";
+import {
+  readEfxbnTextureField,
+  validateEfxbnTextureField,
+  type EfxbnTextureField,
+} from "./efxbnTextureSchema";
 
 /**
  * The editable EFXBN document.
@@ -113,6 +118,10 @@ export function readEfxbnCurve(
 ): EfxbnCurve {
   const block = requireBlock(summary, blockIndex);
   const { reference, referenceIndex } = requireReference(block, controlName);
+  // An absent native control does not dereference its second word.
+  if (reference.selector === 0) {
+    return { name: controlName, referenceIndex, lookupIndex: reference.lookupIndex, keys: [] };
+  }
   const end = reference.lookupIndex + reference.selector;
   if (end > summary.controlLookupEntries.length) {
     throw new Error(
@@ -189,7 +198,14 @@ export function createEfxbnDocument(
 }
 
 function withDerivedRuntime(summary: EfxbnSummary): EfxbnSummary {
-  return { ...summary, effects: deriveEfxbnRuntimeForAll(summary.effects, summary.modelControls) };
+  const hashes = (values: number[]) => [...new Set(values)].sort((a, b) => a - b).map(hashFromSigned);
+  return {
+    ...summary,
+    effects: deriveEfxbnRuntimeForAll(summary.effects, summary.modelControls),
+    modelIds: hashes(summary.effects.map((block) => block.modelId)),
+    animationIds: hashes(summary.effects.map((block) => block.animationId)),
+    modelControlTextureIds: hashes(summary.modelControls.map((parameter) => parameter.colorMapId)),
+  };
 }
 
 /** Applies one command's result, pushing the previous state onto the undo stack. */
@@ -350,10 +366,33 @@ export function setEfxbnFields(
     if (field.kind !== "float" && !Number.isInteger(value)) {
       throw new Error(`EFXBN field ${efxbnFieldId(field)} is integral, received ${value}`);
     }
+    if (field.kind === "float" && !Number.isFinite(Math.fround(value))) {
+      throw new Error(`EFXBN field ${efxbnFieldId(field)} exceeds the native f32 range`);
+    }
+    if ((field.kind === "int" || field.kind === "flags") &&
+        field.key !== "colorTextureParameterIndex" && field.key !== "uvTextureParameterIndex" &&
+        (value < 0 || value > 0xffff_ffff)) {
+      throw new Error(`EFXBN field ${efxbnFieldId(field)} must be an unsigned 32-bit integer`);
+    }
+    if ((field.key === "colorTextureParameterIndex" || field.key === "uvTextureParameterIndex") &&
+        (value < -1 || value >= document.summary.textureParameters.length)) {
+      throw new Error(`EFXBN texture parameter ${value} is out of range`);
+    }
   }
   requireBlock(document.summary, blockIndex);
   const next = replaceBlock(document.summary, blockIndex, (block) =>
     writes.reduce((current, { field, value }) => {
+      if (field.key === "modelId" || field.key === "nudHandle") {
+        const hash = hashFromSigned(value);
+        return { ...current, nudHandle: hash.unsigned, modelId: hash.signed, modelHash: hash };
+      }
+      if (field.key === "animationId") {
+        const hash = hashFromSigned(value);
+        return { ...current, animationId: hash.signed, animationHash: hash };
+      }
+      if (field.kind === "hash") {
+        return { ...current, [field.key]: hashFromSigned(value).unsigned } as EfxbnEffectSummary;
+      }
       if (field.component === undefined) {
         return { ...current, [field.key]: value } as EfxbnEffectSummary;
       }
@@ -373,6 +412,9 @@ export function setEfxbnFields(
 // ---------------------------------------------------------------------------------------------
 
 function hashFromSigned(signed: number): EffectFolderHash {
+  if (!Number.isInteger(signed) || signed < -0x8000_0000 || signed > 0xffff_ffff) {
+    throw new Error(`EFXBN resource hash is outside the 32-bit range: ${signed}`);
+  }
   const unsigned = signed >>> 0;
   return { signed: signed | 0, unsigned, hex: `0x${unsigned.toString(16).toUpperCase().padStart(8, "0")}` };
 }
@@ -395,8 +437,8 @@ export function setEfxbnBlockModel(
   const hash = hashFromSigned(modelHashSigned);
   const next = replaceBlock(document.summary, blockIndex, (block) => ({
     ...block,
-    nudHandle: modelHashSigned,
-    modelId: modelHashSigned,
+    nudHandle: hash.unsigned,
+    modelId: hash.signed,
     modelHash: hash,
   }));
   return commit(document, next, `Model = ${hash.hex}`);
@@ -507,6 +549,36 @@ export function setEfxbnTextureParameterColorMap(
   return commit(document, next, `Texture parameter ${parameterIndex} = ${hash.hex}`);
 }
 
+/** Both arrays describe the same native texture record; keep editing, preview and saving coherent. */
+export function setEfxbnTextureParameterField(
+  document: EfxbnDocument,
+  parameterIndex: number,
+  field: EfxbnTextureField,
+  value: number,
+): EfxbnDocument {
+  validateEfxbnTextureField(field, value);
+  const parameter = document.summary.modelControls[parameterIndex];
+  if (!parameter || !document.summary.textureParameters[parameterIndex]) {
+    throw new Error(`EFXBN texture parameter ${parameterIndex} is out of range`);
+  }
+  if (readEfxbnTextureField(parameter, field) === value) return document;
+  const updated = { ...parameter };
+  if (field.component === undefined) {
+    Object.assign(updated, { [field.key]: value });
+  } else {
+    const vector = parameter[field.key] as number[];
+    Object.assign(updated, { [field.key]: vector.map((entry, index) => index === field.component ? value : entry) });
+  }
+  const modelControls = document.summary.modelControls.map((entry, index) =>
+    index === parameterIndex ? updated : entry);
+  return commit(document, {
+    ...document.summary,
+    modelControls,
+    textureParameters: document.summary.textureParameters.map((entry, index) =>
+      index === parameterIndex ? updated : entry),
+  }, `Texture parameter ${parameterIndex}: ${field.label} = ${value}`);
+}
+
 // ---------------------------------------------------------------------------------------------
 // Commands — curves
 // ---------------------------------------------------------------------------------------------
@@ -522,10 +594,12 @@ function replaceCurveKeys(
   }
   const block = requireBlock(summary, blockIndex);
   const { reference } = requireReference(block, controlName);
-  const before = summary.controlLookupEntries.slice(0, reference.lookupIndex);
-  const after = summary.controlLookupEntries.slice(reference.lookupIndex + reference.selector);
+  assertEfxbnCurvesAreExclusive(summary);
+  const insertionIndex = reference.selector === 0 ? summary.controlLookupEntries.length : reference.lookupIndex;
+  const before = summary.controlLookupEntries.slice(0, insertionIndex);
+  const after = summary.controlLookupEntries.slice(insertionIndex + reference.selector);
   const inserted: EfxbnControlLookupEntry[] = keys.map((entry, offset) => ({
-    index: reference.lookupIndex + offset,
+    index: insertionIndex + offset,
     key: entry.key,
     value: entry.value,
     keyF32Bits: floatToBits(entry.key),
@@ -543,9 +617,9 @@ function replaceCurveKeys(
     ...candidate,
     controlReferences: candidate.controlReferences.map((entry) => {
       if (index === blockIndex && entry.name === controlName) {
-        return { ...entry, selector: keys.length };
+        return { ...entry, selector: keys.length, lookupIndex: insertionIndex };
       }
-      if (entry.lookupIndex > reference.lookupIndex && shift !== 0) {
+      if (entry.selector > 0 && entry.lookupIndex > insertionIndex && shift !== 0) {
         return { ...entry, lookupIndex: entry.lookupIndex + shift };
       }
       return entry;
@@ -1022,6 +1096,9 @@ export function normalizeEfxbnSummaryForWrite(summary: EfxbnSummary): EfxbnSumma
       throw new Error(`EFXBN block at position ${blockIndex} carries index ${block.index}`);
     }
     const controlReferences = block.controlReferences.map((reference) => {
+      if (reference.selector === 0) {
+        return reference;
+      }
       if (reference.selector < 1) {
         throw new Error(
           `EFXBN block ${blockIndex} control ${reference.name} has ${reference.selector} keys`,

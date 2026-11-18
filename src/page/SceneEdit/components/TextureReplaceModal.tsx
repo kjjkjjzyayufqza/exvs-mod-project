@@ -60,6 +60,7 @@ interface TextureReplaceModalProps {
   working?: boolean;
   /** True from confirm until the job ends, including the file picker. */
   locked?: boolean;
+  detectFormat?: (path: string) => Promise<string>;
 }
 
 export function TextureReplaceModal({
@@ -68,6 +69,7 @@ export function TextureReplaceModal({
   onConfirm,
   working = false,
   locked = false,
+  detectFormat,
 }: TextureReplaceModalProps) {
   const { t } = useTranslation("scene-texture-dialogs");
   const initialFromEntry = normalizeDdsFormat(entry.format);
@@ -85,7 +87,7 @@ export function TextureReplaceModal({
     let cancelled = false;
     setFormatLoading(true);
 
-    invoke<string>("card_icon_detect_dds_format", { nutexbPath })
+    (detectFormat ? detectFormat(nutexbPath) : invoke<string>("card_icon_detect_dds_format", { nutexbPath }))
       .then((rustFormat) => {
         if (cancelled) return;
         const fromRust = resolveDetectedDdsFormat(rustFormat);
@@ -104,7 +106,7 @@ export function TextureReplaceModal({
     return () => {
       cancelled = true;
     };
-  }, [entry.nutexbPath, entry.format]);
+  }, [entry.nutexbPath, entry.format, detectFormat]);
 
   const content = (
     <AppRndModalShell

@@ -49,6 +49,7 @@ fn watch_tools_dir(path: &Path) {
 }
 
 fn main() {
+    println!("cargo:rerun-if-changed=icons/icon.ico");
     watch_tools_dir(Path::new("../tools"));
     tauri_build::build()
 }

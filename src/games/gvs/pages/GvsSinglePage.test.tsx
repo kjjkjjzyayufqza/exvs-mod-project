@@ -20,9 +20,15 @@ import { installBrowserStubs, TEST_PROVENANCE } from "../../ps4-common/testHarne
 const invokeMock = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/core", () => ({ invoke: invokeMock }));
 vi.mock("@tauri-apps/plugin-store", () => ({
-  Store: { load: vi.fn(async () => Promise.reject(new Error("no store in tests"))) },
+  Store: { load: vi.fn(async () => ({
+    get: vi.fn(async (key: string) => window.localStorage.getItem(`ps4-workspaces:${key}`) ?? undefined),
+    set: vi.fn(async () => undefined),
+    delete: vi.fn(async () => undefined),
+    save: vi.fn(async () => undefined),
+  })) },
 }));
-vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn(async () => null), save: vi.fn(async () => null) }));
+vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn(async () => null), save: vi.fn(async () => null), confirm: vi.fn(async () => true) }));
+vi.mock("@tauri-apps/plugin-fs", () => ({ exists: vi.fn(async () => false) }));
 vi.mock("@tauri-apps/plugin-opener", () => ({ openPath: vi.fn(async () => undefined), openUrl: vi.fn(async () => undefined) }));
 vi.mock("@tauri-apps/plugin-clipboard-manager", () => ({ writeText: vi.fn(async () => undefined) }));
 
@@ -40,7 +46,7 @@ beforeEach(async () => {
   window.localStorage.setItem("ps4-workspaces:gvs.single.source", SOURCE);
   window.localStorage.setItem("ps4-workspaces:gvs.single.package", PACKAGE);
   const { useGvsStore } = await import("../store");
-  useGvsStore.setState({ workspace: WORKSPACE, modRoot: MOD_ROOT, packageDir: null });
+  useGvsStore.setState({ workspace: WORKSPACE, sourceRoot: "", modRoot: MOD_ROOT, packageDir: null });
   invokeMock.mockReset();
   invokeMock.mockImplementation(async (command: string, args: Record<string, unknown>) => {
     switch (command) {
@@ -148,7 +154,12 @@ describe("GVS Single FHM2D page", () => {
     expect(invokeMock).toHaveBeenCalledWith("gvs_repack_targets", { package: PACKAGE, modRoot: MOD_ROOT });
     fireEvent.click(screen.getByRole("button", { name: "Repack" }));
     await waitFor(() =>
-      expect(invokeMock).toHaveBeenCalledWith("gvs_repack", { package: PACKAGE, output: MOD_PATH, modRoot: null }),
+      expect(invokeMock).toHaveBeenCalledWith("gvs_repack", {
+        package: PACKAGE,
+        output: MOD_PATH,
+        modRoot: MOD_ROOT,
+        sourceRoot: null,
+      }),
     );
     expect(await screen.findByText("Identical to the game file")).toBeInTheDocument();
   });

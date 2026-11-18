@@ -1,6 +1,12 @@
 import { createContext, useContext, type ReactNode } from "react";
 import type { TextureManagerEntry } from "@/page/SceneEdit/store/sceneTextureManagerStore";
 
+export type NumatbTextureReferenceValidator = (options: {
+  sourcePath: string | null;
+  stageRoot: string | null;
+  references: string[];
+}) => Promise<{ unresolvedReferences: string[] }>;
+
 /**
  * Texture suggestions for the NUMATB texture-path picker (`SceneTextureSelectPicker`).
  *
@@ -13,6 +19,10 @@ import type { TextureManagerEntry } from "@/page/SceneEdit/store/sceneTextureMan
 export interface NumatbTextureOptions {
   entries: TextureManagerEntry[];
   recentEntryIds: string[];
+  /** Keep explicit manifest paths when a format uses them to disambiguate members. */
+  preserveTexturePaths?: boolean;
+  /** Resolve references using the host format's resource identities. */
+  validateReferences?: NumatbTextureReferenceValidator;
 }
 
 const NumatbTextureOptionsContext = createContext<NumatbTextureOptions | null>(null);

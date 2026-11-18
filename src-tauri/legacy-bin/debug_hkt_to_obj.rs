@@ -1,7 +1,7 @@
 //! Debug tool: extract collision mesh from DAE/FBX files and write OBJ for inspection.
 //!
 //! Usage:
-//!   cargo run --bin debug_hkt_to_obj -- [<path-to-dae-or-fbx> ...]
+//!   cargo run --bin hkt_tool -- to-obj [<path-to-dae-or-fbx> ...]
 //!
 //! If no arguments are given, processes all .dae and .fbx files under D:\output\bigzam.
 //!
@@ -20,20 +20,20 @@ use std::path::{Path, PathBuf};
 // Re-use the project library.
 use app_lib::collision_mesh::{
     bake_and_merge_collision_mesh, parse_import_scene_from_bytes, simplify_collision_mesh,
-    CollisionMeshOptions, CollisionSimplifyOptions, CollisionTriMesh,
+    CollisionMeshOptions, CollisionTriMesh,
 };
 use app_lib::havok_mesh_encode::build_mesh_collision_xml;
 
 const DEFAULT_DIR: &str = r"D:\output\bigzam";
 
-fn main() {
-    let preview: Vec<String> = std::env::args().skip(1).collect();
+pub fn run_with_args(arguments: &[String]) {
+    let preview: Vec<String> = arguments.iter().cloned().collect();
     if app_lib::cli_attribution::is_help_request(&preview) {
         app_lib::cli_attribution::print_help(
-            "Usage: debug_hkt_to_obj [<path-to-dae-or-fbx> ...]",
+            "Usage: hkt_tool to-obj <path-to-dae-or-fbx> [more inputs]",
         );
     }
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let args: Vec<String> = arguments.iter().cloned().collect();
 
     let files: Vec<PathBuf> = if args.is_empty() {
         eprintln!("No arguments — scanning {DEFAULT_DIR} for .dae / .fbx files...\n");
@@ -377,7 +377,6 @@ fn extract_integer_array(xml: &str, field_name: &str) -> Result<Vec<i64>, String
 
 fn extract_primitive_records(xml: &str) -> Result<Vec<[u8; 4]>, String> {
     // Find the top-level primitives field (under meshTree, not section-level)
-    let marker = r#"<field name="primitives">"#;
     // We want the meshTree-level primitives, which appears after sections
     let sections_end = xml
         .find(r#"<field name="primitives">"#)

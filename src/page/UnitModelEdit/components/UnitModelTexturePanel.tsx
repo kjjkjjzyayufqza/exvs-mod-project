@@ -11,7 +11,7 @@ import {
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { invoke } from "@tauri-apps/api/core";
 import { join } from "@tauri-apps/api/path";
-import { confirm, open } from "@tauri-apps/plugin-dialog";
+import { confirm, open, save } from "@tauri-apps/plugin-dialog";
 import {
   AlertTriangle,
   Copy,
@@ -85,6 +85,7 @@ import {
   type UnitModelTextureEntry,
   type UnitModelTextureInventory,
 } from "../utils/unitModelTextureService";
+import type { UnitModelTextureFormatAdapter, UnitModelTexturePanelInventory } from "../utils/unitModelTextureFormatAdapter";
 import { getBaseName, inferUnitModelStructurePath } from "../utils/unitModelRepackService";
 import {
   UNIT_MODEL_ADD_TEXTURE_DIALOG_PATH_KEY,
@@ -110,6 +111,12 @@ type Props = {
   focusTextureFilename?: string | null;
   /** Open the numatb that references a texture, given a numatb basename (from `referencedBy`). */
   onOpenReferencingNumatb?: (numatbBasename: string) => void;
+  formatAdapter?: UnitModelTextureFormatAdapter;
+  disabled?: boolean;
+  beforeMutate?: () => Promise<boolean>;
+  onBusyChange?: (busy: boolean) => void;
+  onDirtyChange?: (dirty: boolean) => void;
+  onMutated?: () => void;
 };
 
 function inferLoadedRoot(preview: ReturnType<typeof useSsbhModelPreview>): string | null {
@@ -140,36 +147,45 @@ export function UnitModelTexturePanel({
   embedded = false,
   focusTextureFilename = null,
   onOpenReferencingNumatb,
+  formatAdapter,
+  disabled = false,
+  beforeMutate,
+  onBusyChange,
+  onDirtyChange,
+  onMutated,
 }: Props) {
   const { t } = useTranslation("unit-texture-panel");
   const focusKey = (focusTextureFilename ?? "").toLowerCase();
   const preview = useSsbhModelPreview();
   const loadedRoot = inferLoadedRoot(preview);
   const activeRoot = unitRoot ?? loadedRoot;
-  const isExvsCommon = isExvsCommonModelRoot(activeRoot);
-  const structurePath = useMemo(() => {
+  const isExvsCommon = !formatAdapter && isExvsCommonModelRoot(activeRoot);
+  const inferredStructurePath = useMemo(() => {
+    if (formatAdapter) return null;
     if (!activeRoot) return null;
     try {
       return inferUnitModelStructurePath(activeRoot);
     } catch {
       return null;
     }
-  }, [activeRoot]);
+  }, [activeRoot, formatAdapter]);
+  const structurePath = formatAdapter?.manifestPath ?? inferredStructurePath;
   const decodeContext = useMemo<SceneTextureDecodeContext>(
-    () => ({ sourceKind: "disk", sessionId: null, maxDimension: 64 }),
-    [],
+    () => ({ sourceKind: "disk", sessionId: null, maxDimension: 64, resolvePreviewDataUrl: formatAdapter?.previewDataUrl }),
+    [formatAdapter],
   );
   const previewDecodeContext = useMemo<SceneTextureDecodeContext>(
-    () => ({ sourceKind: "disk", sessionId: null, maxDimension: null }),
-    [],
+    () => ({ sourceKind: "disk", sessionId: null, maxDimension: null, resolvePreviewDataUrl: formatAdapter?.previewDataUrl }),
+    [formatAdapter],
   );
   const textureDataMap = preview.textureDataMap as unknown as NutexbTextureDataMap;
-  const [inventory, setInventory] = useState<UnitModelTextureInventory | null>(null);
+  const [inventory, setInventory] = useState<UnitModelTexturePanelInventory | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState<"add" | "register" | "replace" | "remove" | "export" | "batchExport" | "format" | null>(null);
   const [previewEntry, setPreviewEntry] = useState<TextureManagerEntry | null>(null);
+  const [previewFormatDirty, setPreviewFormatDirty] = useState(false);
   const [replaceTarget, setReplaceTarget] = useState<TextureManagerEntry | null>(null);
   const [addCandidates, setAddCandidates] = useState<AnalyzedAddCandidate[] | null>(null);
   const [addAnalyzing, setAddAnalyzing] = useState(false);
@@ -178,6 +194,10 @@ export function UnitModelTexturePanel({
   const [, bumpThumbnailCache] = useReducer((value: number) => value + 1, 0);
   const textureListRef = useRef<HTMLDivElement | null>(null);
   const deferredSearchQuery = useDeferredValue(searchQuery);
+  useEffect(() => { onBusyChange?.(busy !== null || addAnalyzing); }, [busy, addAnalyzing, onBusyChange]);
+  useEffect(() => { onDirtyChange?.(addCandidates !== null || replaceTarget !== null || previewFormatDirty); }, [addCandidates, replaceTarget, previewFormatDirty, onDirtyChange]);
+  useEffect(() => () => { onBusyChange?.(false); onDirtyChange?.(false); }, [onBusyChange, onDirtyChange]);
+  const canMutate = useCallback(async () => !disabled && busy === null && (!beforeMutate || await beforeMutate()), [disabled, busy, beforeMutate]);
 
   const managerEntries = useMemo<TextureManagerEntry[]>(
     () => inventory?.textures.map(unitTextureToManagerEntry) ?? [],
@@ -224,7 +244,7 @@ export function UnitModelTexturePanel({
     }
     setLoading(true);
     try {
-      const next = await listUnitModelTextures(activeRoot, structurePath);
+      const next = formatAdapter ? await formatAdapter.list() : await listUnitModelTextures(activeRoot, structurePath);
       setInventory(next);
       setSelectedId((prev) => {
         if (prev && next.textures.some((texture) => texture.id === prev)) return prev;
@@ -237,7 +257,7 @@ export function UnitModelTexturePanel({
     } finally {
       setLoading(false);
     }
-  }, [activeRoot, structurePath]);
+  }, [activeRoot, structurePath, formatAdapter]);
 
   useEffect(() => {
     void refreshInventory();
@@ -251,7 +271,7 @@ export function UnitModelTexturePanel({
     let cancelled = false;
     let frameId = 0;
     let cursor = 0;
-    const textures = inventory?.textures ?? [];
+    const textures = (inventory?.textures ?? []).filter((texture) => !texture.unsupportedReason);
     const asyncPaths = new Set<string>();
 
     const finishAsync = async () => {
@@ -303,16 +323,17 @@ export function UnitModelTexturePanel({
     clearNutexbRgbaCache();
     clearSceneTextureThumbnailCache();
     bumpThumbnailCache();
-    if (preview.previewInstances.length > 0) {
+    if (!formatAdapter && preview.previewInstances.length > 0) {
       try {
         await preview.reloadCurrentModel();
       } catch (error) {
         toast.error(t("errors.previewReloadFailed"), { description: String(error) });
       }
     }
-  }, [preview]);
+  }, [preview, formatAdapter]);
 
   const handleAddTexture = useCallback(async () => {
+    if (!(await canMutate())) return;
     if (!activeRoot || !structurePath) {
       toast.error(t("errors.noUnitFolder"));
       return;
@@ -354,16 +375,17 @@ export function UnitModelTexturePanel({
     );
 
     try {
-      const analyzed = await analyzeTextureAddCandidates(files, managerEntries);
+      const analyzed = formatAdapter ? await formatAdapter.analyze(files, managerEntries) : await analyzeTextureAddCandidates(files, managerEntries);
       setAddCandidates(analyzed);
     } catch (error) {
       toast.error(t("errors.analyzeFailed"), { description: String(error) });
     } finally {
       setAddAnalyzing(false);
     }
-  }, [activeRoot, structurePath, managerEntries]);
+  }, [activeRoot, structurePath, managerEntries, formatAdapter, canMutate]);
 
   const handleRegisterPoolOrphans = useCallback(async () => {
+    if (!(await canMutate())) return;
     if (!activeRoot || !structurePath) return;
     if (isExvsCommon) {
       toast.message(t("messages.exvsCommonAdd"));
@@ -371,11 +393,12 @@ export function UnitModelTexturePanel({
     }
     setBusy("register");
     try {
-      const next = await registerUnitModelPoolOrphans({
+      const next = formatAdapter ? await formatAdapter.registerOrphans() : await registerUnitModelPoolOrphans({
         modelRoot: activeRoot,
         structureJsonPath: structurePath,
       });
       setInventory(next);
+      onMutated?.();
       emitUnitTexturesChanged();
       const registeredWarning = next.warnings.find((warning) =>
         warning.startsWith("Registered "),
@@ -391,14 +414,25 @@ export function UnitModelTexturePanel({
     } finally {
       setBusy(null);
     }
-  }, [activeRoot, isExvsCommon, structurePath, refreshInventory]);
+  }, [activeRoot, isExvsCommon, structurePath, refreshInventory, formatAdapter, canMutate, onMutated]);
 
   const handleBatchConfirm = useCallback(
     async (selections: TextureAddSelection[]) => {
       if (!activeRoot || !structurePath || selections.length === 0) return;
+      if (!(await canMutate())) return;
       setBusy("add");
       setConvertProgress({ done: 0, total: selections.length });
       try {
+        if (formatAdapter) {
+          setInventory(await formatAdapter.applyAddSelections(selections));
+          setConvertProgress({ done: selections.length, total: selections.length });
+          await reloadPreviewAfterDiskChange();
+          emitUnitTexturesChanged();
+          onMutated?.();
+          setAddCandidates(null);
+          toast.success(t("messages.exportedCount", { count: selections.length }));
+          return;
+        }
         let done = 0;
         let addedCount = 0;
         let replacedCount = 0;
@@ -478,44 +512,53 @@ export function UnitModelTexturePanel({
       } finally {
         setBusy(null);
         setConvertProgress(null);
-        setAddCandidates(null);
+        if (!formatAdapter) setAddCandidates(null);
         setAddAnalyzing(false);
         clearSceneTextureThumbnailCache();
         bumpThumbnailCache();
       }
     },
-    [activeRoot, isExvsCommon, structurePath, refreshInventory, reloadPreviewAfterDiskChange, managerEntries],
+    [activeRoot, isExvsCommon, structurePath, refreshInventory, reloadPreviewAfterDiskChange, managerEntries, formatAdapter, canMutate, onMutated],
   );
 
   const handleReplaceTexture = useCallback(
     async (entry: TextureManagerEntry, ddsFormat: DdsFormat) => {
       if (!entry.nutexbPath) return;
-      const selected = await open({
-        title: t("dialogs.replaceTitle", { name: entry.filename }),
-        multiple: false,
-        filters: [{ name: "Textures", extensions: ["nutexb", "png", "dds", "tga"] }],
-        defaultPath:
-          (await getStoredDialogDefaultPath(UNIT_MODEL_REPLACE_TEXTURE_DIALOG_PATH_KEY)) ??
-          activeRoot ??
-          undefined,
-      });
-      if (typeof selected !== "string" || !selected.trim()) return;
-      await rememberStoredDialogSelection(
-        UNIT_MODEL_REPLACE_TEXTURE_DIALOG_PATH_KEY,
-        selected.trim(),
-        "file",
-      );
+      if (!(await canMutate())) return;
       setBusy("replace");
       try {
-        await replaceNutexbInPlace({
-          sourcePath: selected.trim(),
-          targetNutexbPath: entry.nutexbPath,
-          ddsFormat,
+        const selected = await open({
+          title: t("dialogs.replaceTitle", { name: entry.filename }),
+          multiple: false,
+          filters: [{ name: "Textures", extensions: ["nutexb", "png", "dds", "tga"] }],
+          defaultPath:
+            (await getStoredDialogDefaultPath(UNIT_MODEL_REPLACE_TEXTURE_DIALOG_PATH_KEY)) ??
+            activeRoot ??
+            undefined,
         });
+        if (typeof selected !== "string" || !selected.trim()) return;
+        await rememberStoredDialogSelection(
+          UNIT_MODEL_REPLACE_TEXTURE_DIALOG_PATH_KEY,
+          selected.trim(),
+          "file",
+        );
+        if (formatAdapter) {
+          const target = inventory?.textures.find((texture) => texture.path === entry.nutexbPath);
+          if (!target) throw new Error("GVS replacement target is no longer present.");
+          setInventory(await formatAdapter.replace({ fileIndex: target.fileIndex, sourcePath: selected.trim(), ddsFormat }));
+        } else {
+          await replaceNutexbInPlace({
+            sourcePath: selected.trim(),
+            targetNutexbPath: entry.nutexbPath,
+            ddsFormat,
+          });
+        }
         invalidateNutexbInternalName(entry.nutexbPath);
         await refreshInventory();
         await reloadPreviewAfterDiskChange();
         emitUnitTexturesChanged();
+        onMutated?.();
+        setReplaceTarget(null);
         toast.success(t("messages.replaced", { name: entry.filename }));
       } catch (error) {
         toast.error(t("errors.replaceFailed"), { description: String(error) });
@@ -523,12 +566,13 @@ export function UnitModelTexturePanel({
         setBusy(null);
       }
     },
-    [refreshInventory, reloadPreviewAfterDiskChange, activeRoot],
+    [refreshInventory, reloadPreviewAfterDiskChange, activeRoot, inventory, formatAdapter, canMutate, onMutated],
   );
 
   const handleRemoveTexture = useCallback(
     async (texture: UnitModelTextureEntry) => {
       if (!activeRoot || !structurePath) return;
+      if (!(await canMutate())) return;
       if (!texture.canRemove) {
         toast.error(t("errors.cannotRemoveReferenced"), {
           description: texture.referencedBy.length
@@ -544,8 +588,10 @@ export function UnitModelTexturePanel({
       if (!ok) return;
       setBusy("remove");
       try {
-        let next: UnitModelTextureInventory;
-        if (isExvsCommon) {
+        let next: UnitModelTexturePanelInventory;
+        if (formatAdapter) {
+          next = await formatAdapter.remove(texture.fileIndex);
+        } else if (isExvsCommon) {
           await removeExvsCommonTexture({
               modelRoot: activeRoot,
               structureJsonPath: structurePath,
@@ -563,6 +609,7 @@ export function UnitModelTexturePanel({
         clearSceneTextureThumbnailCache();
         bumpThumbnailCache();
         emitUnitTexturesChanged();
+        onMutated?.();
         toast.success(t("messages.removed", { name: texture.filename }));
       } catch (error) {
         toast.error(t("errors.removeFailed"), { description: String(error) });
@@ -570,13 +617,20 @@ export function UnitModelTexturePanel({
         setBusy(null);
       }
     },
-    [activeRoot, isExvsCommon, structurePath],
+    [activeRoot, isExvsCommon, structurePath, formatAdapter, canMutate, onMutated],
   );
 
   const handleExportTexture = useCallback(async (texture: UnitModelTextureEntry) => {
     setBusy("export");
     try {
-      const output = await exportNutexbToPng({
+      let output: string | null;
+      if (formatAdapter) {
+        const storedDir = await getStoredDialogDefaultPath(UNIT_MODEL_EXPORT_TEXTURE_DIALOG_PATH_KEY);
+        const filename = texture.filename.replace(/\.nutexb$/i, ".png");
+        const selected = await save({ title: "Export nutexb to PNG", defaultPath: storedDir ? await join(storedDir, filename) : filename, filters: [{ name: "PNG", extensions: ["png"] }] });
+        output = selected?.trim() ? await formatAdapter.exportPng(texture.path, selected.trim()) : null;
+        if (output) await rememberStoredDialogSelection(UNIT_MODEL_EXPORT_TEXTURE_DIALOG_PATH_KEY, output, "file");
+      } else output = await exportNutexbToPng({
         nutexbPath: texture.path,
         suggestedFilename: texture.filename.replace(/\.nutexb$/i, ".png"),
         dialogPathKey: UNIT_MODEL_EXPORT_TEXTURE_DIALOG_PATH_KEY,
@@ -587,10 +641,10 @@ export function UnitModelTexturePanel({
     } finally {
       setBusy(null);
     }
-  }, []);
+  }, [formatAdapter]);
 
   const handleBatchExportTextures = useCallback(async () => {
-    const textures = (inventory?.textures ?? []).filter((texture) => texture.exists);
+    const textures = (inventory?.textures ?? []).filter((texture) => texture.exists && !texture.unsupportedReason);
     if (textures.length === 0) {
       toast.error(t("errors.noTexturesToExport"));
       return;
@@ -610,14 +664,16 @@ export function UnitModelTexturePanel({
       outputDir,
       "directory",
     );
-    const usedNames = new Map<string, number>();
+    const usedNames = new Set<string>();
     const outputNameForTexture = (texture: UnitModelTextureEntry) => {
       const baseName = texture.filename.replace(/\.nutexb$/i, ".png");
-      const lower = baseName.toLowerCase();
-      const count = usedNames.get(lower) ?? 0;
-      usedNames.set(lower, count + 1);
-      if (count === 0) return baseName;
-      return baseName.replace(/\.png$/i, `_${count + 1}.png`);
+      let outputName = baseName;
+      let suffix = 2;
+      while (usedNames.has(outputName.toLowerCase())) {
+        outputName = baseName.replace(/\.png$/i, `_${suffix++}.png`);
+      }
+      usedNames.add(outputName.toLowerCase());
+      return outputName;
     };
 
     setBusy("batchExport");
@@ -628,7 +684,8 @@ export function UnitModelTexturePanel({
       for (const texture of textures) {
         const outputPath = await join(outputDir, outputNameForTexture(texture));
         try {
-          await invoke("nutexb_export_png", {
+          if (formatAdapter) await formatAdapter.exportPng(texture.path, outputPath);
+          else await invoke("nutexb_export_png", {
             inputPath: texture.path,
             outputPath,
           });
@@ -655,22 +712,30 @@ export function UnitModelTexturePanel({
       setBusy(null);
       setBatchExportProgress(null);
     }
-  }, [inventory]);
+  }, [inventory, formatAdapter]);
 
   const handlePreviewFormatApply = useCallback(
     async (ddsFormat: DdsFormat) => {
       if (!previewEntry?.nutexbPath) return;
+      if (!(await canMutate())) return;
       setBusy("format");
       try {
+        if (formatAdapter) {
+          const target = inventory?.textures.find((texture) => texture.path === previewEntry.nutexbPath);
+          if (!target) throw new Error("GVS format target is no longer present.");
+          setInventory(await formatAdapter.reencode(target.fileIndex, ddsFormat));
+        } else {
         await reencodeNutexbWithFormat({
           nutexbPath: previewEntry.nutexbPath,
           ddsFormat,
           sourceImagePath: previewEntry.sourceImagePath,
         });
+        }
         invalidateNutexbInternalName(previewEntry.nutexbPath);
         await refreshInventory();
         await reloadPreviewAfterDiskChange();
         emitUnitTexturesChanged();
+        onMutated?.();
         setPreviewEntry((prev) => (prev ? { ...prev, format: ddsFormat } : prev));
       } catch (error) {
         toast.error(t("errors.reencodeFailed"), { description: String(error) });
@@ -678,7 +743,7 @@ export function UnitModelTexturePanel({
         setBusy(null);
       }
     },
-    [previewEntry, refreshInventory, reloadPreviewAfterDiskChange],
+    [previewEntry, refreshInventory, reloadPreviewAfterDiskChange, inventory, formatAdapter, canMutate, onMutated],
   );
 
   const copyPath = useCallback(async (texture: UnitModelTextureEntry) => {
@@ -691,7 +756,7 @@ export function UnitModelTexturePanel({
     setPreviewEntry(unitTextureToManagerEntry(texture));
   }, []);
 
-  const noRoot = !activeRoot || !structurePath;
+  const noRoot = disabled || !activeRoot || !structurePath;
 
   return (
     <div
@@ -728,7 +793,7 @@ export function UnitModelTexturePanel({
           size="icon"
           className="h-8 w-8 shrink-0"
           onClick={() => void handleBatchExportTextures()}
-          disabled={noRoot || busy !== null || !inventory?.textures.some((texture) => texture.exists)}
+          disabled={noRoot || busy !== null || !inventory?.textures.some((texture) => texture.exists && !texture.unsupportedReason)}
           title={
             batchExportProgress
               ? t("progress.exporting", batchExportProgress)
@@ -825,7 +890,7 @@ export function UnitModelTexturePanel({
                     onRemove={() => void handleRemoveTexture(texture)}
                     onCopyPath={() => void copyPath(texture)}
                     onOpenReferencingNumatb={onOpenReferencingNumatb}
-                    busy={busy !== null}
+                    busy={disabled || busy !== null}
                   />
                 </div>
               );
@@ -841,6 +906,8 @@ export function UnitModelTexturePanel({
           decodeContext={previewDecodeContext}
           onClose={() => setPreviewEntry(null)}
           onFormatApply={handlePreviewFormatApply}
+          detectFormat={formatAdapter?.detectFormat}
+          onDirtyChange={setPreviewFormatDirty}
           isReencoding={busy === "format"}
         />
       ) : null}
@@ -848,10 +915,12 @@ export function UnitModelTexturePanel({
       {replaceTarget ? (
         <TextureReplaceModal
           entry={replaceTarget}
-          onClose={() => setReplaceTarget(null)}
+          onClose={() => { if (busy === null) setReplaceTarget(null); }}
+          detectFormat={formatAdapter?.detectFormat}
+          working={busy === "replace"}
+          locked={busy !== null}
           onConfirm={(ddsFormat) => {
             const entry = replaceTarget;
-            setReplaceTarget(null);
             void handleReplaceTexture(entry, ddsFormat);
           }}
         />
@@ -911,6 +980,7 @@ function UnitTextureRow({
       ? `${loadedData.width}x${loadedData.height}`
       : textureDims(texture);
   const referenced = texture.structureRefCount > 0 || texture.numatbReferenceCount > 0;
+  const codecUnavailable = Boolean(texture.unsupportedReason);
 
   const rowBody = (
     <div
@@ -931,6 +1001,7 @@ function UnitTextureRow({
           onPreview();
         }}
         title={t("actions.preview")}
+        disabled={!texture.exists || busy || codecUnavailable}
       >
         {thumbnailDataUrl ? (
           <img
@@ -953,6 +1024,11 @@ function UnitTextureRow({
         {texture.internalName && texture.internalName !== texture.filename.replace(/\.nutexb$/i, "") ? (
           <div className="truncate font-mono text-[9px] text-muted-foreground" title={texture.internalName}>
             {texture.internalName}
+          </div>
+        ) : null}
+        {texture.unsupportedReason ? (
+          <div className="mt-1 text-[10px] text-amber-700 dark:text-amber-400" title={texture.unsupportedReason}>
+            {texture.unsupportedReason}
           </div>
         ) : null}
         {selected && onOpenReferencingNumatb && texture.referencedBy.length > 0 ? (
@@ -993,13 +1069,13 @@ function UnitTextureRow({
           )}
         </div>
         <div className="flex items-center gap-0.5">
-          <IconButton title={t("actions.preview")} onClick={onPreview} disabled={!texture.exists || busy}>
+          <IconButton title={t("actions.preview")} onClick={onPreview} disabled={!texture.exists || busy || codecUnavailable}>
             <Eye className="h-3.5 w-3.5" />
           </IconButton>
-          <IconButton title={t("actions.exportPng")} onClick={onExport} disabled={!texture.exists || busy}>
+          <IconButton title={t("actions.exportPng")} onClick={onExport} disabled={!texture.exists || busy || codecUnavailable}>
             <Download className="h-3.5 w-3.5" />
           </IconButton>
-          <IconButton title={t("actions.replace")} onClick={onReplace} disabled={!texture.exists || busy}>
+          <IconButton title={t("actions.replace")} onClick={onReplace} disabled={!texture.exists || busy || codecUnavailable}>
             <Replace className="h-3.5 w-3.5" />
           </IconButton>
           <IconButton title={t("actions.copyPath")} onClick={onCopyPath} disabled={busy}>
@@ -1017,15 +1093,15 @@ function UnitTextureRow({
     <ContextMenu>
       <ContextMenuTrigger asChild>{rowBody}</ContextMenuTrigger>
       <EditorContextMenuContent>
-        <EditorContextMenuItem onSelect={onPreview} disabled={!texture.exists || busy}>
+        <EditorContextMenuItem onSelect={onPreview} disabled={!texture.exists || busy || codecUnavailable}>
           <Eye className={editorContextMenuIconClassName} />
           <span>{t("actions.preview")}</span>
         </EditorContextMenuItem>
-        <EditorContextMenuItem onSelect={onExport} disabled={!texture.exists || busy}>
+        <EditorContextMenuItem onSelect={onExport} disabled={!texture.exists || busy || codecUnavailable}>
           <Download className={editorContextMenuIconClassName} />
           <span>{t("actions.exportPng")}</span>
         </EditorContextMenuItem>
-        <EditorContextMenuItem onSelect={onReplace} disabled={!texture.exists || busy}>
+        <EditorContextMenuItem onSelect={onReplace} disabled={!texture.exists || busy || codecUnavailable}>
           <Replace className={editorContextMenuIconClassName} />
           <span>{t("actions.replace")}</span>
         </EditorContextMenuItem>

@@ -51,6 +51,11 @@ pub fn grid(life: f32, frames: &[&[u32]]) -> Vec<f32> {
     if points.len() <= MAX_CURVE_KEYS {
         return points;
     }
+    even_points()
+}
+
+/// The densest key spacing an EFX curve can hold: 16 even points over the life.
+pub fn even_points() -> Vec<f32> {
     (0..MAX_CURVE_KEYS).map(|index| 100.0 * index as f32 / (MAX_CURVE_KEYS - 1) as f32).collect()
 }
 
@@ -117,6 +122,6 @@ pub fn merge_points(lists: &[Vec<f32>]) -> Vec<f32> {
     if points.len() <= MAX_CURVE_KEYS {
         return points;
     }
-    (0..MAX_CURVE_KEYS).map(|index| 100.0 * index as f32 / (MAX_CURVE_KEYS - 1) as f32).collect()
+    even_points()
 }
 

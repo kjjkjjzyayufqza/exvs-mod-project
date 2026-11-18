@@ -10,6 +10,7 @@
  * Mimo strom EXVS Mod Project tento kod neprenasej.
  */
 
+pub mod cli;
 pub mod content;
 pub mod edit;
 pub mod fhm;

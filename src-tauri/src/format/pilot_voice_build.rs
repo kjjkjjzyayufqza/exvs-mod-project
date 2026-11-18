@@ -18,7 +18,8 @@ use crate::format::fhm2d::{
 };
 use crate::format::pilot_voice_bank::{
     parse_bank, read_audio_tracks, track_length, walk_bank_sections, AudioTrack,
-    PilotVoiceBankDocument, CLOCK_MARKER,
+    PilotVoiceBankDocument, native_tone_clock_offset, native_tone_spans,
+    read_native_tone_record, read_native_bank_identity,
 };
 use crate::format::raw_path_id::{backup_orig, crc32_ieee};
 use crate::format::voice_order_json::{
@@ -45,8 +46,6 @@ const BINF_FIELDS: u32 = 3;
 const VANILLA_BANK_ID_LIMIT: u32 = 0x1_0000;
 /// A TONE name is a length byte that counts the NUL, so 254 characters at most.
 const MAX_CUE_NAME: usize = 254;
-/// `KPKP` lip-sync table header: magic, row count, row table offset, zero.
-const KPKP_TABLE_AT: u32 = 0x10;
 
 /// `{STEM}_01_ST_01`, the vanilla bank name and the name of the copied `.nus3audio`.
 pub fn pilot_voice_bank_name(stem: &str) -> String {
@@ -164,22 +163,7 @@ struct ToneRecord {
 impl ToneRecord {
     /// Offset of `n_samples` in `tail`, when this record carries a 48000 Hz mono clock.
     fn n_samples_at(&self) -> Result<Option<usize>, String> {
-        let hits: Vec<usize> = self
-            .tail
-            .windows(CLOCK_MARKER.len())
-            .enumerate()
-            .filter(|(_, window)| *window == CLOCK_MARKER)
-            .map(|(at, _)| at + CLOCK_MARKER.len())
-            .collect();
-        match hits.as_slice() {
-            [] => Ok(None),
-            [at] if at + 16 <= self.tail.len() => Ok(Some(*at)),
-            [_] => Err(format!(
-                "TONE {}: the clock runs past the record",
-                self.name
-            )),
-            _ => Err(format!("TONE {}: more than one 48000 Hz clock", self.name)),
-        }
+        native_tone_clock_offset(&self.tail, &self.name)
     }
 
     /// Same fields with another name; the name field keeps the engine's
@@ -199,15 +183,10 @@ impl ToneRecord {
 
 /// Live TONE records of a TONE payload. Removed slots are skipped.
 fn read_tone_records(tone: &[u8]) -> Result<Vec<ToneRecord>, String> {
-    let count = u32_at(tone, 0, "TONE count")? as usize;
-    let mut records = Vec::with_capacity(count);
-    for index in 0..count {
-        let offset = u32_at(tone, 4 + index * 8, "TONE table")? as usize;
-        let size = u32_at(tone, 8 + index * 8, "TONE table")? as usize;
-        let record = offset
-            .checked_add(size)
-            .and_then(|end| tone.get(offset..end))
-            .ok_or_else(|| format!("TONE record {index} is outside the section"))?;
+    let spans = native_tone_spans(tone)?;
+    let mut records = Vec::with_capacity(spans.len());
+    for (index, (offset, size)) in spans.into_iter().enumerate() {
+        let record = &tone[offset..offset + size];
         if let Some(parsed) =
             parse_tone_record(record).map_err(|err| format!("TONE record {index}: {err}"))?
         {
@@ -221,30 +200,12 @@ fn read_tone_records(tone: &[u8]) -> Result<Vec<ToneRecord>, String> {
 /// read signed mask words up to the first non-negative one, then the name.
 /// A name length of `0xFF` is the engine's null name: a removed slot, `None`.
 fn parse_tone_record(record: &[u8]) -> Result<Option<ToneRecord>, String> {
-    let mut at = 4;
-    loop {
-        let word = u32_at(record, at, "presence mask")? as i32;
-        at += 4;
-        if word >= 0 {
-            break;
-        }
-    }
-    let length = match record.get(at) {
-        None => return Err("record ends before its name".to_string()),
-        Some(0xFF) => return Ok(None),
-        Some(length) => usize::from(*length),
-    };
-    let field = (length + 4) & !3;
-    if length < 2 || at + field > record.len() || record[at + length] != 0 {
-        return Err("name field is malformed".to_string());
-    }
-    let name = std::str::from_utf8(&record[at + 1..at + length])
-        .map_err(|_| "name is not UTF-8".to_string())?
-        .to_string();
+    let layout = read_native_tone_record(record)?;
+    let Some(name) = layout.name else { return Ok(None); };
     Ok(Some(ToneRecord {
-        head: record[..at].to_vec(),
-        name,
-        tail: record[at + field..].to_vec(),
+        head: record[..layout.name_field_offset].to_vec(),
+        name: name.to_string(),
+        tail: layout.tail.to_vec(),
     }))
 }
 
@@ -333,18 +294,11 @@ pub fn rebuild_pilot_voice_bank(bank: &[u8], tracks: &[AudioTrack]) -> Result<Bu
 
 /// The bank name and id of a BINF payload that `build_binf` would write.
 fn parse_binf(binf: &[u8]) -> Result<(String, u32), String> {
-    if u32_at(binf, 0, "BINF")? != 0 || u32_at(binf, 4, "BINF")? != BINF_FIELDS {
+    let identity = read_native_bank_identity(binf)?;
+    if identity.reserved != 0 {
         return Err("BINF does not hold exactly a name and an id".to_string());
     }
-    let length = usize::from(*binf.get(8).ok_or("BINF ends before its name")?);
-    let id_at = 8 + ((length + 4) & !3);
-    if length < 2 || binf.len() != id_at + 4 || binf[8 + length] != 0 {
-        return Err("BINF name field is malformed".to_string());
-    }
-    let name = std::str::from_utf8(&binf[9..8 + length])
-        .map_err(|_| "BINF name is not UTF-8".to_string())?
-        .to_string();
-    Ok((name, u32_at(binf, id_at, "BINF id")?))
+    Ok((identity.name.to_string(), identity.id))
 }
 
 fn build_bank(
@@ -530,13 +484,7 @@ fn assemble_bank(sections: [(&[u8; 4], &[u8]); 6]) -> Result<Vec<u8>, String> {
 }
 
 /// File 1 of a vot pack with no rows. A cue with no row plays without mouth motion.
-pub fn empty_lip_sync() -> Vec<u8> {
-    let mut out = b"KPKP".to_vec();
-    out.extend(0u32.to_le_bytes());
-    out.extend(KPKP_TABLE_AT.to_le_bytes());
-    out.extend(0u32.to_le_bytes());
-    out
-}
+pub use super::kpkp::empty_lip_sync;
 
 /// One saved slot row. Its bank pack in dplcache can lend the shared bank sections.
 #[derive(Debug, Clone, Deserialize)]

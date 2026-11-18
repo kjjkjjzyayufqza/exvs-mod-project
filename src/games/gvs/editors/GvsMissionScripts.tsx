@@ -23,7 +23,9 @@ import { runOperation } from "../../ps4-common/activity";
 import { hex } from "../../ps4-common/format";
 import { useAsync } from "../../ps4-common/useAsync";
 import type { Ps4EditorContext } from "../../ps4-common/workspace/Ps4Workspace";
+import { confirmRepack, repackChangeLine } from "../../ps4-common/repackConfirm";
 import { effectiveModRoot } from "../../ps4-common/workspaceStore";
+import { exists } from "@tauri-apps/plugin-fs";
 import { gvsApi } from "../api";
 import { GVS_MSC_TAB, useGvsMscNav } from "../mscNav";
 import {
@@ -42,6 +44,7 @@ import { ViewSwitch } from "./ViewSwitch";
 /** Scene ID table rows opened as mission MSC workspaces. */
 export function GvsMissionScripts({ context }: { context: Ps4EditorContext }) {
   const { t } = useTranslation("gvs-workspace");
+  const { t: tc } = useTranslation("ps4-workspace");
   const workspace = useGvsStore((state) => state.workspace);
   const sourceRoot = useGvsStore((state) => state.sourceRoot);
   const modRoot = useGvsStore((state) => state.modRoot);
@@ -95,8 +98,19 @@ export function GvsMissionScripts({ context }: { context: Ps4EditorContext }) {
     try {
       const dir = await ensurePackage(row);
       if (!dir) return;
+      const root = effectiveModRoot(workspace, modRoot);
+      const targets = await gvsApi.repackTargets(dir, root);
+      const output = targets.modPath || targets.beside;
+      if (!output) throw new Error(t("modelEditor.modTargetMissing"));
+      const replacing = await exists(output).catch(() => false);
+      const accepted = await confirmRepack(tc, tc("package.repack"), {
+        pack: row.identity.label,
+        changes: repackChangeLine(tc, replacing),
+        output,
+      });
+      if (!accepted) return;
       const report = await runOperation("gvs", t("editors.mission.packing", { name: row.identity.label }), () =>
-        gvsApi.repack(dir, undefined, effectiveModRoot(workspace, modRoot)),
+        gvsApi.repack(dir, undefined, root, sourceRoot),
       );
       if (report) workspaceChanged();
     } finally {

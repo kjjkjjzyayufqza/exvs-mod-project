@@ -9,6 +9,7 @@ import {
   createCopyAsNewTypedParamEntry,
   createInitialEntryEditorMeta,
   filterTypedParamEntryRows,
+  isTypedEntryFieldKey,
   formatHexPreviewEditText,
   markEntryEditorMetaDirty,
   parseHexPreviewEditText,
@@ -49,6 +50,19 @@ describe("sortTypedParamFileByUnsignedEntryId", () => {
 })
 
 describe("paramEntryUtils", () => {
+  it("keeps GVS row provenance out of editable fields and hex layout", () => {
+    const data = createData([{ entryId: 10, _gvsSourceRow: 7, ammoCount: 12, damage: -2, speedRate: 1, bulletEffectHash: 1 }]);
+    expect(isTypedEntryFieldKey("_gvsSourceRow")).toBe(false);
+    const layout = buildTypedEntryFieldLayout(data, 0);
+    expect(layout?.map((field) => field.key)).toEqual(["ammoCount", "damage", "speedRate", "bulletEffectHash"]);
+    expect(data.entries[0]?._gvsSourceRow).toBe(7);
+  });
+  it("retains GVS source provenance for copies and clears it only for blank new rows", () => {
+    const entries = [{ entryId: 10, _gvsSourceRow: 7, damage: 80 }];
+    expect(createCopyAsNewTypedParamEntry(entries, 0)).toEqual({ entryId: 11, _gvsSourceRow: 7, damage: 80 });
+    expect(createBlankTypedParamEntry(entries, 0)).toEqual({ entryId: 11, _gvsSourceRow: null, damage: 0 });
+    expect(entries[0]?._gvsSourceRow).toBe(7);
+  });
   it("reads actionLabel then resourceLabel strings for list subtitles", () => {
     expect(
       readTypedEntryLabels({

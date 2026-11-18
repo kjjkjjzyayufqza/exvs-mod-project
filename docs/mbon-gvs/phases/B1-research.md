@@ -178,7 +178,7 @@ The chara path table for all 560 members is `B1-membership.md` in this directory
 
 - Decision: build. The split is a view beside the package. Identity pack only. A changed export file is an error. Card archives are not copied. `0556.bin` and `0557.bin` use the `OTHER` rule instead of blocking.
 - Reuse: `package::load_manifest`, `package::extract_package` in the test, `names::book` for the route, `table::FIELD_TABLE_MAGIC` for the field-table test, `ArchiveDraft::write_path` to write. Do not reimplement the archive writer. Do not call `repack_package` from pack. Do not port `mainEntry`.
-- Files to change: `src-tauri/crates/gvs/src/lib.rs` (module line only), new `src-tauri/crates/gvs/src/split_layout.rs`, `src-tauri/crates/gvs/src/bin/gvs_tool.rs` (subcommands `split-export` and `split-pack` only), new `src-tauri/crates/gvs/tests/split_layout_test.rs`, this note, `B1-membership.md`, `B1-implementation.md` after the test passes.
+- Files to change: `src-tauri/crates/gvs/src/lib.rs` (module line only), new `src-tauri/crates/gvs/src/split_layout.rs`, `src-tauri/crates/gvs/src/cli.rs` (subcommands `split-export` and `split-pack` only), new `src-tauri/crates/gvs/tests/split_layout_test.rs`, this note, `B1-membership.md`, `B1-implementation.md` after the test passes.
 - Files that stay untouched: `package.rs`, `model_bundle.rs`, `schema.rs`, `commands.rs`, `api.ts`, the frontend, `GvsUnitModelEditor.tsx`. No Tauri command in this package. The four `model-bundle-*` write arms stay as they are.
 - Invariants:
   - Export does not modify the package directory and does not delete `MODEL`, `ANIME`, or `AMMO_HITBOX_INFO`.

@@ -100,6 +100,13 @@ describe("decompileMscScript", () => {
       logPath: "E:/msc/unit/1.txt",
     });
   });
+
+  it("routes GVS decompile through its explicit type adapter", async () => {
+    await decompileMscScript({ inputPath: "E:/gvs/msc/0.bscex", outputPath: "E:/gvs/msc/0.c", logPath: "E:/gvs/msc/0.txt", packageType: "gvs" });
+    expect(invokeMock).toHaveBeenCalledWith("gvs_decompile_msc", {
+      inputPath: "E:/gvs/msc/0.bscex", outputPath: "E:/gvs/msc/0.c", logPath: "E:/gvs/msc/0.txt", type: "gvs",
+    });
+  });
 });
 
 describe("repackMscScript", () => {
@@ -126,6 +133,17 @@ describe("repackMscScript", () => {
     expect(commandCreateMock).not.toHaveBeenCalled();
     expect(JSON.stringify(invokeMock.mock.calls)).not.toContain("msclang.py");
     expect(JSON.stringify(invokeMock.mock.calls)).not.toContain("mscdec.py");
+  });
+
+  it.each([["0.c", "0.bscex"], ["1.c", "1.cscex"], ["2.c", "2.dscex"]] as const)("routes GVS %s through the manifest/stale-safe compiler", async (input, output) => {
+    await repackMscScript({ inputPath: `E:/gvs/msc/${input}`, outputPath: `E:/gvs/msc/${output}`, packageType: "gvs" });
+    expect(invokeMock).toHaveBeenCalledWith("gvs_compile_msc", { inputPath: `E:/gvs/msc/${input}`, outputPath: `E:/gvs/msc/${output}`, type: "gvs" });
+  });
+
+  it("propagates compiler failure so a caller cannot auto-repack an old binary", async () => {
+    invokeMock.mockRejectedValueOnce(new Error("invalid MSC source"));
+    await expect(repackMscScript({ inputPath: "E:/gvs/msc/2.c", outputPath: "E:/gvs/msc/2.dscex", packageType: "gvs" })).rejects.toThrow("invalid MSC source");
+    expect(invokeMock).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -195,6 +213,12 @@ describe("verifyMscRoundtrip", () => {
     expect(commandCreateMock).not.toHaveBeenCalled();
     expect(JSON.stringify(invokeMock.mock.calls)).not.toContain("msclang.py");
     expect(JSON.stringify(invokeMock.mock.calls)).not.toContain("mscdec.py");
+  });
+
+  it("verifies GVS bytes with the original native function-table slots", async () => {
+    const result = await verifyMscRoundtrip({ cFilePath: "E:/gvs/msc/2.c", packageType: "gvs" });
+    expect(invokeMock).toHaveBeenCalledWith("gvs_verify_msc_roundtrip_from_c", { cPath: "E:/gvs/msc/2.c", originalPath: "E:/gvs/msc/2.dscex", type: "gvs" });
+    expect(result.report.isMatch).toBe(true);
   });
 });
 

@@ -23,6 +23,9 @@ use ssbh_data::modl_data::{ModlData, ModlEntryData};
 use ssbh_data::prelude::SsbhData;
 use ssbh_data::skel_data::{BillboardType, BoneData, SkelData};
 
+#[path = "exvs2_json_cli/motion_add.rs"]
+mod motion_add;
+
 fn write_ssbh_fixture<T: SsbhData>(value: &T) -> Vec<u8> {
     let mut cursor = Cursor::new(Vec::new());
     value.write(&mut cursor).expect("write ssbh fixture");
@@ -300,6 +303,7 @@ fn characterparam_fixture_bytes() -> Vec<u8> {
         entries: vec![CharacterParamEntry {
             entry_id: 0,
             commands: HashMap::from([(UNIT_COST_VALUE_HASH, 300), (unknown_hash, 77)]),
+            strings: HashMap::new(),
         }],
         trailing_data: Vec::new(),
         source_entries_raw: Vec::new(),

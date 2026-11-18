@@ -325,6 +325,41 @@ fn validate_field_specs(field_specs: &[ParamFieldSpec]) -> Result<(), String> {
     validate_file_specs_kind_match_pool(EFFECT_PROJECT_COMMAND_POOL, field_specs)
 }
 
+fn is_all_u32_descriptor_variant(
+    header: &ParamBinaryHeader,
+    field_specs: &[ParamFieldSpec],
+) -> bool {
+    let expected = expected_field_specs();
+    header.commands_count as usize == expected.len()
+        && header.entry_size == min_entry_data_size_for_specs(&expected)
+        && field_specs.len() == expected.len()
+        && field_specs.iter().zip(&expected).all(|(actual, expected)| {
+            actual.hash == expected.hash
+                && actual.entry_offset == expected.entry_offset
+                && actual.flags == expected.flags
+                && actual.kind == 1
+        })
+}
+
+fn validate_table_field_specs(
+    header: &ParamBinaryHeader,
+    field_specs: &[ParamFieldSpec],
+    entry_count: usize,
+) -> Result<(), String> {
+    // Shipped empty tables retain this complete all-u32 descriptor layout.
+    // Preserve it verbatim; it does not define the types of a populated row.
+    if is_all_u32_descriptor_variant(header, field_specs) {
+        if header.entry_count != 0 || entry_count != 0 {
+            return Err(
+                "The all-kind-1 EffectProject descriptor variant is empty-only; explicitly choose the mixed EffectProject field specs before adding the first row"
+                    .to_string(),
+            );
+        }
+        return Ok(());
+    }
+    validate_field_specs(field_specs)
+}
+
 fn parse_entry_from_raw(
     raw: &[u8],
     field_specs: &[ParamFieldSpec],
@@ -344,7 +379,7 @@ fn entry_matches_raw(
 
 pub fn parse_effect_project(data: &[u8]) -> Result<EffectProjectData, String> {
     let file = read_param_binary(data)?;
-    validate_field_specs(&file.field_specs)?;
+    validate_table_field_specs(&file.header, &file.field_specs, file.entries_raw.len())?;
 
     let mut entries = Vec::with_capacity(file.entries_raw.len());
     for (i, raw) in file.entries_raw.iter().enumerate() {
@@ -364,7 +399,7 @@ pub fn parse_effect_project(data: &[u8]) -> Result<EffectProjectData, String> {
 
 pub fn build_effect_project(b: &EffectProjectData) -> Result<Vec<u8>, String> {
     if !b.field_specs.is_empty() {
-        validate_field_specs(&b.field_specs)?;
+        validate_table_field_specs(&b.header, &b.field_specs, b.entries.len())?;
     }
     let field_specs = if b.field_specs.is_empty() {
         expected_field_specs()
@@ -458,8 +493,10 @@ mod tests {
         }
         for candidate in candidates {
             if let Ok(bytes) = std::fs::read(&candidate) {
-                if parse_effect_project(&bytes).is_ok() {
-                    return candidate;
+                if let Ok(parsed) = parse_effect_project(&bytes) {
+                    if !parsed.entries.is_empty() {
+                        return candidate;
+                    }
                 }
             }
         }

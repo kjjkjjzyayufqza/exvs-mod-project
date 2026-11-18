@@ -1,28 +1,40 @@
+---
+name: fhm2d-format
+description: Inspect and repack OB FHM2D archives, validate character and motion trees, and handle stage extraction layouts and file-index remapping.
+---
+
 # FHM2D Binary Format — Pitfalls & Working Guide
 
 ## Overview
 
-FHM2D is a compressed archive format used by EXVS2 for bundling stage assets (models,
-textures, configs). This skill documents the binary layout, known pitfalls, and the
-correct approach for repacking and extracting stage files.
+FHM2D bundles stage, character, motion and other OB resources. Stage naming rules
+below apply to stages; character and motion root layouts have their own schemas.
+
+## Start from the supplied asset workspace
+
+When the user supplies unpacked assets and a structure sidecar, edit those assets.
+Do not repeat extraction merely to inspect a tree or verify a new pack. Respect an
+explicit request to keep the existing unpacked workspace. The checker below reads
+packed metadata without extracting payloads; payload identity can be checked in
+memory. Use an existing debug binary when its implementation has not changed.
 
 **Agent unpack CLI (preferred for terminal work):**
 
-- Binary: `fhm2d_extract` (`cargo build --bin fhm2d_extract`, debug only)
+- Binary: `fhm2d_tool extract` (`cargo build --bin fhm2d_tool`, debug only)
 - Spec: `docs/fhm2d-extract-cli.md`
 - Hub: `AGENTS.md` → CLI Tools → `fhm2d-extract`
 - **Artifact isolation (mandatory):** all agent extract outputs under
   repository-root `tmp/` (prefer `tmp/fhm2d-extract/<task>/`). Rule:
   `.cursor/rules/fhm2d-extract-artifacts.mdc`, custom-rules §7c.
 - Required flags: `--type` and `--layout folder|flat` (no silent defaults).
-- Do not use legacy `fhm2d_extract_folder` unless the user asks.
+- Do not use legacy `fhm2d_tool folder` unless the user asks.
 
 **Source files (under `src-tauri/`):**
 - `src/format/fhm2d.rs` — extraction (binary → in-memory files) + layout
 - `src/format/fhm2d_pack.rs` — repacking (structure JSON → binary)
 - `src/format/fhm2d_stage.rs` — stage rename (numbered folders → semantic names)
 - `src/fhm2d_extract_cli/` — agent CLI parse/run surface
-- `src/bin/fhm2d_extract.rs` — CLI entry
+- `src/bin/fhm2d_tool.rs` — CLI entry
 
 ## Binary Layout
 
@@ -46,12 +58,49 @@ A flat stream of tagged entries that encodes a tree:
 
 | Tag | Meaning |
 |-----|---------|
-| `Folder { name }` | Open a directory |
+| `Folder { folderCount, ... }` | Open a directory; count its direct children |
 | `Item { fileIndex, ... }` | A file reference inside the current folder |
-| `EndMark` | Close the current directory |
+| `EndMark { endMarkCount }` | Close that many directories, not always one |
 
 `fileIndex` in Items corresponds to the **packed index** (position in the body), NOT the
 logical/array index from the structure JSON.
+
+## Motion-tree failure: check closure positions before resource guesses
+
+`SubFileStructure` is the serialized flat tree. A correct-looking
+`SubFileParseStructure` does not repair a misplaced close in that stream.
+For OB motion, the root must contain three Folder groups. File-pool size,
+direct child counts and recursive descendant counts are different quantities.
+
+AGE-2's 2026-10-24 battle-entry crash put 28 copied motion Items after an
+`EndMark(2)` had already closed their group. Actual root/group children were
+31/390 while declarations said 3/418. Split the close around the new Items;
+do not make the wrong tree appear consistent by changing counts to 31/390.
+The native animation-load null dereference was evidence of this layout failure,
+not proof that the copied clip bytes or motion IDs were invalid.
+
+Use [tools/check_fhm2d_structure.py](../../../tools/check_fhm2d_structure.py):
+
+```text
+python tools/check_fhm2d_structure.py --motion <motion_structure.json> <candidate.fhm2d>
+python tools/check_fhm2d_structure.py <chara_structure.json> <candidate.fhm2d>
+```
+
+It checks direct counts, balanced closures, pool references, nonempty source
+files, flat/parsed agreement and the packed metadata. `--motion` also enforces
+the three-group root; do not apply that layout check to character/MSC packs.
+See [the checker guide](../../../docs/check-fhm2d-structure.md) and
+[the observed crash](../../../docs/agent-sessions/2026-10-24-age2-motion-load-crash.md).
+
+When verifying repacks, compare the ordered semantic tree with each Item's payload
+hash after file-index remapping. Packers may merge adjacent EndMark(1), EndMark(1)
+into EndMark(2); those adjacent forms are equivalent. A close moved across an Item
+is not equivalent. A payload-hash multiset alone cannot prove correct placement.
+
+Source logical `fileIndex` values may have gaps after editor imports. Resolve
+Items through the actual `SubFileData.fileIndex` map, not array positions or
+`range(len(pool))`. Allocate unused keys; don't renumber valid old references.
+`tree(entries, indices, errors)` takes the actual pool-index set.
 
 ## Pitfall #1: FileIndex Corruption After Type-Sorting
 
@@ -79,8 +128,10 @@ See: `build_file_index_remap()` and `remap_structure_file_indices()` in `fhm2d_p
 
 ### Verification
 
-Extract the repacked binary and verify every file's data matches the original by content
-hash. The test `repack_round_trip_data_integrity` does this for all 47 files.
+Verify every packed payload against its source by content hash and check the
+semantic Item placement. Use in-memory reads when extraction is unnecessary or
+the user requested the existing workspace. The test `repack_round_trip_data_integrity`
+does this for its 47-file fixture.
 
 ## Pitfall #2: Position-Based Folder Naming
 
@@ -173,13 +224,13 @@ write `__nust__.numatb` / `__maya__.numatb` to disk.
 When adding a complete SSBH model (numatb + numshb + numdlb + nusktb + ...) to an
 existing fhm2d:
 
-- [ ] Add entries to `SubFileData[]` in the structure JSON with sequential `fileIndex`
+- [ ] Add entries to `SubFileData[]` with unused logical `fileIndex` values
 - [ ] Add corresponding `SubFileStructure` tree entries (Folder/Item/EndMark)
-- [ ] Ensure Item `fileIndex` values match `SubFileData` array indices
+- [ ] Ensure Item `fileIndex` values resolve through `SubFileData.fileIndex`, including gaps
 - [ ] For **color-only** props: nust uses `vstgStandard_VertexColor`, not
       `vsngCharaBasic`; strip unused PBR texture rows (see Pitfall #4)
 - [ ] Repack with `repack_fhm2d_from_structure` — it handles type-sorting + remapping
-- [ ] Verify extraction round-trip: all files match by content hash
+- [ ] Verify packed payload identity and semantic tree after file-index remapping
 - [ ] Verify stage rename: `base`, `info`, `sky` are correctly identified by content
 
 ## Checklist: Modifying Stage Rename Logic
@@ -191,7 +242,8 @@ When changing folder classification or rename behavior:
 - [ ] Identify sky by numdlb model name pattern (contains "sky")
 - [ ] Identify base as the first model folder (after excluding info/sky/textures)
 - [ ] Run `repack_then_extract_folder_tree_is_correct` test
-- [ ] Run full `cargo test` to verify no regressions in the 190+ existing tests
+- [ ] Run the smallest affected semantic regression; use a full suite when requested.
+      MSC-coupled changes still require the applicable MSC domain gates.
 - [ ] Test with the real fhm2d binary at `E:\XB\解包\com\test\` if available
 
 ## Test Infrastructure

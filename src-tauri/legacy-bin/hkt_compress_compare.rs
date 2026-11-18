@@ -23,7 +23,7 @@
 //!   comparison.md            Markdown comparison table
 //!
 //! Usage:
-//!   cargo run --release --bin hkt_compress_compare -- [model.fbx] [out_dir]
+//!   cargo run --release --bin hkt_tool -- compress-compare [model.fbx] [out_dir]
 //!
 //! Defaults:
 //!   model   = d:\output\minecraft\slic\Stationary_Water.fbx
@@ -432,12 +432,14 @@ struct SourceInfo {
     fbx_to_ssbh_ms: u128,
 }
 
-fn main() {
-    let preview: Vec<String> = std::env::args().skip(1).collect();
+pub fn run_with_args(arguments: &[String]) {
+    let preview: Vec<String> = arguments.iter().cloned().collect();
     if app_lib::cli_attribution::is_help_request(&preview) {
-        app_lib::cli_attribution::print_help("Usage: hkt_compress_compare [model.fbx] [out_dir]");
+        app_lib::cli_attribution::print_help(
+            "Usage: hkt_tool compress-compare <model.fbx> <out_dir>",
+        );
     }
-    let mut args = std::env::args().skip(1);
+    let mut args = arguments.iter().cloned();
     let fbx = args
         .next()
         .map(PathBuf::from)

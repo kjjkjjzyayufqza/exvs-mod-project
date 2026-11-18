@@ -345,6 +345,7 @@ pub fn validate_unit_model_for_repack(
 
     validate_nuhlpb_files(&all_items, &data_by_index, json_dir, &mut errors);
     validate_legacy_root_files(&input.sub_file_data, json_dir, &mut summary, &mut warnings);
+    validate_shell_resource_indices(&forest, &data_by_index, json_dir, &mut errors);
 
     let mut model_ord = 0usize;
     for node in forest.iter() {
@@ -383,20 +384,18 @@ pub fn validate_unit_model_for_repack(
         );
     }
 
-    // The SHLL header count is NOT a per-model count: real packages declare one 0x20 entry per
-    // shader/material slot, so the value legitimately exceeds the model-group count (e.g. 0xABE08869
-    // declares 12 for 8 models). Surface a mismatch as an informational warning instead of blocking
-    // repack. Model add/remove never rewrites shl shader bindings (see decision #6); the operator
-    // edits shl manually when needed.
+    // SHLL declares shell registration entries, not models or material slots. Multiple shell
+    // entries may reference one model group (e.g. 0xABE08869 declares 12 for 8 models). Counts
+    // alone need not agree; the native per-entry resource indices are checked above instead.
     if let Some(shl_model_count) = summary.shl_declared_model_count {
         if shl_model_count < summary.model_count {
             warnings.push(format!(
-                "Legacy SHL declares only {shl_model_count} shader slots but the structure has {} model groups; the shell may be stale.",
+                "Legacy SHL declares only {shl_model_count} shell entries but the structure has {} model groups; the shell may be stale.",
                 summary.model_count
             ));
         } else if shl_model_count != summary.model_count {
             warnings.push(format!(
-                "SHL declares {shl_model_count} shader slots for {} model groups (shader slots are per-material, not per-model).",
+                "SHL declares {shl_model_count} shell entries for {} model groups (multiple shell entries may reference one model group).",
                 summary.model_count
             ));
         }
@@ -1351,6 +1350,127 @@ fn read_shl_model_count(path: &Path) -> Result<usize, String> {
     Ok(count)
 }
 
+#[derive(Clone, Copy)]
+struct ShellResourceCounts {
+    models: usize,
+    ragdolls: usize,
+    helpers: usize,
+    dynamic_bones: usize,
+}
+
+/// OB's shell constructor reads these vectors before testing optional resource pointers.
+/// In particular, an empty ragdoll vector is not equivalent to an existing null pair.
+/// This checks the native indices, not the contents or suitability of a ragdoll/physics asset.
+fn validate_shell_resource_indices(
+    forest: &[StructureNode],
+    data_by_index: &HashMap<i32, &InputSubFileData>,
+    json_dir: &Path,
+    errors: &mut Vec<UnitModelValidationError>,
+) {
+    for root in forest {
+        let entries = root.children();
+        let Some((_, shell_index, _, _, _)) = entries.get(1).and_then(StructureNode::item_attrs)
+        else {
+            continue;
+        };
+        let Some(file) = data_by_index.get(&shell_index) else {
+            continue;
+        };
+        let path = resolve_file_path(json_dir, &file.file_url);
+        let Ok(bytes) = fs::read(&path) else {
+            // Preserve the existing missing legacy-control-file warning policy.
+            continue;
+        };
+        if !bytes.starts_with(b"SHLL") && actual_ext(file) != ".shl" {
+            continue;
+        }
+        let shell = match crate::format::shl::parse_shl(&bytes) {
+            Ok(shell) => shell,
+            Err(error) => {
+                push_error(errors, "shl", None, error, Some(&path));
+                continue;
+            }
+        };
+        let mut counts = [0usize; 4];
+        let mut valid_layout = true;
+        for (target, (position, label)) in counts.iter_mut().zip([
+            (2, "models"),
+            (3, "ragdoll pairs"),
+            (5, "helper bones"),
+            (6, "dynamic bones"),
+        ]) {
+            match entries.get(position) {
+                Some(StructureNode::Folder { children, .. }) => *target = children.len(),
+                _ => {
+                    valid_layout = false;
+                    push_error(
+                        errors,
+                        "shl",
+                        None,
+                        format!("Shell resource root child {position} must be the {label} folder."),
+                        Some(&path),
+                    );
+                }
+            }
+        }
+        if valid_layout {
+            validate_shell_record_indices(
+                &shell,
+                ShellResourceCounts {
+                    models: counts[0],
+                    ragdolls: counts[1],
+                    helpers: counts[2],
+                    dynamic_bones: counts[3],
+                },
+                &path,
+                errors,
+            );
+        }
+    }
+}
+
+fn validate_shell_record_indices(
+    shell: &crate::format::shl::ShlFile,
+    counts: ShellResourceCounts,
+    path: &Path,
+    errors: &mut Vec<UnitModelValidationError>,
+) {
+    // OB 0x14062A3E0 dispatches each SHLL row; 0x14062A030 handles types 0/5.
+    // Type 2 and the second phase of type 6 also index helper/dynamic-bone vectors.
+    for (ordinal, row) in shell.records.iter().enumerate() {
+        let mut check = |resource: &str, offset: usize, index: u32, count: usize| {
+            if u64::from(index) >= count as u64 {
+                push_error(
+                    errors,
+                    "shl",
+                    None,
+                    format!(
+                        "Shell entry {ordinal} (modelId 0x{:08X}, type {}) has {resource} index {index} at +0x{offset:02X}, but the resource vector contains {count} entries.",
+                        row.model_id, row.model_type
+                    ),
+                    Some(path),
+                );
+            }
+        };
+        if row.model_type <= 6 {
+            check("model", 0x08, row.folder_index, counts.models);
+        }
+        if matches!(row.model_type, 0 | 5) {
+            check("ragdoll pair", 0x0c, row.unk1, counts.ragdolls);
+        }
+        if matches!(row.model_type, 0 | 2 | 5 | 6) {
+            check("helper bone", 0x10, row.slot_index, counts.helpers);
+        }
+        if matches!(row.model_type, 0 | 1 | 2 | 3 | 5 | 6) {
+            // parse_shl retains the complete row, including fields not yet exposed in its JSON.
+            // Do not rebuild the row to read +0x14: that would discard an authored nonzero index.
+            let raw = &shell.source_records_raw[ordinal];
+            let dynamic_index = u32::from_le_bytes(raw[0x14..0x18].try_into().unwrap());
+            check("dynamic bone", 0x14, dynamic_index, counts.dynamic_bones);
+        }
+    }
+}
+
 fn direct_item_nodes(node: &StructureNode) -> Vec<&StructureNode> {
     node.children()
         .iter()
@@ -1720,6 +1840,144 @@ mod tests {
         fs::write(&path, bytes).unwrap();
 
         assert_eq!(read_shl_model_count(&path).unwrap(), 3);
+    }
+
+    fn shell_index_fixture(words: [u32; 6]) -> crate::format::shl::ShlFile {
+        let mut bytes = vec![0u8; 0x30];
+        bytes[..4].copy_from_slice(b"SHLL");
+        bytes[4..8].copy_from_slice(&1u32.to_le_bytes());
+        bytes[12..16].copy_from_slice(&1u32.to_le_bytes());
+        for (index, word) in words.iter().enumerate() {
+            bytes[16 + index * 4..20 + index * 4].copy_from_slice(&word.to_le_bytes());
+        }
+        crate::format::shl::parse_shl(&bytes).unwrap()
+    }
+
+    fn shell_index_errors(
+        words: [u32; 6],
+        counts: ShellResourceCounts,
+    ) -> Vec<UnitModelValidationError> {
+        let mut errors = Vec::new();
+        validate_shell_record_indices(
+            &shell_index_fixture(words),
+            counts,
+            Path::new("fixture.shl"),
+            &mut errors,
+        );
+        errors
+    }
+
+    #[test]
+    fn native_shell_indices_reject_empty_vectors_and_exact_end_indices() {
+        let counts = ShellResourceCounts {
+            models: 1,
+            ragdolls: 1,
+            helpers: 1,
+            dynamic_bones: 1,
+        };
+        let row = [0x12345678, 0, 0, 0, 0, 0];
+        assert!(shell_index_errors(row, counts).is_empty());
+        for (field, label) in [
+            (2, "model"),
+            (3, "ragdoll pair"),
+            (4, "helper bone"),
+            (5, "dynamic bone"),
+        ] {
+            for bad_index in [1, u32::MAX] {
+                let mut invalid = row;
+                invalid[field] = bad_index;
+                let errors = shell_index_errors(invalid, counts);
+                assert_eq!(errors.len(), 1);
+                assert!(errors[0]
+                    .message
+                    .contains(&format!("{label} index {bad_index}")));
+            }
+        }
+        let errors = shell_index_errors(
+            row,
+            ShellResourceCounts {
+                ragdolls: 0,
+                dynamic_bones: 0,
+                ..counts
+            },
+        );
+        assert_eq!(errors.len(), 2);
+        assert!(errors
+            .iter()
+            .any(|error| error.message.contains("ragdoll pair index 0")));
+        assert!(errors
+            .iter()
+            .any(|error| error.message.contains("dynamic bone index 0")));
+    }
+
+    #[test]
+    fn native_shell_indices_follow_type_specific_consumers() {
+        let counts = ShellResourceCounts {
+            models: 1,
+            ragdolls: 0,
+            helpers: 0,
+            dynamic_bones: 1,
+        };
+        for shell_type in [1, 3] {
+            assert!(
+                shell_index_errors([7, shell_type, 0, u32::MAX, u32::MAX, 0], counts).is_empty()
+            );
+        }
+        assert!(shell_index_errors(
+            [7, 4, 0, u32::MAX, u32::MAX, u32::MAX],
+            ShellResourceCounts {
+                dynamic_bones: 0,
+                ..counts
+            }
+        )
+        .is_empty());
+        for shell_type in [0, 1, 2, 3, 5, 6] {
+            let errors = shell_index_errors(
+                [7, shell_type, 0, 0, 0, 0],
+                ShellResourceCounts {
+                    ragdolls: 1,
+                    helpers: 1,
+                    dynamic_bones: 0,
+                    ..counts
+                },
+            );
+            assert_eq!(errors.len(), 1, "type {shell_type}");
+            assert!(errors[0].message.contains("dynamic bone index 0"));
+        }
+        for shell_type in [2, 6] {
+            let errors = shell_index_errors([7, shell_type, 0, u32::MAX, 0, 0], counts);
+            assert_eq!(errors.len(), 1);
+            assert!(errors[0].message.contains("helper bone index 0"));
+        }
+    }
+
+    #[test]
+    fn native_shell_indices_accept_working_reference_packages_when_present() {
+        for filename in [
+            "900rshape_000exgmk2_006_structure.json",
+            "001gundam_013pgundm_001_structure.json",
+        ] {
+            let path = Path::new("E:/XB/mbon_test/source/002chara").join(filename);
+            if !path.is_file() {
+                eprintln!("SKIP: local reference {} is not present.", path.display());
+                continue;
+            }
+            let input = read_structure_json(&path).unwrap();
+            let mut errors = Vec::new();
+            let index = build_file_index_map(&input.sub_file_data, &mut errors);
+            let forest = parse_structure_forest(&input.sub_file_structure, &mut errors);
+            let shell_index = forest[0].children()[1].item_attrs().unwrap().1;
+            let shell_path =
+                resolve_file_path(path.parent().unwrap(), &index[&shell_index].file_url);
+            assert!(fs::read(&shell_path).unwrap().starts_with(b"SHLL"));
+            validate_shell_resource_indices(&forest, &index, path.parent().unwrap(), &mut errors);
+            assert!(
+                errors.is_empty(),
+                "{}: {}",
+                path.display(),
+                serde_json::to_string(&errors).unwrap()
+            );
+        }
     }
 
     #[test]

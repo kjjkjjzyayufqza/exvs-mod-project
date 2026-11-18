@@ -21,6 +21,7 @@ const MbonModdingPage = lazy(() => import("../games/mbon/MbonModdingPage"))
 const GvsWorkspacePage = lazy(() => import("../games/gvs/GvsWorkspacePage"))
 const GvsSinglePage = lazy(() => import("../games/gvs/pages/GvsSinglePage"))
 const GvsModdingPage = lazy(() => import("../games/gvs/GvsModdingPage"))
+const GvsUnitModelPage = lazy(() => import("../games/gvs/pages/GvsUnitModelPage"))
 
 // Menu items.
 export const RouterItems = [
@@ -100,6 +101,13 @@ export const RouterItems = [
         url: "/GvsModding",
         icon: Map,
         element: <GvsModdingPage />,
+        game: "gvs" as const,
+    },
+    {
+        title: "GVS Unit Model Editor",
+        url: "/GvsUnitModelEdit",
+        icon: Box,
+        element: <GvsUnitModelPage />,
         game: "gvs" as const,
     },
     {

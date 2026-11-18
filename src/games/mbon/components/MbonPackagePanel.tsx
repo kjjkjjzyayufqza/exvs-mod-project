@@ -18,6 +18,7 @@
 
 import { useDeferredValue, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { exists } from "@tauri-apps/plugin-fs";
 import { openPath } from "@tauri-apps/plugin-opener";
 import { FilePlus, FolderOpen, Hammer, PackageOpen, Save, ShieldCheck } from "lucide-react";
 import {
@@ -30,6 +31,7 @@ import {
 } from "../../ps4-common/components/Hud";
 import { VirtualList } from "../../ps4-common/components/VirtualList";
 import { baseName, formatBytes, matchesQuery, shortDigest } from "../../ps4-common/format";
+import { repackChangeLine } from "../../ps4-common/repackConfirm";
 import { usePackageActions } from "../../ps4-common/usePackageActions";
 import { effectiveModRoot } from "../../ps4-common/workspaceStore";
 import type { AsyncState } from "../../ps4-common/useAsync";
@@ -112,6 +114,18 @@ export function MbonPackagePanel({
     },
     onVerified: setVerify,
     onRepacked: workspaceChanged,
+    previewRepack: async (output) => {
+      if (!packageDir) return null;
+      const targets = await mbonApi.repackTargets(packageDir, effectiveModRoot(workspace, modRoot));
+      const dest = output?.trim() || targets.modPath || targets.beside;
+      if (!dest) return null;
+      const replacing = await exists(dest).catch(() => false);
+      return {
+        pack: data?.manifest.sourceName ?? baseName(packageDir),
+        changes: repackChangeLine(tc, replacing),
+        output: dest,
+      };
+    },
   });
 
   if (!packageDir) {

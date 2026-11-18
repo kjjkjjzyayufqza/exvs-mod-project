@@ -19,6 +19,7 @@
 //! | Recipe | `__nust__` shader | Source |
 //! | --- | --- | --- |
 //! | opaque | `vstgStandard_VertexColor` | color-only stage props (`docs/exvs-stage-numatb-simple-color.md`) |
+//! | cut-out | `vstgStandard_VertexColor` + `EnableTransparency` | `210stage210` red trees (alpha test, opaque pass) |
 //! | sky | `vsngSkydome` | `stage252`, `201stage201`, `210stage210` sky domes (no map fog tint) |
 //! | sky, blended | `vsngSkyTransparent` | `203stage203` sky caps |
 //! | blended | `vsngTransparent_BeforeEffect` | `203stage203` fog cards |
@@ -31,6 +32,8 @@ use std::path::Path;
 
 use serde_json::{json, Value};
 use ssbh_data::matl_data::{MatlData, MatlEntryData};
+
+use super::uv_scroll::UvScroll;
 
 /// How a NUD material composes with the frame.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -53,17 +56,28 @@ pub struct MaterialKey {
     pub sky: bool,
     /// The native SkyTransparent shaders have no vertex color input.
     pub vertex_opacity: bool,
+    /// MB texture scroll of the first UV set (`NU_VGM_TROLL0_*`), animated through the model's
+    /// material animation; the material then carries a `DiffuseUvTransform` to animate.
+    pub scroll: Option<UvScroll>,
 }
 
-/// NUD blend factors follow the Smash 4 NUD convention: destination 0 = Zero
-/// (opaque), 1 = OneMinusSrcAlpha, 2 = One; alpha test `2` enables a test.
+/// NUD blend factors follow the Smash 4 NUD convention (Smash-Forge `NudEnums`): destination
+/// 0 = Zero (opaque), 1 = OneMinusSrcAlpha, 2, 3 and 7 = One; alpha test `2` enables a test.
+/// Destination 3 is additive like 2: 34 MB and 34 MBON materials (source 1 / 5) use it.
 pub fn surface_of(src_factor: u16, dst_factor: u16, alpha_test: i8) -> Surface {
     match (src_factor, dst_factor) {
         (0, 0) if alpha_test != 0 => Surface::Cutout,
         (0, 0) => Surface::Opaque,
-        (_, 2) => Surface::Additive,
+        (_, 2 | 3 | 7) => Surface::Additive,
         _ => Surface::Blend,
     }
+}
+
+/// Whether the recipe of `key` carries a `DiffuseUvTransform` a material animation can drive:
+/// shipped stages scroll `vsngTransparent_BeforeEffect`, `vstgStandard_VertexColor` and the other
+/// standard shaders, never `vsngSkydome` / `vsngSkyTransparent` (no UV transform parameter).
+pub fn recipe_scrolls(key: &MaterialKey) -> bool {
+    key.scroll.is_some() && (!key.sky || key.vertex_opacity && key.surface != Surface::Opaque)
 }
 
 /// True when the NUD material reads its texture alpha as coverage. The
@@ -93,19 +107,30 @@ fn sampler(wrap_r: &str, border: [f32; 4]) -> Value {
     })
 }
 
-fn blend_state(source: &str, destination: &str, destination_alpha: &str) -> Value {
+fn blend_state(source: &str, destination: &str, source_alpha: &str, destination_alpha: &str) -> Value {
     json!({
         "param_id": "BlendState0",
         "data": {
             "source_color": source,
             "color_operation": "Add",
             "destination_color": destination,
-            "source_alpha": "One",
+            "source_alpha": source_alpha,
             "alpha_operation": "Add",
             "destination_alpha": destination_alpha,
             "alpha_sample_to_coverage": false
         }
     })
+}
+
+/// Blend state of a blended surface as shipped stages write it: alpha blending
+/// (`SourceAlpha`, `OneMinusSourceAlpha`; alpha One / OneMinusSourceAlpha) and additive
+/// (`SourceAlpha`, `One`) leaving the target alpha untouched (alpha Zero / One, e.g. the
+/// `206stage206` wave glare and foam).
+fn surface_blend_state(surface: Surface) -> Value {
+    match surface {
+        Surface::Additive => blend_state("SourceAlpha", "One", "Zero", "One"),
+        _ => blend_state("SourceAlpha", "OneMinusSourceAlpha", "One", "OneMinusSourceAlpha"),
+    }
 }
 
 fn identity_uv_transform() -> Value {
@@ -147,14 +172,14 @@ fn entry(label: &str, shader: &str, fields: Value) -> Result<MatlEntryData, Stri
 
 fn nust_entry(label: &str, key: &MaterialKey) -> Result<MatlEntryData, String> {
     let texture = texture_path(&key.texture);
-    let blended = matches!(key.surface, Surface::Blend | Surface::Additive | Surface::Cutout);
-    let destination = if key.surface == Surface::Additive { "One" } else { "OneMinusSourceAlpha" };
+    let blended = matches!(key.surface, Surface::Blend | Surface::Additive);
     if key.sky {
-        if blended {
+        // The native sky shaders have no alpha test; a sky cut-out blends.
+        if blended || key.surface == Surface::Cutout {
             if key.vertex_opacity {
                 return entry(label, "vsngTransparent_BeforeEffect", json!({
                     "textures": [{"param_id":"DiffuseMap","data":texture}],
-                    "blend_states":[blend_state("SourceAlpha",destination,"OneMinusSourceAlpha")],
+                    "blend_states":[surface_blend_state(key.surface)],
                     "uv_transforms":[identity_uv_transform()]
                 }));
             }
@@ -163,7 +188,7 @@ fn nust_entry(label: &str, key: &MaterialKey) -> Result<MatlEntryData, String> {
                 "vsngSkyTransparent",
                 json!({
                     "textures": [{"param_id": "DiffuseMap", "data": texture}],
-                    "blend_states": [blend_state("SourceAlpha", destination, "OneMinusSourceAlpha")]
+                    "blend_states": [surface_blend_state(key.surface)]
                 }),
             );
         }
@@ -182,23 +207,31 @@ fn nust_entry(label: &str, key: &MaterialKey) -> Result<MatlEntryData, String> {
             "vsngTransparent_BeforeEffect",
             json!({
                 "textures": [{"param_id": "DiffuseMap", "data": texture}],
-                "blend_states": [blend_state("SourceAlpha", destination, "OneMinusSourceAlpha")],
+                "blend_states": [surface_blend_state(key.surface)],
                 "uv_transforms": [identity_uv_transform()]
             }),
         );
     }
     // Shipped OB base and object materials receive unit and object shadows only
     // with `ReceiveShadow` (FeStandard 157 of 202, Blend2VC stage shaders all).
+    // A cut-out stays in the opaque pass and alpha-tests its texture, as the
+    // shipped `210stage210` trees do (`EnableTransparency`, no blend state).
+    let mut booleans = vec![
+        json!({"param_id": "UseBaseColorMap", "data": true}),
+        json!({"param_id": "ReceiveShadow", "data": true}),
+    ];
+    if key.surface == Surface::Cutout {
+        booleans.push(json!({"param_id": "EnableTransparency", "data": true}));
+    }
+    let uv_transforms = if recipe_scrolls(key) { vec![identity_uv_transform()] } else { Vec::new() };
     entry(
         label,
         "vstgStandard_VertexColor",
         json!({
             "textures": [{"param_id": "BaseColorMap", "data": texture}],
-            "booleans": [
-                {"param_id": "UseBaseColorMap", "data": true},
-                {"param_id": "ReceiveShadow", "data": true}
-            ],
-            "samplers": [sampler("Repeat", [0.0; 4])]
+            "booleans": booleans,
+            "samplers": [sampler("Repeat", [0.0; 4])],
+            "uv_transforms": uv_transforms
         }),
     )
 }
@@ -217,7 +250,7 @@ fn maya_entry(label: &str, key: &MaterialKey) -> Result<MatlEntryData, String> {
             ],
             "textures": [{"param_id": "DiffuseMap", "data": texture_path(&key.texture)}],
             "samplers": [sampler("ClampToEdge", [0.5, 0.5, 0.5, 1.0])],
-            "blend_states": [blend_state("One", "Zero", "Zero")],
+            "blend_states": [blend_state("One", "Zero", "One", "Zero")],
             "rasterizer_states": [{
                 "param_id": "RasterizerState0",
                 "data": {"fill_mode": "Solid", "cull_mode": cull, "depth_bias": 0.0}

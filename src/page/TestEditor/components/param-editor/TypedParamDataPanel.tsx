@@ -267,7 +267,7 @@ export function TypedParamDataPanel({
 
   const filteredKeys = useMemo(() => {
     if (!entry) return []
-    const all = Object.keys(entry)
+    const all = Object.keys(entry).filter((key) => key !== "_gvsSourceRow")
     if (!fieldSearch.trim()) return all
     const q = fieldSearch.trim().toLowerCase()
     return all.filter((k) => {
@@ -439,7 +439,7 @@ export function TypedParamDataPanel({
   }
 
   const addEntry = () => {
-    appendEntry(createBlankTypedParamEntry(data.entries, selectedEntryIndex), {
+    appendEntry(createBlankTypedParamEntry(data.entries, selectedEntryIndex, data.gvsEntryTemplate), {
       origin: "blank",
       isDirty: false,
     })
@@ -629,7 +629,7 @@ export function TypedParamDataPanel({
             {entry ? (
               <span className="flex min-w-0 flex-wrap items-center gap-1.5">
                 <span className="rounded-md border border-border/60 bg-background px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-muted-foreground">
-                  {formatHash(readTypedEntryId(entry, selectedEntryIndex))} · {t("list.fields", { count: Object.keys(entry).length })}
+                  {formatHash(readTypedEntryId(entry, selectedEntryIndex))} · {t("list.fields", { count: Object.keys(entry).filter((key) => key !== "_gvsSourceRow").length })}
                 </span>
                 <ParamEntryListBadges meta={entryEditorMeta[selectedEntryIndex]} />
                 {classFieldRoles ? (

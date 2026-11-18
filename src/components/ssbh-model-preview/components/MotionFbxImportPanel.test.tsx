@@ -20,14 +20,18 @@ vi.mock("@tauri-apps/api/path", () => ({
   }),
 }));
 vi.mock("sonner", () => ({ toast: { error: toastErrorMock, success: toastSuccessMock } }));
-vi.mock("@/store/configStore", () => ({
-  useConfigStore: (sel: (s: Record<string, unknown>) => unknown) =>
-    sel({
-      store: {},
-      getSetting: vi.fn(async () => undefined),
-      setSetting: vi.fn(async () => undefined),
+vi.mock("@/store/configStore", () => {
+  const state = {
+    store: {},
+    getSetting: vi.fn(async () => undefined),
+    setSetting: vi.fn(async () => undefined),
+  };
+  return {
+    useConfigStore: Object.assign((sel: (value: typeof state) => unknown) => sel(state), {
+      getState: () => state,
     }),
-}));
+  };
+});
 vi.mock("../MayaInspectorSection", () => ({
   MayaSection: ({ children, title }: { children: React.ReactNode; title: string }) => (
     <section aria-label={title}>{children}</section>

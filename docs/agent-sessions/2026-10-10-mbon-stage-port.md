@@ -7,7 +7,7 @@ it to the owner for the in-game test.
 ## Current truth
 
 * Report: `docs/mbon-gvs/stage-port.md` (formats, decisions, test plan).
-* Tool: `mbon_stage_port` (`src-tauri/src/mbon/stage_port/`); MBON readers
+* Tool: `mbon_tool stage-port` (`src-tauri/src/mbon/stage_port/`); MBON readers
   `exvs_mbon::{stage, vcl}`; NUD vertex-clump offset fixed in
   `exvs_mbon::nud`; NTP3 cube maps in `exvs_mbon::ntp3`.
 * Tests: `cargo test -p exvs_mbon` (the `package::named_extraction...` failure

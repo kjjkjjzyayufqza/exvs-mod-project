@@ -165,7 +165,8 @@ pub fn run_filter_manager_with_hko(
     input_path: &Path,
     output_path: &Path,
 ) -> Result<(), String> {
-    let temp_dir = std::env::temp_dir().join(format!("havok_convert_{}", std::process::id()));
+    // One folder per call: conversions run on parallel threads, and the folder is deleted afterwards.
+    let temp_dir = std::env::temp_dir().join(format!("havok_convert_{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(&temp_dir).map_err(|e| format!("Failed to create temp dir: {e}"))?;
 
     let hko_path = temp_dir.join("settings.hko");

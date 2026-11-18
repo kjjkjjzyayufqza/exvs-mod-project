@@ -20,8 +20,8 @@ crash after packing with Scene Editor.
 3. **Weak import assets** — Both `zzzz_import_*` folders have **0-byte
    `.jnttbl`**. Repack validation only checked file presence, not size.
 
-4. **Not a generic FHM2D repack defect** — `stage_texture_roundtrip_check` and
-   `mbon_stage_port rehearse` pass on extracted content; user file size matches
+4. **Not a generic FHM2D repack defect** — `asset_check stage-textures` and
+   `mbon_tool stage-port rehearse` pass on extracted content; user file size matches
    Scene Editor `repack_stage_fhm2d_preserving_shared_textures` (~339 MB).
 
 ## Evidence (local, gitignored)

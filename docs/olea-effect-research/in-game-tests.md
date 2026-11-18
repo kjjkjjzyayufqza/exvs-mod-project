@@ -86,7 +86,7 @@ All 62 other MB stages: objects re-ported (`docs/mbon-gvs/stage-port.md` 9.2c) a
 stages with `eff` lines, stage effects ported with the same `ale_port stage` inputs that
 reproduce African Desert byte for byte (`--common local-note/olea-research/mb/packs/FABAA98C_base.fhm
 --effect-names local-note/olea-research/mb/names/mb_effect_names_final.json`). Packed with the
-project's Rust packer (`mbon_stage_port rehearse`; same tree, file table and content as
+project's Rust packer (`mbon_tool stage-port rehearse`; same tree, file table and content as
 `compression.js` on African Desert, different compressed container), copied to
 `E:\XB\mod\001stage` and the game mod folder. Work folder and per-stage results:
 `local-note/stage-batch-20261011/objfix-20261019/` (`batch_check.json`, `prepare.json`,
@@ -115,10 +115,10 @@ for "slightly off", none is confirmed in game:
 | Item | Size | State |
 |---|---|---|
 | Effect appearance | all 184 EFFECT rows | converter visual rules never compared with an MB render (test 2: ~10% alike); `plan.md` B8 |
-| Rotation composition order | 23 multi-axis `obj` lines in 6 stages (a_baoa_qu, absolute_defense_line, african_desert, londenion, messiah, troya_station); 37 EFFECT rows carry a rotation | OB `VDK_ROTATION_*` order not traced (`stage-port.md` 10, item 6a); MB is Rz·Ry·Rx |
-| `obj` scale dropped | 480 `obj` lines in 18 stages have scale ≠ 1 | dropped because the MBON eboot ignores it; MB's own consumer never audited. EFFECT rows keep their scale (14 rows) |
-| Object programs | 883 `obj` lines with `pid` ≠ 0 | not ported: animated objects stay in their first pose (Archangel `pid 4`, fighters `pid 1`, falling buildings `pid 6`) |
-| Program-started effects | 80 `obj` lines name 22 effects in `pps` (break / program effects, e.g. `EFF_STAGE17_EXP_001` ×20) | not placed: no `eff` line, MB starts them from the object program |
+| Rotation composition order | 23 multi-axis `obj` lines in 6 stages (a_baoa_qu, absolute_defense_line, african_desert, londenion, messiah, troya_station); 37 EFFECT rows carry a rotation | closed 2026-11-15: OB, MB and MBON all compose Rz·Ry·Rx (X first); the angles are copied unchanged, which is right (`stage-port.md` 5.6). Only the Scene Editor drew them in the wrong order (fixed) |
+| `obj` scale dropped | 480 `obj` lines in 18 stages have scale ≠ 1 | closed 2026-11-15: MB ignores it as well (`0x6C7E10` obj branch), and OB ignores `VDK_SCALE_*` on OBJECT rows; dropping is faithful. EFFECT rows keep their scale (14 rows) |
+| Object programs | 883 `obj` lines with `pid` ≠ 0 | 2026-11-15: every animated kind of the 60 MB / MBON stages that have one is ported (`docs/mbon-gvs/stage-port.md` 5.5a): pid 1 loops, pid 4 plays once, pid 5 ping-pongs, the EXTREME blocks take their battle-start pose; playing objects lose their collision (OB rule). Falling buildings (`pid 6`) and other break programs stay static with the breakables |
+| Program-started effects | 80 `obj` lines name 22 effects in `pps` (break / program effects, e.g. `EFF_STAGE17_EXP_001` ×20) | 2026-11-15: MB posts them only from object programs on a break event (pid 2 / 3 when every hit part is destroyed; pid 6 on a part-break flag; pid 100 debris), never at load or on a timer (`research-log.md` session 15). They need the breakables port; placing them as EFFECT rows would be wrong |
 | Breakables | every `dur ORDINARY` kind | one unbreakable model of the intact NUDs; OB uses before / after / break folders and `VDK_HITPOINT` |
 | Two tanks missing (African Desert) | test 3 report | static data has all eight; location not given yet |
 
@@ -188,3 +188,37 @@ Ranked by how many placements they touch:
 - Decide per finding whether it is a converter rule to fix, an OB limit to approximate
   differently, or a loss to accept (owner's direction: minimal-change port, mixed result
   accepted).
+
+## Delivery 2026-11-04 (session 13 audit, awaiting the owner's test)
+
+Offline only, no game run. Delivered to `E:\XB\mod` / `E:\XB\mbon_test` and the game mod folder:
+
+| Pack | MD5 | Content |
+|---|---|---|
+| all 155 stages (MB 63, MBON 42, Force 50) | per stage, 155 / 155 equal to the build | stage effects with UNORM textures and the fixed sphere / ring / box spawn shapes; MBON 17 stages now carry stage effects; base collision tagged by surface kind (water 0x8000, sand 0x6000); 111 material UV animations in 85 stages (MB texture scroll); additive alpha and NUD destination 3 fixed (`docs/mbon-gvs/stage-port.md` §12) |
+| `0x1587139A.fhm2d` | `7948d55bca01c8bcddfdd79773fb8229` | boot common effect pack: MB shared pack and MBON common effects re-ported (346 textures, all UNORM) |
+| `0x52146EC6.fhm2d` (Extreme Gundam Mk-II effects) | `35f3535dc41ec6ed22d07de106f4592b` | 107 spawn blocks merged, 24 textures UNORM, calibrations kept |
+| `0xD6FF96C3.fhm2d` (Perfect Gundam effects) | `31e55d91d6074dd24abf8707e9ab550f` | 22 spawn blocks merged, 10 textures UNORM |
+
+Backups: stages `local-note/stage-batch/work/backups/20261104-214131`, boot pack
+`local-note/stage-effects-test/backup-20261104-deploy`, MB shared tree files
+`local-note/stage-effects-test/backup-20261104-mbshared`, unit packs `<unit>/effect-fix-20261104/backup`.
+
+What to look at: smoke / sand / dust spread over their volume instead of one bright point; colours
+no longer washed out or over-bright; MBON stage effects present; water / smoke / cloud textures
+scrolling (direction unverified); splashes on water surfaces; Mk-II sword dark smoke along the blade.
+
+## Deliveries 2026-11-13 and 2026-11-15 (sessions 14 and 15, offline)
+
+| Pack | MD5 | Content |
+|---|---|---|
+| 8 stages with a scaled `eff` line (MB / MBON Satellite Io, Africa Tower, A Baoa Qu, Absolute Defense Line) | per stage, equal to the build | world-space particles no longer carry EFX `0x200000`: the Io fire (scale 200) stays 275 × 175 units instead of filling the sky |
+| `0x1587139A.fhm2d` | `b52dd5fef00aebeec9575b597b86a511` | the same rule for the MB shared and MBON common effects (1,050 blocks in 157 EFXBN, nothing else changed); Africa Tower's assist flashes (scale 50) keep their 25 / 10-unit size |
+
+Backups: stages `local-note/stage-batch/work/backups/20261113-012017`, boot pack
+`local-note/stage-effects-test/backup-20261115-deploy`, MB shared tree files
+`local-note/stage-effects-test/backup-20261115-mbshared`.
+
+What to look at: Satellite Io fires sized like the other stage fires; Africa Tower flashes small and
+spread over the tower area; MBON unit weapons that call common effects with a scale (muzzles, hits)
+now at MBON size.

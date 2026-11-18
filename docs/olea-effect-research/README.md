@@ -70,6 +70,7 @@ file names, which makes it useful for naming, not for field layout (see `researc
 | Converter | `ale_port` built; the whole MB corpus converts and passes the static gates; in-game test pending | `converter-design.md` §8, `plan.md` Phase B |
 | Stage effects | MB `eff` placements → OB EFFECT rows + stage effect folder `0/1` (`ale_port stage`); all 24 MB stages with `eff` lines delivered (184 rows) | `converter-design.md` §9, `aleo-runtime.md` §5a, `aleo-to-efxbn.md` §8a |
 | In-game result | all 63 MB stages load (objects fixed in session 9); owner: placements and effects about 70% right, some still slightly off; effect likeness rated about 10% in test 2, visual conversion never compared with an MB render | `in-game-tests.md` (test 4, open items) |
+| PS Vita IBMB format (EXVS-Force) | container, node tree, pointer fix-up, pools, global params, schedule block decoded; 445 / 445 files parse with every byte claimed; per-type scalar words and curve targets still unnamed | `ibmb-format.md`, `local-note/force-unit-port/tools/ibmb.py` |
 
 ## Sources
 

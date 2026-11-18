@@ -11,6 +11,8 @@
 import { useCallback, useMemo, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
+import { mergeImportedNumdlbRows, siblingNumdlbPath } from "./copyNumatbProfilesJson";
+import type { NumdlbMappingRow } from "./daeSsbhTypes";
 import type { NumdlbEditorWindowSession } from "./NumdlbEditorModalWindow";
 import {
   cloneNumdlbReadResult,
@@ -63,6 +65,19 @@ import type { VernierEditorWindowSession } from "./VernierEditorModalWindow";
 import { cloneVernierData, isVernierDraftDirty } from "./vernierEditorUtils";
 import { vernierReadFile, vernierWriteFile, type TypedParamFile } from "./vernierIoService";
 
+function modelFolderStem(filePath: string): { dir: string; stem: string } {
+  const normalized = filePath.replace(/\\/g, "/");
+  const slash = normalized.lastIndexOf("/");
+  const dir = (slash >= 0 ? normalized.slice(0, slash) : "").toLowerCase();
+  const baseName = slash >= 0 ? normalized.slice(slash + 1) : normalized;
+  const stem = baseName
+    .replace(/\.(?:numatb|numdlb)$/i, "")
+    .replace(/_m\d+(?=__(?:maya|nust)__$)/i, "")
+    .replace(/__(?:maya|nust)__$/i, "")
+    .toLowerCase();
+  return { dir, stem };
+}
+
 export type SsbhEditorKind = "numdlb" | "numatb" | "nuhlpb" | "jnttbl" | "shl" | "vernier";
 
 /**
@@ -86,6 +101,12 @@ export type SsbhFileEditorGuard = { sessionId: string; action: "close" | "reload
 export interface UseSsbhFileEditorSessionsOptions {
   /** Called after ANY editor saves successfully, with the saved file's path. */
   onSaved?: (savedPath: string) => void;
+  /** Explicit host codecs keep container-specific writes out of the default EXVS2 path. */
+  writeNumdlb?: typeof ssbhWriteNumdlbMapping;
+  writeNuhlpb?: typeof ssbhWriteNuhlpb;
+  writeNumatb?: typeof ssbhTemplateWriteNumatb;
+  /** Container adapters can atomically commit the loaded material profiles together. */
+  writeNumatbBatch?: (documents: { path: string; document: MatlDataJson }[]) => Promise<void>;
   allowBodylessShl?: boolean;
   writeShl?: (filePath: string, file: ShlFileData) => Promise<void>;
 }
@@ -160,6 +181,8 @@ async function loadNumatbProfileBundle(
 }
 
 export function useSsbhFileEditorSessions(options: UseSsbhFileEditorSessionsOptions = {}) {
+  const codecRef = useRef(options);
+  codecRef.current = options;
   const onSavedRef = useRef(options.onSaved);
   onSavedRef.current = options.onSaved;
   const allowBodylessShlRef = useRef(options.allowBodylessShl === true);
@@ -172,6 +195,7 @@ export function useSsbhFileEditorSessions(options: UseSsbhFileEditorSessionsOpti
   const numdlbZIndexRef = useRef(1000);
   const numdlbSessionsRef = useRef(numdlbSessions);
   numdlbSessionsRef.current = numdlbSessions;
+  const pendingNumdlbImportsRef = useRef(new Map<string, readonly NumdlbMappingRow[]>());
   const [numdlbGuard, setNumdlbGuard] = useState<SsbhFileEditorGuard>(null);
 
   /**
@@ -218,11 +242,11 @@ export function useSsbhFileEditorSessions(options: UseSsbhFileEditorSessionsOpti
     const normalized = normalizePathKey(filePath);
     setNumdlbSessions((prev) => {
       const existing = prev.find((s) => normalizePathKey(s.filePath) === normalized);
-      if (existing) {
+      if (existing && (existing.draftData || existing.loading)) {
         const nextZ = ++numdlbZIndexRef.current;
         return prev.map((s) => (s.id === existing.id ? { ...s, zIndex: nextZ } : s));
       }
-      const id = crypto.randomUUID();
+      const id = existing?.id ?? crypto.randomUUID();
       const nextZ = ++numdlbZIndexRef.current;
       const newSession: NumdlbEditorWindowSession = {
         id,
@@ -239,6 +263,11 @@ export function useSsbhFileEditorSessions(options: UseSsbhFileEditorSessionsOpti
         .then((data) => {
           const base = cloneNumdlbReadResult(data);
           const draft = cloneNumdlbReadResult(data);
+          const pending = pendingNumdlbImportsRef.current.get(normalized);
+          if (pending) {
+            pendingNumdlbImportsRef.current.delete(normalized);
+            draft.entries = mergeImportedNumdlbRows(draft.entries, pending);
+          }
           setNumdlbSessions((p) =>
             p.map((s) =>
               s.id === id
@@ -253,11 +282,14 @@ export function useSsbhFileEditorSessions(options: UseSsbhFileEditorSessionsOpti
           });
         })
         .catch((err) => {
+          pendingNumdlbImportsRef.current.delete(normalized);
           setNumdlbSessions((p) =>
             p.map((s) => (s.id === id ? { ...s, loading: false, loadError: String(err) } : s)),
           );
         });
-      return [...prev, newSession];
+      return existing
+        ? prev.map((session) => (session.id === existing.id ? newSession : session))
+        : [...prev, newSession];
     });
   }, [loadNumdlbMaterialOptions]);
 
@@ -267,6 +299,41 @@ export function useSsbhFileEditorSessions(options: UseSsbhFileEditorSessionsOpti
       return prev.map((s) => (s.id === sessionId ? { ...s, zIndex: nextZ } : s));
     });
   }, []);
+
+  const importNumdlbRowsForNumatb = useCallback(async (numatbFilePath: string, rows: readonly NumdlbMappingRow[]) => {
+    const target = modelFolderStem(numatbFilePath);
+    const openSessions = numdlbSessionsRef.current.filter((session) => {
+      if (!session.draftData) return false;
+      const stem = modelFolderStem(session.filePath);
+      return stem.dir === target.dir && stem.stem === target.stem;
+    });
+    if (openSessions.length > 0) {
+      const openIds = new Set(openSessions.map((session) => session.id));
+      setNumdlbSessions((prev) =>
+        prev.map((session) => {
+          if (!openIds.has(session.id) || !session.draftData) return session;
+          return {
+            ...session,
+            draftData: {
+              ...session.draftData,
+              entries: mergeImportedNumdlbRows(session.draftData.entries, rows),
+            },
+          };
+        }),
+      );
+      return openSessions.length;
+    }
+
+    const numdlbPath = siblingNumdlbPath(numatbFilePath);
+    try {
+      await ssbhReadNumdlbMapping(numdlbPath);
+    } catch (error) {
+      throw new Error(`Could not read numdlb "${numdlbPath}": ${String(error)}`);
+    }
+    pendingNumdlbImportsRef.current.set(normalizePathKey(numdlbPath), rows);
+    openNumdlbSession(numdlbPath);
+    return 1;
+  }, [openNumdlbSession]);
 
   const updateNumdlbDraft = useCallback((sessionId: string, next: NumdlbReadResult) => {
     setNumdlbSessions((prev) =>
@@ -287,7 +354,7 @@ export function useSsbhFileEditorSessions(options: UseSsbhFileEditorSessionsOpti
     const path = snapshot.filePath;
     setNumdlbSessions((prev) => prev.map((x) => (x.id === sessionId ? { ...x, saving: true } : x)));
     try {
-      await ssbhWriteNumdlbMapping({
+      await (codecRef.current.writeNumdlb ?? ssbhWriteNumdlbMapping)({
         filePath: path,
         modelName: draft.modelName,
         skeletonFileName: draft.skeletonFileName,
@@ -470,7 +537,7 @@ export function useSsbhFileEditorSessions(options: UseSsbhFileEditorSessionsOpti
     const path = snapshot.filePath;
     setNuhlpbSessions((prev) => prev.map((x) => (x.id === sessionId ? { ...x, saving: true } : x)));
     try {
-      await ssbhWriteNuhlpb({
+      await (codecRef.current.writeNuhlpb ?? ssbhWriteNuhlpb)({
         filePath: path,
         majorVersion: draft.majorVersion,
         minorVersion: draft.minorVersion,
@@ -895,10 +962,21 @@ export function useSsbhFileEditorSessions(options: UseSsbhFileEditorSessionsOpti
         : { maya: null, nust: path });
     setNumatbSessions((prev) => prev.map((x) => (x.id === sessionId ? { ...x, saving: true } : x)));
     try {
+      if (codecRef.current.writeNumatbBatch) {
+        const documents: { path: string; document: MatlDataJson }[] = [];
+        for (const profile of ["maya", "nust"] as const) {
+          const file = draft[`${profile}File`];
+          const profilePath = profilePaths[profile];
+          if (profilePath && (file.entries.length > 0 || snapshot.baseData?.[`${profile}File`].entries.length)) {
+            documents.push({ path: profilePath, document: ensureMatlDataSerdeFields(file) });
+          }
+        }
+        await codecRef.current.writeNumatbBatch(documents);
+      } else {
       const writes: Promise<void>[] = [];
       if (profilePaths.maya && draft.mayaFile.entries.length > 0) {
         writes.push(
-          ssbhTemplateWriteNumatb(
+          (codecRef.current.writeNumatb ?? ssbhTemplateWriteNumatb)(
             profilePaths.maya,
             ensureMatlDataSerdeFields(draft.mayaFile),
           ),
@@ -906,13 +984,14 @@ export function useSsbhFileEditorSessions(options: UseSsbhFileEditorSessionsOpti
       }
       if (profilePaths.nust && draft.nustFile.entries.length > 0) {
         writes.push(
-          ssbhTemplateWriteNumatb(
+          (codecRef.current.writeNumatb ?? ssbhTemplateWriteNumatb)(
             profilePaths.nust,
             ensureMatlDataSerdeFields(draft.nustFile),
           ),
         );
       }
       await Promise.all(writes);
+      }
       const savedBundle = cloneNumatbBundle(draft);
       setNumatbSessions((prev) =>
         prev.map((s) =>
@@ -1498,6 +1577,7 @@ export function useSsbhFileEditorSessions(options: UseSsbhFileEditorSessionsOpti
       onDraftChange: updateNumatbDraft,
       onSave: saveNumatbSession,
       onReset: resetNumatbSession,
+      onImportNumdlbRows: importNumdlbRowsForNumatb,
       guard: numatbGuard,
       onGuardOpenChange: (open: boolean) => {
         if (!open) setNumatbGuard(null);

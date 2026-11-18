@@ -677,6 +677,17 @@ pub async fn write_effect_efxbn_file(
 }
 
 #[tauri::command]
+pub async fn structure_should_use_effect_folder_repack(
+    structure_json_path: String,
+) -> Result<bool, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        effect_folder::structure_should_use_effect_folder_repack(&structure_json_path)
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))?
+}
+
+#[tauri::command]
 pub async fn validate_effect_folder_for_repack(
     effect_root: String,
     structure_json_path: Option<String>,

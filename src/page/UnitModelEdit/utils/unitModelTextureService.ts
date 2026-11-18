@@ -22,6 +22,8 @@ export interface UnitModelTextureEntry {
   numatbReferenceCount: number;
   referencedBy: string[];
   canRemove: boolean;
+  /** Retained stock payload whose format cannot use the active editor codec. */
+  unsupportedReason?: string;
 }
 
 export interface UnitModelTextureInventory {

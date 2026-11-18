@@ -39,6 +39,10 @@ pub struct StageOptions {
     pub stage_dir: PathBuf,
     /// Replace effects installed earlier (the effect folder and the EFFECT rows).
     pub replace: bool,
+    /// The shared prefix the common pack was published under (MBON: `mbon`, the OB common pack
+    /// registry of `mbon_common_effects.py`); `None` for MB, whose common files are the MB shared
+    /// pack and the OB common swaps.
+    pub shared_prefix: Option<String>,
 }
 
 /// One `eff` line, numbers kept as written.
@@ -234,10 +238,15 @@ pub fn install_stage(options: &StageOptions) -> Result<StageReport, String> {
         None => BTreeMap::new(),
     };
     let mut extra_names = BTreeMap::new();
+    // Effect id of each placed effect: its own stem, or the stem the shared pack publishes it under.
+    let mut placed_ids: BTreeMap<u32, String> = BTreeMap::new();
+    let resolver = Resolver::new(Role::Unit, &pack, &common, options.shared_prefix.as_deref())?;
     for placement in &placements {
-        let hash = crc(&placement.effect.to_ascii_uppercase());
+        let upper = placement.effect.to_ascii_uppercase();
+        let hash = crc(&upper);
         if pack_effects.contains_key(&hash) {
-            extra_names.insert(hash, placement.effect.to_ascii_uppercase());
+            extra_names.insert(hash, upper.clone());
+            placed_ids.insert(hash, upper);
         } else if common_effects.contains_key(&hash) {
             // The shared pack was converted with the dictionary; its stem must be this name.
             if !names.get(&hash).is_some_and(|name| name.eq_ignore_ascii_case(&placement.effect)) {
@@ -246,6 +255,7 @@ pub fn install_stage(options: &StageOptions) -> Result<StageReport, String> {
                     placement.name, placement.effect
                 ));
             }
+            placed_ids.insert(hash, resolver.shared_stem(&upper.to_ascii_lowercase())?.to_ascii_uppercase());
         } else {
             return Err(format!("placement {} names {}, which neither the stage pack nor the common pack holds", placement.name, placement.effect));
         }
@@ -258,12 +268,12 @@ pub fn install_stage(options: &StageOptions) -> Result<StageReport, String> {
         common: Some(options.common.clone()),
         effect_names: options.effect_names.clone(),
         extra_names,
+        shared_prefix: options.shared_prefix.clone(),
         output: options.staging.clone(),
     })?;
     let staged_textures: BTreeSet<&str> =
         manifest.textures.iter().filter(|entry| entry.file.is_some()).map(|entry| entry.stem.as_str()).collect();
     let staged_models: BTreeSet<&str> = manifest.models.iter().filter(|entry| entry.file.is_some()).map(|entry| entry.stem.as_str()).collect();
-    let resolver = Resolver::new(Role::Unit, &pack, &common)?;
 
     let mut variants = Vec::new();
     let pairs: BTreeSet<(String, u32)> =
@@ -309,7 +319,7 @@ pub fn install_stage(options: &StageOptions) -> Result<StageReport, String> {
         let effect_id = if placement.interval > 0 {
             variant_stem(&placement.effect, placement.interval).to_ascii_uppercase()
         } else {
-            placement.effect.to_ascii_uppercase()
+            placed_ids[&crc(&placement.effect.to_ascii_uppercase())].clone()
         };
         rows.push(effect_row(placement, &effect_id));
         placed.push(PlacedRow { name: placement.name.clone(), effect_id, time_offset: placement.delay, interval: placement.interval });

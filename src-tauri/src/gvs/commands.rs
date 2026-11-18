@@ -310,8 +310,8 @@ pub async fn gvs_package_view(package: String) -> Result<GvsPackageView, String>
     .await
 }
 
-/// Where a repack goes without an explicit output: the mod folder
-/// (`archives/XX/HASH.bin`) when one is set, beside the package otherwise.
+/// Where a repack goes without an explicit output: `<mod>/XX/HASH.bin` when a
+/// mod folder is set, beside the package otherwise.
 fn default_output(package_dir: &Path, mod_root: Option<&str>) -> Result<PathBuf, String> {
     let mod_root = mod_root.filter(|path| !path.trim().is_empty()).map(Path::new);
     let targets = package::repack_targets(package_dir, mod_root).map_err(String::from)?;
@@ -319,14 +319,30 @@ fn default_output(package_dir: &Path, mod_root: Option<&str>) -> Result<PathBuf,
 }
 
 #[tauri::command]
-pub async fn gvs_repack(package: String, output: Option<String>, mod_root: Option<String>) -> Result<RepackReport, String> {
+pub async fn gvs_repack(
+    package: String,
+    output: Option<String>,
+    mod_root: Option<String>,
+    source_root: Option<String>,
+) -> Result<RepackReport, String> {
     blocking(move || {
         let dir = PathBuf::from(package);
+        let mod_root_path = mod_root.as_deref().filter(|path| !path.trim().is_empty()).map(PathBuf::from);
+        let source_root_path = source_root
+            .as_deref()
+            .filter(|path| !path.trim().is_empty())
+            .map(PathBuf::from);
         let output = match output.filter(|path| !path.trim().is_empty()) {
             Some(output) => PathBuf::from(output),
             None => default_output(&dir, mod_root.as_deref())?,
         };
-        package::repack_package(&dir, &output).map_err(String::from)
+        package::repack_package_with(
+            &dir,
+            &output,
+            source_root_path.as_deref(),
+            mod_root_path.as_deref(),
+        )
+        .map_err(String::from)
     })
     .await
 }

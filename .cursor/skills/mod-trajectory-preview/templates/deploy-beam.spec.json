@@ -1,0 +1,90 @@
+{
+  "title": "浮游炮射出、停留、照射（模板：deploy）",
+  "subtitle": "挂点是示意值；正式使用时换成模型骨骼的位置。坐标 = [右, 上, 前]，以脚底为原点；时间单位是帧（60 帧 = 1 秒）。",
+  "scene": {
+    "fps": 60,
+    "unit_height": 18,
+    "facing_height": 12,
+    "facing_length": 30,
+    "enemy": [0, 10, 150],
+    "skeleton": null,
+    "unit_motion": null,
+    "body_spin": null,
+    "enemy_motion": null
+  },
+  "figure": {
+    "columns": "options",
+    "views": ["chase", "top", "side"],
+    "frames": [60],
+    "option": null,
+    "trail": 40,
+    "stat_frames": 300,
+    "arrow_scale": 3,
+    "extent": "auto",
+    "panel_inches": 6,
+    "dpi": 80,
+    "column_title": "{label}",
+    "view_titles": {
+      "chase": "玩家身后看（第 {frame} 帧）",
+      "top": "俯视（上 = 朝向）",
+      "side": "右侧看（右 = 朝向）"
+    },
+    "stats_line": "最低 {lowest:.1f}　最高 {highest:.0f}　最远水平 {reach:.0f}"
+  },
+  "options": {
+    "A": {
+      "label": "A 身侧扇形\n右臂 7 基飞到右上方排成拱形，停 90 帧照射敌人，然后回收；离开挂点期间尾部喷气",
+      "movement": null,
+      "events": [],
+      "groups": [
+        {"kind": "deploy", "name": "右臂 7 基", "color": "#2e86ab", "closest": false,
+         "count": 7,
+         "anchors": {"line": {"from": [7, 13, 0], "to": [10, 6, 2]}},
+         "slots": {"around": "unit", "follow": true,
+                   "ring": {"center": [16, 14, 8], "radius": 10, "plane": "facing", "arc": [-90, 90], "spin": 0}},
+         "rounds": null, "launch": {"start": 0, "stagger": 2},
+         "move": {"model": "ease", "frames": 18},
+         "hold": 90, "after_hold": "return", "return_move": {"model": "ease", "frames": 18},
+         "beam": {"start": 6, "frames": 60, "target": "enemy", "length": 400, "shots": 1, "every": null, "aim": "track", "sweep": null, "blast": null},
+         "jet": {"start": 0.5, "length": 3, "body": 4},
+         "dock_flip": null}
+      ]
+    },
+    "B": {
+      "label": "B 飞到敌人身边\n7 基以每帧 7 直线飞到敌人周围的圆环，环每帧转 2°，停 120 帧后消失",
+      "movement": null,
+      "events": [],
+      "groups": [
+        {"kind": "deploy", "name": "右臂 7 基", "color": "#e4572e", "closest": false,
+         "count": 7,
+         "anchors": {"line": {"from": [7, 13, 0], "to": [10, 6, 2]}},
+         "slots": {"around": "enemy", "follow": false,
+                   "ring": {"center": [0, 8, 0], "radius": 28, "plane": "horizontal", "arc": [0, 360], "spin": 2}},
+         "rounds": null, "launch": {"start": 0, "stagger": 3},
+         "move": {"model": "speed", "speed": 7},
+         "hold": 120, "after_hold": "vanish", "return_move": null,
+         "beam": {"start": 10, "frames": 80, "target": "enemy", "length": 60, "shots": 1, "every": null, "aim": "track", "sweep": null, "blast": null},
+         "jet": null,
+         "dock_flip": null}
+      ]
+    },
+    "C": {
+      "label": "C 向上弹出后追踪到敌人头顶\nhoming：每帧 6、最多转 8°，到位后往下照射 60 帧再消失",
+      "movement": null,
+      "events": [],
+      "groups": [
+        {"kind": "deploy", "name": "右臂 7 基", "color": "#3bb273", "closest": true,
+         "count": 7,
+         "anchors": {"line": {"from": [7, 13, 0], "to": [10, 6, 2]}},
+         "slots": {"around": "enemy", "follow": false,
+                   "ring": {"center": [0, 30, 0], "radius": 18, "plane": "horizontal", "arc": [0, 360], "spin": 0}},
+         "rounds": null, "launch": {"start": 0, "stagger": 4},
+         "move": {"model": "homing", "speed": 6, "turn": 8, "launch_dir": [0.3, 1, 0.2]},
+         "hold": 70, "after_hold": "vanish", "return_move": null,
+         "beam": {"start": 0, "frames": 60, "target": "enemy", "length": 60, "shots": 1, "every": null, "aim": "track", "sweep": null, "blast": null},
+         "jet": null,
+         "dock_flip": null}
+      ]
+    }
+  }
+}

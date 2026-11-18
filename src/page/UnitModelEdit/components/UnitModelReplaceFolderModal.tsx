@@ -79,6 +79,7 @@ function objectLabel(name: string, subindex: number): string {
 }
 
 type UnitModelReplaceFolderModalProps = {
+  type?: "exvs2" | "gvs";
   open: boolean;
   targetModelName: string;
   targetModelIndex: number | null;
@@ -108,6 +109,7 @@ export function UnitModelReplaceFolderModal({
   onConvertFbx,
   onConfirm,
   onCancel,
+  type = "exvs2",
 }: UnitModelReplaceFolderModalProps) {
   const blockers =
     scope === "numshb" ? (numshbPreview?.blockers ?? []) : (fullPreview?.blockers ?? []);
@@ -152,7 +154,7 @@ export function UnitModelReplaceFolderModal({
                 </div>
                 <p className="mt-1 font-mono text-[11px]">{identityName}</p>
                 <p className="mt-1 text-[10px] text-muted-foreground">
-                  {t("identity.help")}
+                  {type === "gvs" ? t("identity.gvsHelp", { defaultValue: "Model identity and native group position are preserved. Independent GVS helpers remain." }) : t("identity.help")}
                 </p>
               </div>
             </div>
@@ -206,7 +208,7 @@ export function UnitModelReplaceFolderModal({
               >
                 <span className="block text-[11px] font-medium">{t("scope.numshb.title")}</span>
                 <span className="mt-0.5 block text-[10px] text-muted-foreground">
-                  {t("scope.numshb.help")}
+                  {type === "gvs" ? t("scope.numshb.gvsHelp", { defaultValue: "Overwrite mesh, model mapping and material profiles. Skeleton, joint, helper and texture members stay." }) : t("scope.numshb.help")}
                 </span>
               </button>
             </div>
@@ -267,10 +269,10 @@ export function UnitModelReplaceFolderModal({
           </section>
 
           {(scope === "full" || scope === "fullFbx") && fullPreview ? (
-            <FullReplacePreview preview={fullPreview} />
+            <FullReplacePreview preview={fullPreview} type={type} />
           ) : null}
           {scope === "numshb" && numshbPreview ? (
-            <NumshbReplacePreview preview={numshbPreview} />
+            <NumshbReplacePreview preview={numshbPreview} type={type} />
           ) : null}
 
           {warnings.length > 0 ? (
@@ -324,7 +326,7 @@ export function UnitModelReplaceFolderModal({
   );
 }
 
-function FullReplacePreview({ preview }: { preview: UnitModelReplacePreview }) {
+function FullReplacePreview({ preview, type }: { preview: UnitModelReplacePreview; type: "exvs2" | "gvs" }) {
   const { t } = useTranslation("unit-replace-folder");
   const skeleton = preview.compatibility.skeleton;
   const materials = preview.compatibility.materials;
@@ -332,6 +334,7 @@ function FullReplacePreview({ preview }: { preview: UnitModelReplacePreview }) {
   return (
     <>
       <UnitModelSourceValidationPreview
+        type={type}
         validation={preview.source}
         mode="replace"
         texturePlan={preview.textures}
@@ -405,7 +408,7 @@ function FullReplacePreview({ preview }: { preview: UnitModelReplacePreview }) {
   );
 }
 
-function NumshbReplacePreview({ preview }: { preview: UnitModelNumshbReplacePreview }) {
+function NumshbReplacePreview({ preview, type }: { preview: UnitModelNumshbReplacePreview; type: "exvs2" | "gvs" }) {
   const { t } = useTranslation("unit-replace-folder");
   const objects = preview.meshObjects;
   const skeleton = preview.skeleton;
@@ -420,7 +423,7 @@ function NumshbReplacePreview({ preview }: { preview: UnitModelNumshbReplacePrev
           <li>{preview.targetNustNumatbPath}</li>
         </ul>
         <p className="text-[10px] text-muted-foreground">
-          {t("preview.untouched")}
+          {type === "gvs" ? t("preview.gvsUntouched", { defaultValue: "Untouched: skeleton, joint, helper and texture members." }) : t("preview.untouched")}
         </p>
       </section>
       <section className="space-y-2 rounded-md border border-border/60 bg-muted/10 p-2.5">
@@ -454,7 +457,7 @@ function NumshbReplacePreview({ preview }: { preview: UnitModelNumshbReplacePrev
       </section>
       <section className="space-y-2 rounded-md border border-border/60 bg-muted/10 p-2.5">
         <p className="text-[11px] font-medium">{t("preview.skinBones")}</p>
-        <p className="text-[10px] text-muted-foreground">{t("preview.skinBonesHelp")}</p>
+        <p className="text-[10px] text-muted-foreground">{type === "gvs" ? t("preview.gvsSkinBonesHelp", { defaultValue: "The target skeleton is retained. Review bone-name differences and the validation issues below." }) : t("preview.skinBonesHelp")}</p>
         <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
           <CountRow label={t("counts.matchingNames")} value={skeleton.matchingBoneNames} />
           <CountRow

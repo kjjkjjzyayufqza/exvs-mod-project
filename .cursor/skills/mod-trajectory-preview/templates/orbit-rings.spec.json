@@ -1,0 +1,77 @@
+{
+  "title": "环绕浮游盾：三环 36 面 vs 六环 128 面（模板：ring_orbit）",
+  "subtitle": "数值是全装备独角兽 mod 待机盾三环的设计值。六环 = 外三环沿用内三环的倾角和每帧转角，半径各 +39，面数 = round(12 × 半径 / 42)。\n黑线 = 本机与朝向，彩色箭头 = 盾这一帧往哪飞（放大 3 倍）。",
+  "scene": {
+    "fps": 60,
+    "unit_height": 18,
+    "facing_height": 12,
+    "facing_length": 30,
+    "enemy": null,
+    "skeleton": null,
+    "unit_motion": null,
+    "body_spin": null,
+    "enemy_motion": null
+  },
+  "figure": {
+    "columns": "options",
+    "views": ["chase", "top", "side"],
+    "frames": [0],
+    "option": null,
+    "trail": 0,
+    "stat_frames": 600,
+    "arrow_scale": 3,
+    "extent": "shared",
+    "panel_inches": 6,
+    "dpi": 80,
+    "column_title": "{label}",
+    "view_titles": {
+      "chase": "玩家身后看（第 {seconds:.0f} 秒）",
+      "top": "俯视（上 = 朝向）",
+      "side": "右侧看（右 = 朝向，上 = 高度）"
+    },
+    "stats_line": "最近两面 {closest:.1f}　最低 {lowest:.1f}　最高 {highest:.0f}　共 {count} 面"
+  },
+  "options": {
+    "A": {
+      "label": "A 三环（现行）\n红 42 平转 +3°/帧 / 蓝 55 斜 40° -2°/帧 / 绿 68 斜 40° +1.4°/帧，每圈 12",
+      "movement": null,
+      "events": [],
+      "groups": [
+        {"kind": "ring_orbit", "name": "红 r42", "color": "#e4572e", "closest": true,
+         "hub": [0, 6, 0], "radius": 42, "tilt": 0, "turn": 3.0, "count": 12, "spacing": 30,
+         "node": 0, "precession": 0, "floor_clearance": 4},
+        {"kind": "ring_orbit", "name": "蓝 r55", "color": "#2e86ab", "closest": true,
+         "hub": [0, 6, 0], "radius": 55, "tilt": 40, "turn": -2.0, "count": 12, "spacing": 30,
+         "node": 120, "precession": 0.15, "floor_clearance": 4},
+        {"kind": "ring_orbit", "name": "绿 r68", "color": "#3bb273", "closest": true,
+         "hub": [0, 6, 0], "radius": 68, "tilt": 40, "turn": 1.4, "count": 12, "spacing": 30,
+         "node": 240, "precession": -0.15, "floor_clearance": 4}
+      ]
+    },
+    "B": {
+      "label": "B 六环（外三环抄内三环）\n12 / 16 / 19 / 23 / 27 / 31，圈上平均分布",
+      "movement": null,
+      "events": [],
+      "groups": [
+        {"kind": "ring_orbit", "name": "红 r42", "color": "#e4572e", "closest": true,
+         "hub": [0, 6, 0], "radius": 42, "tilt": 0, "turn": 3.0, "count": 12, "spacing": "even",
+         "node": 0, "precession": 0, "floor_clearance": 4},
+        {"kind": "ring_orbit", "name": "蓝 r55", "color": "#2e86ab", "closest": true,
+         "hub": [0, 6, 0], "radius": 55, "tilt": 40, "turn": -2.0, "count": 16, "spacing": "even",
+         "node": 120, "precession": 0.15, "floor_clearance": 4},
+        {"kind": "ring_orbit", "name": "绿 r68", "color": "#3bb273", "closest": true,
+         "hub": [0, 6, 0], "radius": 68, "tilt": 40, "turn": 1.4, "count": 19, "spacing": "even",
+         "node": 240, "precession": -0.15, "floor_clearance": 4},
+        {"kind": "ring_orbit", "name": "金 r81", "color": "#c9a227", "closest": true,
+         "hub": [0, 6, 0], "radius": 81, "tilt": 0, "turn": 3.0, "count": 23, "spacing": "even",
+         "node": 0, "precession": 0, "floor_clearance": 4},
+        {"kind": "ring_orbit", "name": "紫 r94", "color": "#8e5bd6", "closest": true,
+         "hub": [0, 6, 0], "radius": 94, "tilt": 40, "turn": -2.0, "count": 27, "spacing": "even",
+         "node": 120, "precession": 0.15, "floor_clearance": 4},
+        {"kind": "ring_orbit", "name": "青 r107", "color": "#2ec4b6", "closest": true,
+         "hub": [0, 6, 0], "radius": 107, "tilt": 40, "turn": 1.4, "count": 31, "spacing": "even",
+         "node": 240, "precession": -0.15, "floor_clearance": 4}
+      ]
+    }
+  }
+}

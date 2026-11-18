@@ -25,6 +25,8 @@ import {
   type StaticMeshImportProgress,
 } from "./sceneSessionService";
 
+import type { NumatbTextureReferenceValidator } from "@/components/ssbh-model-preview/numatbTextureOptionsContext";
+
 function normalizeTextureReference(value: string): string {
   return value.trim().replace(/\.nutexb$/i, "").toLowerCase();
 }
@@ -36,6 +38,7 @@ export async function assertSsbhSessionTextureReferencesResolvable(params: {
   >;
   sourcePath: string;
   stageRoot: string | null;
+  validateReferences?: NumatbTextureReferenceValidator;
 }): Promise<void> {
   const slots = collectDeclaredTexturePathSlotRefsForExportSession(
     params.sessionState.mayaFile,
@@ -57,7 +60,7 @@ export async function assertSsbhSessionTextureReferencesResolvable(params: {
       ]),
     ).values(),
   );
-  const result = await sceneValidateImportTextureRefs({
+  const result = await (params.validateReferences ?? sceneValidateImportTextureRefs)({
     stageRoot: params.stageRoot,
     sourcePath: params.sourcePath,
     references,

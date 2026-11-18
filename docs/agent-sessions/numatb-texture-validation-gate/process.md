@@ -127,4 +127,4 @@ Warnings observed during Rust commands are pre-existing repository warnings:
 
 - `parse_numatb_texture_refs` dead code in `src-tauri/src/format/fhm2d_stage.rs`.
 - `collect_u64_integers` dead code in `src-tauri/src/havok_mesh_export.rs`.
-- `debug_hkt_to_obj` unused import / unused variable warnings.
+- `hkt_tool to-obj` unused import / unused variable warnings.

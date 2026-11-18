@@ -23,6 +23,9 @@ use crate::format::interactionid::{
     build_interactionid, parse_interactionid, INTERACTIONID_COMMAND_POOL,
 };
 use crate::format::navilist::{build_navilist_data, parse_navilist_data, NAVILIST_COMMAND_POOL};
+use crate::format::serieslist::{
+    build_serieslist_data, parse_serieslist_data, SERIESLIST_COMMAND_POOL,
+};
 use crate::format::pilotlist::{
     build_pilotlist_data, parse_pilotlist_data, PILOTLIST_COMMAND_POOL,
 };
@@ -200,8 +203,21 @@ pub fn edit_bytes(
             parse_pilotlist_data,
             build_pilotlist_data,
         )?,
+        InspectType::SeriesList => param_table::edit_param_table(
+            bytes,
+            operations,
+            SERIESLIST_COMMAND_POOL,
+            parse_serieslist_data,
+            build_serieslist_data,
+        )?,
         InspectType::ChrSysParam => super::chrsysparam::edit_chrsysparam(bytes, operations)?,
-        InspectType::Nusktb | InspectType::Numshb | InspectType::Numdlb => unreachable!(),
+        InspectType::Nusktb
+        | InspectType::Numshb
+        | InspectType::Numdlb
+        | InspectType::Nuanmb
+        | InspectType::Vot => {
+            unreachable!()
+        }
     };
 
     let preview = inspect_bytes(

@@ -91,7 +91,7 @@ export function MbonAddEntryDialog({
             <select className="ps4-select" value={folder} onChange={(event) => setFolder(event.target.value)}>
               {folders.map((option) => (
                 <option key={option.folder} value={option.folder}>
-                  {option.folder} ({tc("package.entryCount", { count: option.entries })})
+                  {option.folder || "/"} ({tc("package.entryCount", { count: option.entries })})
                 </option>
               ))}
             </select>
@@ -136,7 +136,7 @@ export function MbonAddEntryDialog({
             variant="primary"
             icon={<FilePlus />}
             busy={busy}
-            disabled={!folder || !file}
+            disabled={!folders.some((option) => option.folder === folder) || !file}
             onClick={() => void submit()}
           >
             {t("add.submit")}

@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { Copy } from "lucide-react";
+import { Copy, FileJson } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { importNumatbTemplateJsonFile } from "@/components/ssbh-model-preview/importNumatbTemplateJson";
 import { useDaeSsbhSessionStore } from "@/components/ssbh-model-preview/store/daeSsbhSessionStore";
 import type { SsbhDaeAnalysisReport } from "@/components/ssbh-model-preview/ssbhDaeIoService";
 import { NumdlbMaterialMappingEditor } from "@/components/ssbh-model-preview/components/NumdlbMaterialMappingEditor";
@@ -331,6 +332,20 @@ export function DaeImportSsbhFullPanel({
             />
             <span data-i18n-ignore="">__maya__.numatb</span>
           </label>
+          <div className="col-span-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-8"
+              onClick={() => {
+                void importNumatbTemplateJsonFile();
+              }}
+            >
+              <FileJson className="mr-1 h-3.5 w-3.5" />
+              Import JSON
+            </Button>
+          </div>
           {unitModelMode && !replaceNumshbMode ? (
             <label className="flex cursor-pointer items-center gap-2 text-[11px]">
               <Checkbox checked disabled />

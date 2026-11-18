@@ -370,6 +370,10 @@ fn param_identity<P>(bytes: &[u8], pools: &[(&str, P)]) -> Option<(String, &'sta
 where
     P: FieldHashPool + Copy,
 {
+    // The action table is not a field table. OB stores it as chrsysparam.csyspm.
+    if crate::kinds::is_chrsysparam(bytes) {
+        return Some(("chrsysparam".to_string(), param_file_extension("chrsysparam")));
+    }
     if bytes.get(..4) != Some(&crate::table::FIELD_TABLE_MAGIC.to_le_bytes()) {
         return None;
     }
@@ -583,8 +587,6 @@ fn name_folder<P>(
     }
 }
 
-/// Model-folder members that Over Boost keeps in `models/<stem>/`.
-const UNIT_MODEL_EXTENSIONS: &[&str] = &["numdlb", "nusktb", "numshb", "numatb", "jnttbl"];
 /// Field tables that Over Boost keeps at the unit root as `{pool}_{base}.bin`.
 const UNIT_ROOT_TABLES: &[&str] = &["vernier_table", "effect_project"];
 const UNIT_TEXTURES_DIR: &str = "textures";
@@ -599,6 +601,8 @@ enum UnitGroup {
     Ragdoll,
     Nudnbb,
     Motion,
+    Param,
+    Msc,
 }
 
 impl UnitGroup {
@@ -610,8 +614,14 @@ impl UnitGroup {
             Self::Ragdoll => "ragdoll",
             Self::Nudnbb => "nudnbb",
             Self::Motion => "motion",
+            Self::Param => UNIT_PARAM_DIR,
+            Self::Msc => UNIT_MSC_DIR,
         }
     }
+}
+
+fn is_empty_folder(node: &TreeNode) -> bool {
+    matches!(node, TreeNode::Folder { children, .. } if children.is_empty())
 }
 
 /// A folder whose direct children include a folder with exactly one direct numdlb.
@@ -661,6 +671,10 @@ fn unit_group_of(node: &TreeNode, type_ids: &[u32], file_bytes: &dyn Fn(u32) -> 
         Some(UnitGroup::Nudnbb)
     } else if all("animation") {
         Some(UnitGroup::Motion)
+    } else if all("table") {
+        Some(UnitGroup::Param)
+    } else if all("msc") {
+        Some(UnitGroup::Msc)
     } else {
         None
     }
@@ -707,17 +721,26 @@ fn first_listings(node: &TreeNode, path: &mut Vec<usize>, seen: &mut [bool], out
     }
 }
 
-/// Over Boost unit-model layout for a chara archive, where one root folder
-/// holds model folders that each carry one direct numdlb.
+/// Join actual ancestor folders of a member, excluding the archive root.
+fn member_directory(node_path: &[usize], names: &ArchiveNames) -> String {
+    (1..node_path.len())
+        .filter_map(|depth| names.folder_names.get(&node_path[..depth]))
+        .filter(|name| !name.is_empty())
+        .cloned()
+        .collect::<Vec<_>>()
+        .join("/")
+}
+
+/// Over Boost unit-model categories with the archive's native folder hierarchy.
 ///
 /// Model members go to `models/<stem>/`, textures to `textures/` (an
 /// all-texture root folder becomes `weapon_icon/`), helpers to `nuhlpb/` named
 /// after the models in order, and havok / rgdprm to `ragdoll/`, `nudnbb/` as in
 /// Over Boost. GVS also packs animations (`motion/`), field tables (`param/`)
 /// and the unit MSC scripts (`msc/`) here. The shell and the vernier / effect
-/// tables sit at the root with the unit base name. Anything unclassified stays
-/// at the root. Folders whose members moved elsewhere keep their numbered
-/// names; repacking reads the manifest tree, not these paths.
+/// tables already at the root use the unit base name. Every native ancestor
+/// below a category is preserved, including unknown and nested model members.
+/// Repacking reads the manifest tree, not these presentation paths.
 fn apply_unit_layout(
     root: &TreeNode,
     type_ids: &[u32],
@@ -738,6 +761,10 @@ fn apply_unit_layout(
         }
         let role = if index == models_index {
             Some(UnitGroup::Models)
+        } else if is_empty_folder(child) {
+            // Character packs keep an unused motion bank. On 7C45E54C that bank
+            // is the empty root folder old extracts called `\0\6`.
+            Some(UnitGroup::Motion)
         } else {
             unit_group_of(child, type_ids, file_bytes)
         };
@@ -752,30 +779,20 @@ fn apply_unit_layout(
         .filter(|(index, child)| matches!(child, TreeNode::Folder { .. }) && role_of(*index).is_none())
         .filter_map(|(index, _)| names.folder_names.get(&vec![index]).map(|name| name.to_ascii_lowercase()))
         .collect();
-    // Later folders with the same role keep their numbered name; their members
-    // still join the first folder's directory.
-    let mut role_dirs: HashMap<UnitGroup, String> = HashMap::new();
+    // Distinct native folders must remain distinct even when their roles match.
     for (index, role) in &roles {
-        if role_dirs.contains_key(role) {
-            continue;
+        let mut name = role.folder().to_string();
+        let mut counter = 1;
+        while !used_folders.insert(name.clone()) {
+            counter += 1;
+            name = format!("{}_{counter}", role.folder());
         }
-        let name = role.folder().to_string();
-        if used_folders.insert(name.clone()) {
-            names.folder_names.insert(vec![*index], name.clone());
-            role_dirs.insert(*role, name);
-        }
+        names.folder_names.insert(vec![*index], name);
     }
-    let role_dir = |role: UnitGroup| role_dirs.get(&role).cloned().unwrap_or_else(|| role.folder().to_string());
 
     let TreeNode::Folder { children: model_children, .. } = &children[models_index] else {
         return;
     };
-    let models_dir = names
-        .folder_names
-        .get(&vec![models_index])
-        .cloned()
-        .unwrap_or_else(|| UnitGroup::Models.folder().to_string());
-    let mut model_dirs: HashMap<usize, String> = HashMap::new();
     let mut stems = Vec::new();
     let mut every_model_named = true;
     for (index, child) in model_children.iter().enumerate() {
@@ -788,7 +805,6 @@ fn apply_unit_layout(
         let Some(name) = names.folder_names.get(&vec![models_index, index]) else {
             continue;
         };
-        model_dirs.insert(index, name.clone());
         if model_stem_of_folder(child, type_ids, file_bytes).is_some() {
             stems.push(name.clone());
         } else {
@@ -839,29 +855,34 @@ fn apply_unit_layout(
             Some((stem, extension)) => (stem.to_string(), extension.to_string()),
             None => (current.clone(), String::new()),
         };
-        let model_dir = if node_path.len() == 3 && node_path[0] == models_index {
-            model_dirs.get(&node_path[1])
-        } else {
-            None
-        };
+        let native_dir = member_directory(node_path, names);
         let group = node_path.first().and_then(|first| role_of(*first));
-        let (dir, base_name) = match model_dir {
-            Some(model) if UNIT_MODEL_EXTENSIONS.contains(&extension.as_str()) => (format!("{models_dir}/{model}"), stem),
-            _ => match kind {
-                "image" if group == Some(UnitGroup::WeaponIcon) => (role_dir(UnitGroup::WeaponIcon), stem),
-                "image" => (UNIT_TEXTURES_DIR.to_string(), stem),
-                "animation" => (role_dir(UnitGroup::Motion), stem),
-                "helper" => (role_dir(UnitGroup::Nuhlpb), helper_names.get(file).cloned().unwrap_or(stem)),
-                "dynamics" => (role_dir(UnitGroup::Nudnbb), stem),
-                "havok" | "rgdprm" => (role_dir(UnitGroup::Ragdoll), stem),
-                "msc" => (UNIT_MSC_DIR.to_string(), stem),
-                "table" if !base.is_empty() && UNIT_ROOT_TABLES.contains(&stem.as_str()) => {
-                    (String::new(), format!("{stem}_{base}"))
-                }
-                "table" => (UNIT_PARAM_DIR.to_string(), stem),
-                "shell" if single_shell && !base.is_empty() => (String::new(), format!("shell_{base}")),
-                _ => (String::new(), stem),
-            },
+        let root_table = kind == "table" && native_dir.is_empty() && !base.is_empty() && UNIT_ROOT_TABLES.contains(&stem.as_str());
+        let base_name = match kind {
+            "helper" => helper_names.get(file).cloned().unwrap_or(stem),
+            "shell" if single_shell && !base.is_empty() => format!("shell_{base}"),
+            "table" if root_table => format!("{stem}_{base}"),
+            _ => stem,
+        };
+        let dir = if kind == "image" && group == Some(UnitGroup::Models) {
+            // One canonical payload per logical texture; link-folder aliases
+            // remain in the manifest tree. Keep its first native ancestor tail.
+            let tail = native_dir.split_once('/').map(|(_, tail)| tail).unwrap_or_default();
+            if tail.is_empty() { UNIT_TEXTURES_DIR.to_string() } else { format!("{UNIT_TEXTURES_DIR}/{tail}") }
+        } else if !native_dir.is_empty() {
+            native_dir
+        } else {
+            match kind {
+                "image" => UNIT_TEXTURES_DIR.to_string(),
+                "animation" => UnitGroup::Motion.folder().to_string(),
+                "helper" => UnitGroup::Nuhlpb.folder().to_string(),
+                "dynamics" => UnitGroup::Nudnbb.folder().to_string(),
+                "havok" | "rgdprm" => UnitGroup::Ragdoll.folder().to_string(),
+                "msc" => UNIT_MSC_DIR.to_string(),
+                "table" if root_table => String::new(),
+                "table" => UNIT_PARAM_DIR.to_string(),
+                _ => String::new(),
+            }
         };
         let place = |name: &str| {
             let file_name = if extension.is_empty() { name.to_string() } else { format!("{name}.{extension}") };
@@ -1142,9 +1163,7 @@ mod tests {
         let grap = field_table(&[0x1111_1111, 0x2222_2222, 0x3333_3333]);
         let chrsys = field_table(&[0xAAAA_AAAA, 0xBBBB_BBBB]);
         let unknown = field_table(&[0x0101_0101, 0x0202_0202]);
-        let mut blocked = vec![0u8; 68];
-        blocked[0..4].copy_from_slice(&0xB4AC_ACAFu32.to_le_bytes());
-        blocked[8..12].copy_from_slice(&68u32.to_le_bytes());
+        let blocked = chrsys_stub();
         let type_ids = vec![0u32; 559];
         let root = folder(vec![item(0), item(1), item(2), item(558)]);
         let names = name_archive_with_pools(&root, &type_ids, &|index| match index {
@@ -1157,7 +1176,59 @@ mod tests {
         assert_eq!(names.file_paths[0], "grapparam.bin");
         assert_eq!(names.file_paths[1], "chrsysparam.csyspm");
         assert_eq!(names.file_paths[2], "2.bin");
-        assert_eq!(names.file_paths[558], "558.bin");
+        assert_eq!(names.file_paths[558], "chrsysparam_2.csyspm");
+    }
+
+    #[test]
+    fn chara_layout_preserves_native_folder_hierarchy() {
+        let body = numdlb("unit_body.numdlb");
+        let root = folder(vec![
+            folder(vec![folder(vec![item(0), folder(vec![item(1), item(2), item(3)])])]),
+            folder(vec![folder(vec![item(4), folder(vec![item(5)])])]),
+            folder(vec![folder(vec![item(6), item(7)])]),
+            folder(vec![folder(vec![item(8)])]),
+            folder(vec![folder(vec![item(9)])]),
+            folder(vec![folder(vec![item(10)])]),
+            folder(vec![folder(vec![item(11)])]),
+            folder(vec![folder(vec![item(12)])]),
+            folder(vec![folder(vec![item(13), item(14)])]),
+            folder(vec![folder(vec![item(15)])]),
+            folder(vec![folder(vec![item(16)])]),
+        ]);
+        let original = root.clone();
+        let type_ids = [0x0F, 0x0D, 0x0B, 0, 0x11, 0x11, 0, 0, 0x13, 0x17, 0, 0, 0, 0x0B, 0x0B, 0x11, 0x0B];
+        let names = name_archive(&root, &type_ids, &|index| Some(match index {
+            0 => body.clone(),
+            6 => b"\0\0\0\0TAG0".to_vec(),
+            7 => b"RGDLrest".to_vec(),
+            10 => crate::kinds::MSC_MAGIC.to_vec(),
+            11 => field_table(&[0xDEAD_BEEF]),
+            12 => b"SHLLrest".to_vec(),
+            _ => vec![0],
+        }));
+        let expected = [
+            "models/unit_body/unit_body.numdlb",
+            "models/unit_body/0/1.numatb",
+            "textures/unit_body/0/2.nutexb",
+            "models/unit_body/0/3.bin",
+            "motion/0/4.nuanmb",
+            "motion/0/0/5.nuanmb",
+            "ragdoll/0/6.hkt",
+            "ragdoll/0/7.rgdprm",
+            "nuhlpb/0/8.nuhlpb",
+            "nudnbb/0/9.nudnbb",
+            "msc/0/10.mscsb",
+            "param/0/11.bin",
+            "7/0/shell_unit_body.shl",
+            "weapon_icon/0/13.nutexb",
+            "weapon_icon/0/14.nutexb",
+            "motion_2/0/15.nuanmb",
+            "weapon_icon_2/0/16.nutexb",
+        ];
+        assert_eq!(names.file_paths, expected);
+        assert_eq!(root, original, "directory naming must not change archive identity");
+        assert_eq!(names.folder_names.get(&vec![9]).map(String::as_str), Some("motion_2"));
+        assert_eq!(names.folder_names.get(&vec![10]).map(String::as_str), Some("weapon_icon_2"));
     }
 
     #[test]
@@ -1169,9 +1240,7 @@ mod tests {
         let wep = numdlb("\\unit_001_wep00.numdlx");
         let grap = field_table(&[0x1111_1111, 0x2222_2222]);
         let vernier = field_table(&[0x3333_3333, 0x4444_4444]);
-        let mut blocked = vec![0u8; 68];
-        blocked[0..4].copy_from_slice(&0xB4AC_ACAFu32.to_le_bytes());
-        blocked[8..12].copy_from_slice(&68u32.to_le_bytes());
+        let blocked = chrsys_stub();
         let type_ids = [0, 0x0F, 0, 0x0B, 0x0F, 0, 0, 0x11, 0x0B, 0x13, 0x13, 0, 0, 0];
         let root = folder(vec![
             item(0),
@@ -1203,17 +1272,17 @@ mod tests {
         assert_eq!(names.file_paths[0], "shell_unit_001.shl");
         assert_eq!(names.file_paths[1], "models/unit_001_body/unit_001_body.numdlb");
         assert_eq!(names.file_paths[2], "models/unit_001_body/unit_001_body.jnttbl");
-        assert_eq!(names.file_paths[3], "textures/3.nutexb");
+        assert_eq!(names.file_paths[3], "textures/unit_001_body/0/3.nutexb");
         assert_eq!(names.file_paths[4], "models/unit_001_wep00/unit_001_wep00.numdlb");
-        assert_eq!(names.file_paths[5], "ragdoll/5.hkt");
-        assert_eq!(names.file_paths[6], "ragdoll/6.rgdprm");
-        assert_eq!(names.file_paths[7], "motion/7.nuanmb");
+        assert_eq!(names.file_paths[5], "ragdoll/0/5.hkt");
+        assert_eq!(names.file_paths[6], "ragdoll/1/6.rgdprm");
+        assert_eq!(names.file_paths[7], "motion/0/7.nuanmb");
         assert_eq!(names.file_paths[8], "weapon_icon/8.nutexb");
         assert_eq!(names.file_paths[9], "nuhlpb/unit_001_body.nuhlpb");
         assert_eq!(names.file_paths[10], "nuhlpb/unit_001_wep00.nuhlpb");
         assert_eq!(names.file_paths[11], "vernier_table_unit_001.bin");
         assert_eq!(names.file_paths[12], "param/grapparam.bin");
-        assert_eq!(names.file_paths[13], "13.bin");
+        assert_eq!(names.file_paths[13], "param/chrsysparam.csyspm");
         let folder_name = |path: &[usize]| names.folder_names.get(path).map(String::as_str);
         assert_eq!(folder_name(&[1]), Some("models"));
         assert_eq!(folder_name(&[1, 0]), Some("unit_001_body"));
@@ -1222,7 +1291,7 @@ mod tests {
         assert_eq!(folder_name(&[3]), Some("motion"));
         assert_eq!(folder_name(&[4]), Some("weapon_icon"));
         assert_eq!(folder_name(&[5]), Some("nuhlpb"));
-        assert_eq!(folder_name(&[6]), Some("5"));
+        assert_eq!(folder_name(&[6]), Some("motion_2"));
     }
 
     #[test]
@@ -1231,6 +1300,13 @@ mod tests {
             (index == 4).then(|| b"RGDLrest".to_vec())
         });
         assert_eq!(names.file_paths[4], "4.rgdprm");
+    }
+
+    fn chrsys_stub() -> Vec<u8> {
+        let mut bytes = vec![0u8; 68];
+        bytes[0..4].copy_from_slice(&0xB4AC_ACAFu32.to_le_bytes());
+        bytes[4..8].copy_from_slice(&0x0001_0000u32.to_le_bytes());
+        bytes
     }
 
     #[test]

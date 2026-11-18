@@ -93,6 +93,10 @@ import {
 import { formatCaughtError } from "@/utils/formatCaughtError";
 
 interface MscWorkspaceViewProps {
+  /** Selects package ownership; GVS cannot fall back to FHM2D packing or unit tables. */
+  packageType?: "exvs2" | "gvs";
+  onPackageFilesChanged?: () => void;
+  onBusyChange?: (busy: boolean) => void;
   workspaceRoot: string;
   mscFolderPath: string | null;
   onMscFolderChange?: (path: string | null) => void;
@@ -213,6 +217,9 @@ function DialogPath({ path }: { path: string }) {
 }
 
 export default function MscWorkspaceView({
+  packageType = "exvs2",
+  onPackageFilesChanged,
+  onBusyChange,
   workspaceRoot,
   mscFolderPath,
   onMscFolderChange,
@@ -276,6 +283,8 @@ export default function MscWorkspaceView({
         : TRADITIONAL_FILE_TYPES;
 
   const isBusy = processingFile !== null || batch !== null || isFolderRepacking;
+  useEffect(() => { onBusyChange?.(isBusy); }, [isBusy, onBusyChange]);
+  useEffect(() => () => { onBusyChange?.(false); }, [onBusyChange]);
   const showScriptFiles = workspaceMode !== "unit" || unitPanel === "scripts";
 
   const setActiveFolderPath = useCallback(
@@ -397,6 +406,7 @@ export default function MscWorkspaceView({
   );
 
   const handlePickFolder = async () => {
+    if (packageType === "gvs") return;
     try {
       setIsPickingFolder(true);
       // Prefer last picked folder (the folder itself), then current MSC path,
@@ -447,6 +457,9 @@ export default function MscWorkspaceView({
         setIsFolderRepacking(false);
       }
       return;
+    }
+    if (packageType === "gvs") {
+      throw new Error("GVS package repack requires its GVS adapter");
     }
     const resolvedModFolderPath = modFolderPath?.trim();
     if (!resolvedModFolderPath) {
@@ -508,7 +521,7 @@ export default function MscWorkspaceView({
     } finally {
       setIsFolderRepacking(false);
     }
-  }, [activeFolderPath, modFolderPath, packageRepack, setActiveFolderPath, t]);
+  }, [activeFolderPath, modFolderPath, packageRepack, packageType, setActiveFolderPath, t]);
 
   /** Decompile one script to raw C/log outputs. Throws on tool failure. */
   const convertScriptCore = useCallback(
@@ -520,6 +533,7 @@ export default function MscWorkspaceView({
         inputPath,
         outputPath,
         logPath,
+        packageType,
       });
 
       // Snapshot the freshly decompiled C so later edits can be diffed, and
@@ -543,7 +557,7 @@ export default function MscWorkspaceView({
 
       return file.name;
     },
-    [t, workspaceMode, setSlotVerifyState],
+    [packageType, t, workspaceMode, setSlotVerifyState],
   );
 
   /** Recompile one C file back to its source pack extension. Throws on tool failure. */
@@ -551,7 +565,8 @@ export default function MscWorkspaceView({
     async (file: MscFileInfo): Promise<string> => {
       const inputPath = file.path;
       const outputPath = getMscRepackOutputPath(inputPath, workspaceMode);
-      await repackMscScript({ inputPath, outputPath });
+      await repackMscScript({ inputPath, outputPath, packageType });
+      onPackageFilesChanged?.();
       // The original script changed, so any previous verify verdict is stale.
       const slotIndex = workspaceMode === "unit" ? Number.parseInt(file.name, 10) : 0;
       if (Number.isInteger(slotIndex)) {
@@ -559,7 +574,7 @@ export default function MscWorkspaceView({
       }
       return file.name;
     },
-    [workspaceMode, setSlotVerifyState],
+    [onPackageFilesChanged, packageType, workspaceMode, setSlotVerifyState],
   );
 
   const handleConvertOne = useCallback(
@@ -679,7 +694,7 @@ export default function MscWorkspaceView({
       try {
         setProcessingFile(file.name);
         setSlotVerifyState(slotIndex, { status: "verifying" });
-        const result = await verifyMscRoundtrip({ cFilePath: file.path, mode: workspaceMode });
+        const result = await verifyMscRoundtrip({ cFilePath: file.path, mode: workspaceMode, packageType });
         setSlotVerifyState(slotIndex, verifyStateFromReport(result.report));
         const summary = summarizeMscRoundtripReport(result.report);
         if (result.report.isMatch) {
@@ -699,7 +714,7 @@ export default function MscWorkspaceView({
         await fetchFiles();
       }
     },
-    [setSlotVerifyState, fetchFiles, t, workspaceMode],
+    [packageType, setSlotVerifyState, fetchFiles, t, workspaceMode],
   );
 
   const runBatch = useCallback(
@@ -909,7 +924,7 @@ export default function MscWorkspaceView({
     return diffTextLines(previewSnapshot, preview.content);
   }, [preview, previewSnapshot]);
 
-  const workspaceModeTabs = (
+  const workspaceModeTabs = packageType === "gvs" ? null : (
     <Tabs
       value={workspaceMode}
       onValueChange={(value) => setWorkspaceMode(value as MscWorkspaceMode)}
@@ -924,7 +939,7 @@ export default function MscWorkspaceView({
   );
 
   const unitPanelTabs =
-    workspaceMode === "unit" ? (
+    workspaceMode === "unit" && packageType === "exvs2" ? (
       <Tabs value={unitPanel} onValueChange={(value) => setUnitPanel(value as UnitPanel)} className="shrink-0">
         <TabsList>
           <TabsTrigger value="scripts">{t("panels.scripts")}</TabsTrigger>
@@ -983,7 +998,7 @@ export default function MscWorkspaceView({
               </p>
             </div>
             <div className="workspace-pane-actions">
-              <Button type="button" variant="outline" size="sm" onClick={() => void handlePickFolder()} disabled={isPickingFolder || isBusy}>
+              <Button type="button" variant="outline" size="sm" onClick={() => void handlePickFolder()} disabled={packageType === "gvs" || isPickingFolder || isBusy}>
                 {isPickingFolder ? <Loader2 className="mr-2 animate-spin" /> : <FolderOpen className="mr-2" />}
                 {t("buttons.pickFolder")}
               </Button>
@@ -1170,7 +1185,7 @@ export default function MscWorkspaceView({
             )}
           </div>
         ) : null}
-        {workspaceMode === "unit" ? (
+        {workspaceMode === "unit" && packageType === "exvs2" ? (
           <div
             className={cn("min-h-0 flex-1", showScriptFiles && "hidden")}
             aria-hidden={showScriptFiles}

@@ -13,6 +13,10 @@
 //! GVS workspace adapter: Tauri commands over the isolated `exvs_gvs` crate.
 
 pub mod commands;
+pub mod material_document_transaction;
 pub mod model_bundle;
+pub mod model_preview;
+pub mod msc;
+pub mod unit_model_modding;
 pub mod tables;
 pub mod voice_port;

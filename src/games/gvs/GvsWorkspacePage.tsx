@@ -123,6 +123,8 @@ export default function GvsWorkspacePage() {
         />
       }
       packageTab={GVS_STRUCTURE_TAB}
+      initialTab={null}
+      treeContextMenus
       openTab={(row) => {
         if (isMissionScriptPackage(row.relative, row.title)) {
           useGvsMscNav.getState().openMission(row.dir, row.title);

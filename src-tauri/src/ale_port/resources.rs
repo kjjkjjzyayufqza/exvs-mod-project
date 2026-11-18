@@ -5,6 +5,11 @@
 //! an MB common texture listed in `mb_common_map.json` is replaced by its OB common texture
 //! (hash only, nothing copied); every other MB common texture and every MB common model lives
 //! in the shared pack, which is the conversion of the MB common pack itself.
+//!
+//! With a shared prefix (MBON ports, user rule 2026-10-31: port what MBON draws, under new ids)
+//! no texture is swapped: every common effect, texture and model is published in the shared pack
+//! as `eff_<prefix>_<rest of its stem>`, so it never collides with the OB common file VSTG
+//! ported under the MBON name, and unit packs reference those stems.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -19,6 +24,8 @@ use ssbh_data::mesh_data::{AttributeData, MeshData, MeshObjectData, VectorData};
 use ssbh_data::modl_data::{ModlData, ModlEntryData};
 use ssbh_data::skel_data::SkelData;
 
+use nutexb::NutexbFormat;
+
 use crate::mbon::stage_port::model::{face_normals, tangent_frames, BuiltMesh};
 use crate::mbon::stage_port::texture::ntp3_to_nutexb;
 
@@ -32,6 +39,10 @@ const EFFECT_MATERIAL_LABEL: &str = "effect_lambert";
 /// them as unsigned normalized bytes (no doubling), so 0xFF is 1.0.
 const NUD_BYTE_COLOR_TYPE: u8 = 2;
 const NUD_BYTE_COLOR_RESCALE: f32 = 127.0 / 255.0;
+/// NUD material cull modes (the GL face enums): 0 draws both faces.
+const NUD_CULL_NONE: u16 = 0;
+const NUD_CULL_FRONT: u16 = 0x404;
+const NUD_CULL_BACK: u16 = 0x405;
 
 const COMMON_MAP_JSON: &str = include_str!("mb_common_map.json");
 
@@ -207,6 +218,21 @@ pub fn crc(stem: &str) -> u32 {
     crc32fast::hash(stem.as_bytes())
 }
 
+/// The stem a shared-pack file is published under with a shared prefix: `eff_<prefix>_<rest>`.
+pub fn prefixed_stem(stem: &str, prefix: &str) -> Result<String, String> {
+    stem.strip_prefix("eff_")
+        .map(|rest| format!("eff_{prefix}_{rest}"))
+        .ok_or_else(|| format!("common file {stem} does not start with eff_"))
+}
+
+/// A shared prefix is a lower-case ASCII word: it becomes part of file names and their CRC ids.
+fn check_prefix(prefix: &str) -> Result<(), String> {
+    if prefix.is_empty() || !prefix.bytes().all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit()) {
+        return Err(format!("shared prefix '{prefix}' must be lower-case letters and digits"));
+    }
+    Ok(())
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CellGrid {
@@ -288,20 +314,65 @@ pub enum Role {
     Shared,
 }
 
+/// Which faces of an effect model the game culls, from its NUD material cull modes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum ModelCull {
+    None,
+    Back,
+    Front,
+    /// The polygons disagree; the converted model is one merged mesh.
+    Mixed,
+}
+
+/// The cull of every polygon material of a NUD. VSTG's OB ports of MB effects follow it: of 80
+/// model elements matched over six packs, NUD cull 0 became `cullingType` 0 in 55 of 63 and
+/// cull 0x405 became 1 in 14 of 17 (`research-log.md`, 2026-10-31).
+fn model_cull(name: &str, bytes: &[u8]) -> Result<ModelCull, String> {
+    let nud = Nud::parse(bytes).map_err(|error| format!("{name}: {error}"))?;
+    let modes: BTreeSet<u16> = nud.polysets.iter().flat_map(|set| &set.polygons).flat_map(|polygon| &polygon.materials).map(|material| material.cull_mode).collect();
+    let culls = modes
+        .into_iter()
+        .map(|mode| match mode {
+            NUD_CULL_NONE => Ok(ModelCull::None),
+            NUD_CULL_BACK => Ok(ModelCull::Back),
+            NUD_CULL_FRONT => Ok(ModelCull::Front),
+            other => Err(format!("{name}: NUD cull mode 0x{other:X} is not 0, 0x404 or 0x405")),
+        })
+        .collect::<Result<BTreeSet<_>, String>>()?;
+    match culls.len() {
+        0 => Err(format!("{name}: the NUD has no material")),
+        1 => Ok(culls.into_iter().next().expect("one")),
+        _ => Ok(ModelCull::Mixed),
+    }
+}
+
+/// Model stem → its cull; a model that cannot be read keeps its error until an element uses it.
+fn model_culls(pack: &Pack) -> BTreeMap<String, Result<ModelCull, String>> {
+    pack.models.iter().map(|(name, bytes)| (name.clone(), model_cull(name, bytes))).collect()
+}
+
 pub struct Resolver {
     role: Role,
     unregistered: BTreeSet<String>,
     own_textures: BTreeMap<String, (u32, u32)>,
-    own_models: BTreeSet<String>,
+    own_models: BTreeMap<String, Result<ModelCull, String>>,
     common_textures: BTreeMap<String, (u32, u32)>,
-    common_models: BTreeSet<String>,
+    common_models: BTreeMap<String, Result<ModelCull, String>>,
     swaps: BTreeMap<String, Swap>,
+    shared_prefix: Option<String>,
 }
 
 impl Resolver {
     /// `common` is the MB common pack; for `Role::Shared` it is the converted pack itself.
-    pub fn new(role: Role, own: &Pack, common: &Pack) -> Result<Self, String> {
-        let swaps = common_map()?;
+    /// `shared_prefix`: publish the common files under prefixed stems and swap none of them.
+    pub fn new(role: Role, own: &Pack, common: &Pack, shared_prefix: Option<&str>) -> Result<Self, String> {
+        let swaps = match shared_prefix {
+            Some(prefix) => {
+                check_prefix(prefix)?;
+                BTreeMap::new()
+            }
+            None => common_map()?,
+        };
         for swap in swaps.values() {
             let size = texture_size(&swap.mb, common.textures.get(&swap.mb).ok_or_else(|| {
                 format!("mb_common_map.json names {}, which the common pack does not hold", swap.mb)
@@ -317,11 +388,25 @@ impl Resolver {
             role,
             unregistered: own.unregistered.union(&common.unregistered).cloned().collect(),
             own_textures: sizes(own)?,
-            own_models: own.models.keys().cloned().collect(),
+            own_models: model_culls(own),
             common_textures: sizes(common)?,
-            common_models: common.models.keys().cloned().collect(),
+            common_models: model_culls(common),
             swaps,
+            shared_prefix: shared_prefix.map(str::to_string),
         })
+    }
+
+    /// The stem a shared-pack file is published under (prefixed with a shared prefix).
+    pub fn shared_stem(&self, stem: &str) -> Result<String, String> {
+        match &self.shared_prefix {
+            Some(prefix) => prefixed_stem(stem, prefix),
+            None => Ok(stem.to_string()),
+        }
+    }
+
+    /// Whether an MB common texture is replaced by an OB common texture.
+    pub fn is_swapped(&self, stem: &str) -> bool {
+        self.swaps.contains_key(stem)
     }
 
     /// A name neither pack provides is an error, except when an index names it in a record the
@@ -356,6 +441,7 @@ impl Resolver {
             (None, Some(size)) => (Origin::Shared, *size),
             (None, None) => return self.missing("texture", name),
         };
+        let stem = if origin == Origin::Shared { self.shared_stem(&stem)? } else { stem };
         Ok(Some(TextureBinding {
             hash: crc(&stem),
             source_width: size.0,
@@ -373,14 +459,25 @@ impl Resolver {
     /// when the game never registers it.
     pub fn model(&self, name: &str) -> Result<Option<(u32, Origin, String)>, String> {
         let stem = stem(name, "nud")?;
-        let origin = if self.own_models.contains(&stem) {
+        let origin = if self.own_models.contains_key(&stem) {
             if self.role == Role::Shared { Origin::Shared } else { Origin::Own }
-        } else if self.common_models.contains(&stem) {
+        } else if self.common_models.contains_key(&stem) {
             Origin::Shared
         } else {
             return self.missing("model", name);
         };
+        let stem = if origin == Origin::Shared { self.shared_stem(&stem)? } else { stem };
         Ok(Some((crc(&stem), origin, stem)))
+    }
+
+    /// The face cull of a model `model` resolved; the pack's own model wins like in `model`.
+    pub fn model_cull(&self, name: &str) -> Result<ModelCull, String> {
+        let stem = stem(name, "nud")?;
+        self.own_models
+            .get(&stem)
+            .or_else(|| self.common_models.get(&stem))
+            .ok_or_else(|| format!("model {name} is in neither the pack nor the common pack"))?
+            .clone()
     }
 }
 
@@ -396,17 +493,35 @@ fn texture_size(name: &str, bytes: &[u8]) -> Result<(u32, u32), String> {
 }
 
 /// Convert one NUT to `<dir>/<stem>.nutexb`.
+///
+/// Effect textures are tagged UNORM: every texture of the shipped OB effect packs is
+/// (1,766 in `006effect`, 199 in the boot common pack: BC3 / RGBA8 UNORM, none sRGB), while the
+/// stage textures the converter is shared with are sRGB. An sRGB tag made the GPU linearize the
+/// colour on sampling, darkening and saturating every converted effect against VSTG's own. The
+/// block data is the same in both encodings, so only the format word changes.
 pub fn write_texture(dir: &Path, stem: &str, bytes: &[u8]) -> Result<(), String> {
     let texture = single_texture(stem, bytes)?;
-    let nutexb = ntp3_to_nutexb(&texture, stem, false)?;
+    let mut nutexb = ntp3_to_nutexb(&texture, stem, false)?;
+    nutexb.footer.image_format = effect_format(nutexb.footer.image_format)?;
     let path = dir.join(format!("{stem}.nutexb"));
     nutexb.write_to_file(&path).map_err(|error| format!("{}: {error}", path.display()))
+}
+
+/// The UNORM format of a converted effect texture (same blocks as the stage converter's sRGB one).
+fn effect_format(format: NutexbFormat) -> Result<NutexbFormat, String> {
+    match format {
+        NutexbFormat::BC1Srgb | NutexbFormat::BC1Unorm => Ok(NutexbFormat::BC1Unorm),
+        NutexbFormat::BC3Srgb | NutexbFormat::BC3Unorm => Ok(NutexbFormat::BC3Unorm),
+        NutexbFormat::R8G8B8A8Srgb | NutexbFormat::R8G8B8A8Unorm => Ok(NutexbFormat::R8G8B8A8Unorm),
+        other => Err(format!("effect texture format {other:?} has no UNORM mapping")),
+    }
 }
 
 /// Facts about a converted model, kept in the manifest.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ModelReport {
+    /// Source polygons, all merged into the model's one mesh object.
     pub meshes: usize,
     pub vertices: usize,
     pub triangles: usize,
@@ -418,7 +533,9 @@ pub struct ModelReport {
 /// `<stem>.jnttbl`, `<stem>__maya__.numshb` and an empty `<stem>__maya__.nusktb` — the files of a
 /// shipped effect model (no material file), flat as `effect_folder::import_effect_model_folder`
 /// reads them; the pack identifies them by item type, the `nusubf/` paths in the numdlb follow
-/// the shipped files.
+/// the shipped files. All polygons go into one mesh object: an ALE model element draws every
+/// polygon of its NUD, while OB draws only the first mesh object of an effect model (user
+/// in-game test, `research-log.md`, "Extreme Gundam Mk-II sword").
 pub fn write_model(dir: &Path, stem: &str, bytes: &[u8]) -> Result<ModelReport, String> {
     let nud = Nud::parse(bytes).map_err(|error| format!("{stem}: {error}"))?;
     let buffers = nud.mesh_buffers(bytes).map_err(|error| format!("{stem}: {error}"))?;
@@ -426,8 +543,7 @@ pub fn write_model(dir: &Path, stem: &str, bytes: &[u8]) -> Result<ModelReport, 
     if polygons.len() != buffers.len() {
         return Err(format!("{stem}: {} polygons decoded into {} buffers", polygons.len(), buffers.len()));
     }
-    let mut objects = Vec::new();
-    let mut entries = Vec::new();
+    let mut merged: Option<BuiltMesh> = None;
     let mut report = ModelReport { meshes: 0, vertices: 0, triangles: 0, byte_colors: false, max_color: 0.0 };
     for (index, ((set, polygon), buffer)) in polygons.into_iter().zip(buffers).enumerate() {
         if buffer.indices.is_empty() {
@@ -454,32 +570,33 @@ pub fn write_model(dir: &Path, stem: &str, bytes: &[u8]) -> Result<ModelReport, 
         };
         report.byte_colors |= byte_colors;
         report.max_color = colors.iter().flatten().fold(report.max_color, |max, value| max.max(*value));
-        let name = format!("{}_{index}", sanitize(&set.name));
-        let mesh = BuiltMesh { name: name.clone(), positions, normals, uvs, colors, indices: buffer.indices.clone(), material: None };
-        let (tangents, binormals) = tangent_frames(&mesh);
-        let v3 = |values: &[[f32; 3]]| VectorData::Vector3(values.iter().copied().map(Vec3::from).collect());
         report.meshes += 1;
         report.vertices += count;
-        report.triangles += mesh.indices.len() / 3;
-        objects.push(MeshObjectData {
-            name: name.clone(),
-            subindex: 0,
-            positions: vec![attribute("", v3(&mesh.positions))],
-            normals: vec![attribute("", v3(&mesh.normals))],
-            binormals: vec![attribute("", v3(&binormals))],
-            tangents: vec![attribute("", v3(&tangents))],
-            texture_coordinates: vec![
-                attribute("", VectorData::Vector2(mesh.uvs.iter().copied().map(Vec2::from).collect())),
-                attribute("HalfFloat2_0", VectorData::Vector4(mesh.colors.iter().copied().map(Vec4::from).collect())),
-            ],
-            vertex_indices: mesh.indices.clone(),
-            ..Default::default()
-        });
-        entries.push(ModlEntryData { mesh_object_name: name, mesh_object_subindex: 0, material_label: EFFECT_MATERIAL_LABEL.to_string() });
+        report.triangles += buffer.indices.len() / 3;
+        let part = BuiltMesh { name: format!("{}_{index}", sanitize(&set.name)), positions, normals, uvs, colors, indices: buffer.indices.clone(), material: None };
+        match merged.as_mut() {
+            Some(mesh) => append_mesh(mesh, part),
+            None => merged = Some(part),
+        }
     }
-    if objects.is_empty() {
-        return Err(format!("{stem}: no polygon with triangles"));
-    }
+    let mesh = merged.ok_or_else(|| format!("{stem}: no polygon with triangles"))?;
+    let (tangents, binormals) = tangent_frames(&mesh);
+    let v3 = |values: &[[f32; 3]]| VectorData::Vector3(values.iter().copied().map(Vec3::from).collect());
+    let objects = vec![MeshObjectData {
+        name: mesh.name.clone(),
+        subindex: 0,
+        positions: vec![attribute("", v3(&mesh.positions))],
+        normals: vec![attribute("", v3(&mesh.normals))],
+        binormals: vec![attribute("", v3(&binormals))],
+        tangents: vec![attribute("", v3(&tangents))],
+        texture_coordinates: vec![
+            attribute("", VectorData::Vector2(mesh.uvs.iter().copied().map(Vec2::from).collect())),
+            attribute("HalfFloat2_0", VectorData::Vector4(mesh.colors.iter().copied().map(Vec4::from).collect())),
+        ],
+        vertex_indices: mesh.indices.clone(),
+        ..Default::default()
+    }];
+    let entries = vec![ModlEntryData { mesh_object_name: mesh.name.clone(), mesh_object_subindex: 0, material_label: EFFECT_MATERIAL_LABEL.to_string() }];
     let folder = dir.join(stem);
     std::fs::create_dir_all(&folder).map_err(|error| format!("{}: {error}", folder.display()))?;
     let write_error = |path: &Path, error: &dyn std::fmt::Display| format!("{}: {error}", path.display());
@@ -507,6 +624,16 @@ pub fn write_model(dir: &Path, stem: &str, bytes: &[u8]) -> Result<ModelReport, 
     let jnttbl_path = folder.join(format!("{stem}.jnttbl"));
     std::fs::write(&jnttbl_path, []).map_err(|error| write_error(&jnttbl_path, &error))?;
     Ok(report)
+}
+
+/// Append `part`'s vertices and triangles to `mesh`, keeping the polygon order.
+fn append_mesh(mesh: &mut BuiltMesh, part: BuiltMesh) {
+    let base = mesh.positions.len() as u32;
+    mesh.positions.extend(part.positions);
+    mesh.normals.extend(part.normals);
+    mesh.uvs.extend(part.uvs);
+    mesh.colors.extend(part.colors);
+    mesh.indices.extend(part.indices.iter().map(|index| index + base));
 }
 
 fn attribute(name: &str, data: VectorData) -> AttributeData {

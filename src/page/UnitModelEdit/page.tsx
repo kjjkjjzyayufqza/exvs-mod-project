@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
 
 import { useIsKeepAliveRouteActive } from "@/layout/KeepAliveContext";
-import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
+import { UnitModelEditorShell } from "@/components/unit-model-editor/UnitModelEditorShell";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import {
@@ -78,8 +78,6 @@ import {
   saveExvsCommonShl,
   syncExvsCommonTextureContainers,
 } from "./utils/exvsCommonService";
-import { GvsCharacterPicker, GvsUnitModelEditor } from "@/games/gvs/modelEditor/GvsUnitModelEditor";
-import type { GvsUnitModelSession } from "@/games/gvs/modelEditor/session";
 
 function UnitModelEditWorkspace({
   unitRoot,
@@ -87,14 +85,12 @@ function UnitModelEditWorkspace({
   structureJson,
   onStructureMutated,
   setModelImportViewportSuspend,
-  onOpenGvs,
 }: {
   unitRoot: string | null;
   onUnitRootChange: (path: string | null) => void;
   structureJson: unknown | null;
   onStructureMutated: () => void;
   setModelImportViewportSuspend: (suspended: boolean) => void;
-  onOpenGvs: () => void;
 }) {
   const { t } = useTranslation("unit-weapon-page");
   const previewReloadTimer = useRef<number | null>(null);
@@ -606,7 +602,12 @@ function UnitModelEditWorkspace({
 
   return (
     <NumatbTextureOptionsProvider value={numatbTextureOptions}>
-      <UnitModelToolbar
+      <UnitModelEditorShell
+        type="exvs2"
+        defaultLayout={unitEditLayout}
+        onLayoutChanged={onLayoutChanged}
+        toolbar={
+          <UnitModelToolbar
         folderName={workspace.folderName}
         statusLabel={isExvsCommon ? `EXVS Common · ${workspace.statusLabel}` : workspace.statusLabel}
         hasErrors={workspace.hasErrors}
@@ -619,7 +620,6 @@ function UnitModelEditWorkspace({
         onOpenFolder={() => void workspace.pickUnitFolder()}
         onExtractFhm2d={() => workspace.openExtractDialog()}
         onOpenExvsCommon={() => setCommonDialogOpen(true)}
-        onOpenGvs={onOpenGvs}
         onUseLoadedRoot={workspace.useLoadedRoot}
         onValidate={() => void workspace.runValidation()}
         onRepack={workspace.openRepackDialog}
@@ -635,22 +635,8 @@ function UnitModelEditWorkspace({
         onToggleStats={() => preview.setShowStats(!preview.showStats)}
         onResetCamera={() => preview.requestCameraFit()}
       />
-
-      <ResizablePanelGroup
-        id="unit-model-edit-layout"
-        orientation="horizontal"
-        className="flex min-h-0 min-w-0 flex-1"
-        defaultLayout={unitEditLayout}
-        onLayoutChanged={onLayoutChanged}
-        resizeTargetMinimumSize={{ fine: 16, coarse: 24 }}
-      >
-        <ResizablePanel
-          id="unit-model-hierarchy"
-          defaultSize="20%"
-          minSize="10%"
-          maxSize="50%"
-          className="min-w-0"
-        >
+        }
+        hierarchy={
           <div className="flex h-full min-w-0 flex-col overflow-hidden border-r">
             <Tabs
               value={leftTab}
@@ -709,31 +695,9 @@ function UnitModelEditWorkspace({
               </TabsContent>
             </Tabs>
           </div>
-        </ResizablePanel>
-
-        <ResizableHandle withHandle className="relative z-30 w-1.5 shrink-0 bg-border/20 hover:bg-primary/25" />
-
-        <ResizablePanel
-          id="unit-model-viewport"
-          defaultSize="60%"
-          minSize="35%"
-          maxSize="80%"
-          className="relative z-0 min-w-0"
-        >
-          <div className="relative h-full min-h-0 min-w-0 overflow-hidden bg-muted/20">
-            <SsbhModelPreviewViewport />
-          </div>
-        </ResizablePanel>
-
-        <ResizableHandle withHandle className="relative z-30 w-1.5 shrink-0 bg-border/20 hover:bg-primary/25" />
-
-        <ResizablePanel
-          id="unit-model-properties"
-          defaultSize="20%"
-          minSize="10%"
-          maxSize="50%"
-          className="relative z-20 min-w-0 overflow-hidden"
-        >
+        }
+        viewport={<SsbhModelPreviewViewport />}
+        properties={
           <UnitModelPropertiesPanel
             unitRoot={workspace.activeRoot}
             structurePath={workspace.structurePath}
@@ -744,8 +708,8 @@ function UnitModelEditWorkspace({
             onOpenOutput={() => void workspace.openOutputInExplorer()}
             isValidating={workspace.isValidating}
           />
-        </ResizablePanel>
-      </ResizablePanelGroup>
+        }
+      />
 
       <DaeExportDialog
         open={daeExportDialog.open}
@@ -811,8 +775,6 @@ export default function UnitModelEdit() {
   const [structureJson, setStructureJson] = useState<unknown | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
   const [modelImportViewportSuspend, setModelImportViewportSuspend] = useState(false);
-  const [gvsSession, setGvsSession] = useState<GvsUnitModelSession | null>(null);
-  const [gvsPickerOpen, setGvsPickerOpen] = useState(false);
   const isPageActive = useIsKeepAliveRouteActive(UNIT_MODEL_EDIT_ROUTE_URL);
 
   useEffect(() => {
@@ -844,16 +806,6 @@ export default function UnitModelEdit() {
   const previewSuspended = !isPageActive || modelImportViewportSuspend;
   const unitModelPreviewRenderStyle = useConfigStore((state) => state.unitModelPreviewRenderStyle);
 
-  if (gvsSession) {
-    return (
-      <TooltipProvider>
-        <div className="flex h-full min-h-0 min-w-0 flex-col bg-background">
-          <GvsUnitModelEditor session={gvsSession} onClose={() => setGvsSession(null)} />
-        </div>
-      </TooltipProvider>
-    );
-  }
-
   return (
     <SsbhModelPreviewProvider
       workspaceRoot={unitRoot}
@@ -869,15 +821,6 @@ export default function UnitModelEdit() {
             structureJson={structureJson}
             onStructureMutated={() => setReloadTick((t) => t + 1)}
             setModelImportViewportSuspend={setModelImportViewportSuspend}
-            onOpenGvs={() => setGvsPickerOpen(true)}
-          />
-          <GvsCharacterPicker
-            open={gvsPickerOpen}
-            onClose={() => setGvsPickerOpen(false)}
-            onOpen={(session) => {
-              setGvsSession(session);
-              setGvsPickerOpen(false);
-            }}
           />
         </div>
       </TooltipProvider>

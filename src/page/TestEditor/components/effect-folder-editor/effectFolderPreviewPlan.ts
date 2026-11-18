@@ -89,7 +89,33 @@ export const EFXBN_ADDRESS_MODE = {
 export type EfxbnUvTransform = {
   scale: [number, number];
   offset: [number, number];
+  /** Authored quad corners in native order; present when a rectangle cannot represent them. */
+  corners?: readonly [number, number, number, number, number, number, number, number];
 };
+
+export function efxbnUvQuad(transform: Pick<EfxbnUvTransform, "scale" | "offset" | "corners">):
+  readonly [number, number, number, number, number, number, number, number] {
+  if (transform.corners) return transform.corners;
+  const [u, v] = transform.offset;
+  const [width, height] = transform.scale;
+  return [u, v, u + width, v, u + width, v + height, u, v + height];
+}
+
+export function sampleEfxbnUv(
+  transform: { scale: readonly [number, number]; offset: readonly [number, number]; corners?: EfxbnUvTransform["corners"] },
+  u: number,
+  v: number,
+): [number, number] {
+  const q = transform.corners;
+  if (!q) return [u * transform.scale[0] + transform.offset[0], v * transform.scale[1] + transform.offset[1]];
+  // The draw buffer has two triangles, joined along corners 0--2. Preserve that interpolation.
+  if (v <= u) {
+    return [q[0] * (1 - u) + q[2] * (u - v) + q[4] * v,
+      q[1] * (1 - u) + q[3] * (u - v) + q[5] * v];
+  }
+  return [q[0] * (1 - v) + q[4] * u + q[6] * (v - u),
+    q[1] * (1 - v) + q[5] * u + q[7] * (v - u)];
+}
 
 export type EfxbnUvEvaluationOptions = {
   particleSeed?: number;
@@ -99,6 +125,17 @@ export type EfxbnUvEvaluationOptions = {
 function positiveModulo(value: number, divisor: number): number {
   if (divisor <= 0) return value;
   return ((value % divisor) + divisor) % divisor;
+}
+
+/** Billboard/strip shaders subtract the limit at most once per tick, with a strict comparison. */
+function scrollAfterTicks(age: number, step: number, limit: number): number {
+  const ticks = Math.max(0, Math.floor(age));
+  if (ticks === 0) return 0;
+  if (limit < 0) return ticks * (step > limit ? step - limit : step);
+  if (limit === 0 || step <= 0) return ticks * step;
+  if (step > limit) return ticks * (step - limit);
+  const total = ticks * step;
+  return total - Math.max(0, Math.ceil(total / limit) - 1) * limit;
 }
 
 function seededUnit(seed: number, lane: number): number {
@@ -111,7 +148,7 @@ function authoredUvRange(values: readonly number[] | undefined, dimension: numbe
   if (!values || values.length === 0 || values.some((value) => !Number.isFinite(value))) return [0, 1];
   const minimum = Math.min(...values) / dimension;
   const maximum = Math.max(...values) / dimension;
-  return Math.abs(maximum - minimum) > Number.EPSILON ? [minimum, maximum] : [0, 1];
+  return [minimum, maximum];
 }
 
 /**
@@ -129,24 +166,26 @@ export function evaluateEfxbnUvTransform(
   const textureWidth = Math.max(1, parameter.textureWidth);
   const textureHeight = Math.max(1, parameter.textureHeight);
   const seed = options.particleSeed ?? 0;
-  const [authoredMinU, authoredMaxU] = authoredUvRange(parameter.uvU, textureWidth);
-  const [authoredMinV, authoredMaxV] = authoredUvRange(parameter.uvV, textureHeight);
+  const [authoredMinU, authoredMaxU] = options.modelParticle ? [0, 1] : authoredUvRange(parameter.uvU, textureWidth);
+  const [authoredMinV, authoredMaxV] = options.modelParticle ? [0, 1] : authoredUvRange(parameter.uvV, textureHeight);
   let scaleU = authoredMaxU - authoredMinU;
   let scaleV = authoredMaxV - authoredMinV;
   let offsetU = authoredMinU;
   let offsetV = authoredMinV;
 
   if (parameter.uvPatternType === 1) {
-    const scrollU = options.modelParticle
-      ? particleAge * parameter.uvScrollModelSpeedU / textureWidth
-      : particleAge * parameter.uvScrollSpeed * Math.cos(parameter.uvScrollDirection) / textureWidth;
-    const scrollV = options.modelParticle
-      ? particleAge * parameter.uvScrollModelSpeedV / textureHeight
-      : particleAge * parameter.uvScrollSpeed * Math.sin(parameter.uvScrollDirection) / textureHeight;
-    const limitU = parameter.uvScrollLimit / textureWidth;
-    const limitV = parameter.uvScrollLimit / textureHeight;
-    offsetU += limitU > 0 ? positiveModulo(scrollU, limitU) : scrollU;
-    offsetV += limitV > 0 ? positiveModulo(scrollV, limitV) : scrollV;
+    // Model: offsets 0x68/0x6c, no scroll-limit branch. Face/strip: 0x40/0x44/0x48.
+    // The latter keeps per-instance scroll accumulators; modulo loses the inclusive endpoint,
+    // wraps negative travel and misreads steps larger than the limit.
+    const ticks = Math.max(0, Math.floor(particleAge));
+    offsetU += options.modelParticle
+      ? ticks * parameter.uvScrollModelSpeedU / textureWidth
+      : scrollAfterTicks(ticks, parameter.uvScrollSpeed * Math.cos(parameter.uvScrollDirection),
+          parameter.uvScrollLimit) / textureWidth;
+    offsetV += options.modelParticle
+      ? ticks * parameter.uvScrollModelSpeedV / textureHeight
+      : scrollAfterTicks(ticks, parameter.uvScrollSpeed * Math.sin(parameter.uvScrollDirection),
+          parameter.uvScrollLimit) / textureHeight;
   } else if (parameter.uvPatternType === 2 || parameter.uvPatternType === 3) {
     const frameWidth = Math.max(1, parameter.uvAnimationFrameWidth);
     const frameHeight = Math.max(1, parameter.uvAnimationFrameHeight);
@@ -190,7 +229,19 @@ export function evaluateEfxbnUvTransform(
     offsetV += scaleV;
     scaleV = -scaleV;
   }
-  return { scale: [scaleU, scaleV], offset: [offsetU, offsetV] };
+  const transform: EfxbnUvTransform = { scale: [scaleU, scaleV], offset: [offsetU, offsetV] };
+  if (!options.modelParticle && parameter.uvPatternType <= 1 &&
+      parameter.uvU?.length === 4 && parameter.uvV?.length === 4) {
+    const width = authoredMaxU - authoredMinU;
+    const height = authoredMaxV - authoredMinV;
+    const corners = parameter.uvU.flatMap((value, index) => [
+      offsetU + (width === 0 ? 0 : (value / textureWidth - authoredMinU) * scaleU / width),
+      offsetV + (height === 0 ? 0 : (parameter.uvV[index]! / textureHeight - authoredMinV) * scaleV / height),
+    ]) as unknown as NonNullable<EfxbnUvTransform["corners"]>;
+    const rectangle = efxbnUvQuad(transform);
+    if (corners.some((value, index) => value !== rectangle[index])) transform.corners = corners;
+  }
+  return transform;
 }
 
 /**

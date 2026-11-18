@@ -42,7 +42,7 @@
 Command:
 
 ```powershell
-cargo run --manifest-path src-tauri\Cargo.toml --bin perf_preview_hkt -- "D:\output\minecraft\test3_plane_clear2.fbx" 80
+cargo run --manifest-path src-tauri\Cargo.toml --bin asset_check -- hkt-preview "D:\output\minecraft\test3_plane_clear2.fbx" 80
 ```
 
 Before fix:
@@ -63,7 +63,7 @@ Before fix:
   - volumetric input still uses `chull` 3D QuickHull.
 - Added `outline_slab_mesh` with outward-oriented triangles.
 - Added `thin_terrain_uses_closed_outline_slab` regression test.
-- Added optional diagnostic OBJ output to `perf_preview_hkt`, gated by
+- Added optional diagnostic OBJ output to `asset_check hkt-preview`, gated by
   `HKT_PROBE_WRITE_OBJ`.
 
 ## Verification
@@ -73,7 +73,7 @@ Commands:
 ```powershell
 cargo test --manifest-path src-tauri\Cargo.toml convex_hull --lib
 cargo test --manifest-path src-tauri\Cargo.toml scene_session_commands::tests::hkt_simplify_to_options_maps_convex_hull_strategy --lib
-$env:HKT_PROBE_WRITE_OBJ='1'; cargo run --manifest-path src-tauri\Cargo.toml --bin perf_preview_hkt -- "D:\output\minecraft\test3_plane_clear2.fbx" 80
+$env:HKT_PROBE_WRITE_OBJ='1'; cargo run --manifest-path src-tauri\Cargo.toml --bin asset_check -- hkt-preview "D:\output\minecraft\test3_plane_clear2.fbx" 80
 ```
 
 Results:
@@ -97,7 +97,7 @@ User clarified that the 8/12-triangle coarse outline is useful as an option, but
 not the desired default goal. The desired direction is a higher-precision
 collision mesh closer to the FBX model edges/surface.
 
-Added a review-only path to `src-tauri/src/bin/perf_preview_hkt.rs`:
+Added a review-only path to `src-tauri/src/bin/asset_check.rs`:
 
 - enabled with `HKT_REVIEW_TARGET_TRIS`
 - uses `CollisionSimplifyMode::ShapePreserving`
@@ -107,7 +107,7 @@ Added a review-only path to `src-tauri/src/bin/perf_preview_hkt.rs`:
 Command:
 
 ```powershell
-$env:HKT_REVIEW_TARGET_TRIS='50000'; cargo run --manifest-path src-tauri\Cargo.toml --bin perf_preview_hkt -- "D:\output\minecraft\test3_plane_clear2.fbx" 80
+$env:HKT_REVIEW_TARGET_TRIS='50000'; cargo run --manifest-path src-tauri\Cargo.toml --bin asset_check -- hkt-preview "D:\output\minecraft\test3_plane_clear2.fbx" 80
 ```
 
 Result:
@@ -404,7 +404,7 @@ Fix:
   and still accepts legacy negative diagnostic XML by two's-complement casting.
 - Added `quadMergeEnabled` / `Real Quads` as an HKT option. It defaults to true;
   disabling it skips authored quad merging and emits triangle primitives only.
-- `src-tauri/src/bin/gen_hkt_from_import.rs` accepts `HKT_QUAD_MERGE=0` for CLI
+- `src-tauri/src/bin/hkt_tool.rs` accepts `HKT_QUAD_MERGE=0` for CLI
   triangle-only diagnostics.
 
 Verification commands:
@@ -415,9 +415,9 @@ cargo test --manifest-path src-tauri\Cargo.toml --lib havok_mesh_ -- --nocapture
 cargo test --manifest-path src-tauri\Cargo.toml --lib hkt_simplify_to_options -- --nocapture
 pnpm vitest run src/page/SceneEdit/utils/hktSimplifyUtils.test.ts src/page/SceneEdit/components/havok/generateHktFromModelCache.test.ts
 pnpm tsc --noEmit
-cargo run --manifest-path src-tauri\Cargo.toml --bin gen_hkt_from_import -- "D:\output\minecraft\test2.fbx" "D:\output\minecraft\test2_authored_collision_u64.hkt"
+cargo run --manifest-path src-tauri\Cargo.toml --bin hkt_tool -- from-import "D:\output\minecraft\test2.fbx" "D:\output\minecraft\test2_authored_collision_u64.hkt"
 powershell -ExecutionPolicy Bypass -File scripts\hkt_struct_verify.ps1 -HktPath "D:\output\minecraft\test2_authored_collision_u64.hkt" -OutXmlPath "D:\output\minecraft\test2_authored_collision_u64.roundtrip.xml"
-cargo run --manifest-path src-tauri\Cargo.toml --bin hkt_xml_to_obj -- "D:\output\minecraft\test2_authored_collision_u64.roundtrip.xml" "D:\output\minecraft\test2_authored_collision_u64_review.obj"
+cargo run --manifest-path src-tauri\Cargo.toml --bin hkt_tool -- xml-to-obj "D:\output\minecraft\test2_authored_collision_u64.roundtrip.xml" "D:\output\minecraft\test2_authored_collision_u64_review.obj"
 ```
 
 Results:

@@ -12,14 +12,19 @@
 
 import { useDeferredValue, useEffect, useMemo, useState, type MouseEvent } from "react";
 import { useTranslation } from "react-i18next";
+import { confirm } from "@tauri-apps/plugin-dialog";
+import { exists } from "@tauri-apps/plugin-fs";
+import { ContextMenuItem } from "@/components/ui/context-menu";
+import { PathContextMenu } from "../../ps4-common/components/PathContextMenu";
 import { openPath } from "@tauri-apps/plugin-opener";
 import { ArrowDown, ArrowUp, ChevronRight, FilePlus, FolderInput, FolderOpen, FolderPlus, Hammer, PackageOpen, Pencil, Save, ShieldCheck } from "lucide-react";
 import { runOperation } from "../../ps4-common/activity";
 import { EmptyState, ErrorNote, FilterField, HudButton, HudPanel, KindChip } from "../../ps4-common/components/Hud";
 import { VirtualList } from "../../ps4-common/components/VirtualList";
-import { baseName, formatBytes, shortDigest } from "../../ps4-common/format";
+import { baseName, formatBytes, joinPath, shortDigest } from "../../ps4-common/format";
 import type { AsyncState } from "../../ps4-common/useAsync";
 import { usePackageActions } from "../../ps4-common/usePackageActions";
+import { repackChangeLine } from "../../ps4-common/repackConfirm";
 import { effectiveModRoot } from "../../ps4-common/workspaceStore";
 import { gvsApi } from "../api";
 import { GVS_KINDS, gvsShort, gvsTone } from "../kinds";
@@ -63,11 +68,13 @@ export function GvsPackagePanel({
   const verify = useGvsStore((state) => state.verify);
   const setVerify = useGvsStore((state) => state.setVerify);
   const workspace = useGvsStore((state) => state.workspace);
+  const sourceRoot = useGvsStore((state) => state.sourceRoot);
   const modRoot = useGvsStore((state) => state.modRoot);
   const workspaceChanged = useGvsStore((state) => state.workspaceChanged);
   const packageChanged = useGvsStore((state) => state.packageChanged);
 
   const [query, setQuery] = useState("");
+  const [mutationBusy, setMutationBusy] = useState(false);
   const [kind, setKind] = useState<GvsKind | "all">("all");
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   const [expandedFor, setExpandedFor] = useState<string | null>(null);
@@ -116,7 +123,7 @@ export function GvsPackagePanel({
       return { identical: report.identical, digest: report.rebuiltSha256 };
     },
     repack: async (dir, output) => {
-      const report = await gvsApi.repack(dir, output, output ? undefined : effectiveModRoot(workspace, modRoot));
+      const report = await gvsApi.repack(dir, output, effectiveModRoot(workspace, modRoot), sourceRoot);
       return {
         outputPath: report.outputPath,
         outputLen: report.outputLen,
@@ -126,7 +133,29 @@ export function GvsPackagePanel({
     },
     onVerified: setVerify,
     onRepacked: workspaceChanged,
+    previewRepack: async (output) => {
+      if (!packageDir) return null;
+      const targets = await gvsApi.repackTargets(packageDir, effectiveModRoot(workspace, modRoot));
+      const dest = output?.trim() || targets.modPath || targets.beside;
+      if (!dest) return null;
+      const replacing = await exists(dest).catch(() => false);
+      return {
+        pack: data?.manifest.sourceName ?? baseName(packageDir),
+        changes: repackChangeLine(tc, replacing),
+        output: dest,
+      };
+    },
   });
+
+  const remove = async (row: TreeRow) => {
+    if (!packageDir || mutationBusy || busy !== null) return;
+    if (!(await confirm(t("modelEditor.removeConfirm"), { title: t("modelEditor.removeNode"), kind: "warning" }))) return;
+    setMutationBusy(true);
+    try {
+      await runOperation("gvs", t("modelEditor.removeNode"), () => gvsApi.removeNode(packageDir, row.nodePath));
+      select(null); packageChanged();
+    } finally { setMutationBusy(false); }
+  };
 
   const reorder = async (delta: number) => {
     if (!packageDir || !data || !selection || selection.nodePath.length === 0) return;
@@ -140,11 +169,15 @@ export function GvsPackagePanel({
     const swapped = order[index];
     order[index] = order[next];
     order[next] = swapped;
-    const manifest = await runOperation("gvs", t("treeEdit.reordering"), () => gvsApi.reorderChildren(packageDir, parent, order));
-    if (manifest) {
-      select({ nodePath: [...parent, next], file: selection.file });
-      packageChanged();
-    }
+    if (mutationBusy || busy !== null) return;
+    setMutationBusy(true);
+    try {
+      const manifest = await runOperation("gvs", t("treeEdit.reordering"), () => gvsApi.reorderChildren(packageDir, parent, order));
+      if (manifest) {
+        select({ nodePath: [...parent, next], file: selection.file });
+        packageChanged();
+      }
+    } finally { setMutationBusy(false); }
   };
 
   const selectedLabel =
@@ -182,13 +215,13 @@ export function GvsPackagePanel({
         </>
       }
       count={data ? data.members.length : undefined}
-      busy={view.loading || busy !== null}
+      busy={view.loading || busy !== null || mutationBusy}
       actions={
         <>
           <HudButton
             icon={<ShieldCheck />}
             busy={busy === "verify"}
-            disabled={!data || busy !== null}
+            disabled={!data || busy !== null || mutationBusy}
             onClick={() => void verifyNow()}
             title={tc("package.verifyHint")}
           >
@@ -197,7 +230,7 @@ export function GvsPackagePanel({
           <HudButton
             icon={<Hammer />}
             busy={busy === "repack"}
-            disabled={!data || busy !== null}
+            disabled={!data || busy !== null || mutationBusy}
             onClick={() => void repack()}
             title={tc("package.repackHint")}
           >
@@ -206,7 +239,7 @@ export function GvsPackagePanel({
           <HudButton
             icon={<Save />}
             label={tc("package.repackAs")}
-            disabled={!data || busy !== null}
+            disabled={!data || busy !== null || mutationBusy}
             onClick={() => void repackAs()}
           />
         </>
@@ -227,22 +260,22 @@ export function GvsPackagePanel({
               </option>
             ))}
           </select>
-          <HudButton icon={<FilePlus />} disabled={!data} onClick={() => setDialog("file")}>
+          <HudButton icon={<FilePlus />} disabled={!data || busy !== null || mutationBusy} onClick={() => setDialog("file")}>
             {tc("package.add")}
           </HudButton>
-          <HudButton icon={<FolderPlus />} disabled={!data} onClick={() => setDialog("folder")}>
+          <HudButton icon={<FolderPlus />} disabled={!data || busy !== null || mutationBusy} onClick={() => setDialog("folder")}>
             {t("package.addFolder")}
           </HudButton>
           {charaTree ? (
             <>
-              <HudButton icon={<Pencil />} disabled={!selectedNode} onClick={() => setDialog("rename")}>
+              <HudButton icon={<Pencil />} disabled={!selectedNode || busy !== null || mutationBusy} onClick={() => setDialog("rename")}>
                 {t("treeEdit.rename")}
               </HudButton>
-              <HudButton icon={<FolderInput />} disabled={!selectedNode || moveTargets.length === 0} onClick={() => setDialog("move")}>
+              <HudButton icon={<FolderInput />} disabled={!selectedNode || moveTargets.length === 0 || busy !== null || mutationBusy} onClick={() => setDialog("move")}>
                 {t("treeEdit.move")}
               </HudButton>
-              <HudButton icon={<ArrowUp />} disabled={!selectedNode} label={t("treeEdit.up")} onClick={() => void reorder(-1)} />
-              <HudButton icon={<ArrowDown />} disabled={!selectedNode} label={t("treeEdit.down")} onClick={() => void reorder(1)} />
+              <HudButton icon={<ArrowUp />} disabled={!selectedNode || busy !== null || mutationBusy} label={t("treeEdit.up")} onClick={() => void reorder(-1)} />
+              <HudButton icon={<ArrowDown />} disabled={!selectedNode || busy !== null || mutationBusy} label={t("treeEdit.down")} onClick={() => void reorder(1)} />
             </>
           ) : null}
           <HudButton icon={<FolderOpen />} label={tc("package.reveal")} onClick={() => void openPath(packageDir)} />
@@ -286,6 +319,20 @@ export function GvsPackagePanel({
           empty={<EmptyState icon={<PackageOpen />} title={tc("package.noMatches")} />}
           rowProps={(row) => ({ "data-missing": row.member && !row.member.exists ? "true" : undefined })}
           renderRow={(row) => (
+            <PathContextMenu path={row.folder ? joinPath(packageDir, folders.find((folder) => samePath(folder.nodePath, row.nodePath))?.label ?? row.name) : joinPath(packageDir, row.member?.path ?? row.name)}
+              name={baseName(row.member?.path ?? row.name)} folder={row.folder} fallbackPath={packageDir} onTarget={() => select({ nodePath: row.nodePath, file: row.file })}
+              actions={<>
+                <ContextMenuItem disabled={busy !== null || mutationBusy} onSelect={() => setDialog("file")}>{tc("package.add")}</ContextMenuItem>
+                <ContextMenuItem disabled={busy !== null || mutationBusy} onSelect={() => setDialog("folder")}>{t("package.addFolder")}</ContextMenuItem>
+                {charaTree ? <>
+                  <ContextMenuItem disabled={busy !== null || mutationBusy} onSelect={() => setDialog("rename")}>{t("treeEdit.rename")}</ContextMenuItem>
+                  <ContextMenuItem disabled={busy !== null || mutationBusy || moveTargets.length === 0} onSelect={() => setDialog("move")}>{t("treeEdit.move")}</ContextMenuItem>
+                  <ContextMenuItem disabled={busy !== null || mutationBusy} onSelect={() => void reorder(-1)}>{t("treeEdit.up")}</ContextMenuItem>
+                  <ContextMenuItem disabled={busy !== null || mutationBusy} onSelect={() => void reorder(1)}>{t("treeEdit.down")}</ContextMenuItem>
+                </> : null}
+                <ContextMenuItem disabled={busy !== null || mutationBusy} className="text-destructive" onSelect={() => void remove(row)}>{t("modelEditor.removeNode")}</ContextMenuItem>
+              </>}>
+            <div className="flex min-w-0 flex-1 items-center gap-1.5" tabIndex={0}>
             <TreeRowView
               row={row}
               open={expanded.has(row.key)}
@@ -295,6 +342,8 @@ export function GvsPackagePanel({
                 toggle(row.key);
               }}
             />
+            </div>
+            </PathContextMenu>
           )}
         />
       ) : null}

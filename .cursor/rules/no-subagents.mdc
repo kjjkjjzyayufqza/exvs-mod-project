@@ -1,0 +1,31 @@
+---
+description: No subagents - the main session does all the work itself (research, edits, builds, tests)
+alwaysApply: true
+---
+
+# No Subagents (RULE)
+
+**User (2026-11-18), after the five-subagent V1 round (~2M subagent tokens): "接下来不需要subagent，记录这个rules".
+From now on no subagents at all, for any task, including the Home UI V1 work.**
+
+## What this means
+
+- The main session does everything itself: IDA research, LMB art builds, server work, POC C++, builds, deploys and
+  in-game tests. Do not call the Agent tool, do not launch workflows, do not delegate reviews.
+- Work in order instead of in parallel: one phase at a time, each finished (built, tested, documented) before the next.
+- Keep the context lean instead: read files by the part you need, prove steps by log lines, take screenshots only when
+  a step fails or a page must be checked visually, write long results to files instead of the conversation.
+- The "agents / parallel task execution" advice in the global ECC rules does not apply here; this rule wins.
+
+## Only exception
+
+The user explicitly asks for subagents again in a new message. Then follow that message (and set `model` explicitly:
+haiku mechanical, sonnet normal, opus hard), keep the 5-hour usage around 50% (memory
+`feedback-subagent-budget-half-5h`), and collect every result before ending the turn.
+
+## History
+
+2026-10-19 single agent ("为求节省token消耗和最快速完成"); 2026-11-07 haiku only when necessary; 2026-11-12 none for
+LMGUI; 2026-11-14 opus allowed for the home version; 2026-11-15 withdrawn and allowed again; 2026-11-16 single agent by
+default with a speed / parallel exception; 2026-11-17 the user asked for parallel subagents for V1 round 1 (server,
+LMB, IDA, room client, TRAINING SETTING; ~2M tokens); 2026-11-18 no subagents (this rule).

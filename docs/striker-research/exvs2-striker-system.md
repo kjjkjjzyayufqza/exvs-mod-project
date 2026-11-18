@@ -554,9 +554,9 @@ vanilla OB v27 `strikertable`：
 $OB = "E:\OBHK0.3_v27\data\x64\dplcache_release"
 $T  = "tmp\striker-research"
 
-.\src-tauri\target\debug\fhm2d_extract.exe "$OB\0xFEEB79F0.fhm2d" -o "$T\strikertable"  -t striker_table -l flat
-.\src-tauri\target\debug\fhm2d_extract.exe "$OB\0xA8FCC349.fhm2d" -o "$T\outgame"       -t character_param -l flat
-.\src-tauri\target\debug\fhm2d_extract.exe "$OB\0x036B9E67.fhm2d" -o "$T\characteridtable" -t stage_list -l flat
+.\src-tauri\target\debug\fhm2d_tool.exe extract "$OB\0xFEEB79F0.fhm2d" -o "$T\strikertable"  -t striker_table -l flat
+.\src-tauri\target\debug\fhm2d_tool.exe extract "$OB\0xA8FCC349.fhm2d" -o "$T\outgame"       -t character_param -l flat
+.\src-tauri\target\debug\fhm2d_tool.exe extract "$OB\0x036B9E67.fhm2d" -o "$T\characteridtable" -t stage_list -l flat
 ```
 
 > `--type` 只影响输出文件名，不影响字节。`striker_table` names the inner file

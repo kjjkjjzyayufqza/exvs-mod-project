@@ -57,7 +57,7 @@ The only code that reads GVS data and writes OB data (ADR 0010).
 | `convert.rs` | GVS vot -> OB vot, `KPKP` check, category groups. |
 | `build.rs` | **build**: every OB file, in memory first, then written. |
 | `deploy.rs` | **deploy**: streams into the game folder, repack into the mod output folder, backups. |
-| `cli.rs`, `src/bin/gvs_voice_port.rs` | `gvs_voice_port plan|stage|convert|build|deploy`. |
+| `cli.rs`, `src/bin/gvs_tool.rs` | `gvs_tool voice-port plan|stage|convert|build|deploy`. |
 | `commands.rs` | Tauri commands for the panel (`gvs_voice_port_*`). |
 
 ### Frontend
@@ -133,7 +133,7 @@ new notice problems; `tsc` shows no error in the new files (the ten it reports
 are in unrelated files).
 
 A two-slot trial (`GVS_01_P01_0`, `GVS_01_P02_0`) was built and deployed into
-scratch folders first. Every repacked file extracted with `fhm2d_extract` was
+scratch folders first. Every repacked file extracted with `fhm2d_tool extract` was
 byte-identical to the workspace file it came from: vot, `KPKP`, bank, vrtbl,
 the three vctbl, `raw_path_id_release.vgsht1` and `character_list.bin`.
 
@@ -142,7 +142,7 @@ the three vctbl, `raw_path_id_release.vgsht1` and `character_list.bin`.
 Inputs: GVS dump `E:\shadps4\PKG\GundamV`, mod folder `E:\XB\mod`, game data
 `E:\OBHK0.3_v27\data\x64`, editor
 `E:\research\EXVS2-Audio-Editor\target\debug\exvs2_audio_editor.exe`. Every
-step ran through `gvs_voice_port` (debug build).
+step ran through `gvs_tool voice-port` (debug build).
 
 | Step | Result | Time |
 |---|---|---|

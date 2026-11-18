@@ -4,6 +4,7 @@ import type { HavokMeshData, HavokAabb } from "@/utils/havokXmlParser";
 import { isBorderHitSource } from "../../utils/borderHitView";
 import { generateHavokMesh } from "@/utils/havokMeshGenerator";
 import type { PlacementRow } from "../../types/placement";
+import { placementEulerTuple } from "../../utils/placementEuler";
 
 const COLLISION_WIREFRAME_COLOR = 0x00ff00;
 const COLLISION_SELECTED_COLOR = 0x00ffff;
@@ -228,11 +229,7 @@ export function HavokCollisionOverlay({
         <group
           key={key}
           position={position}
-          rotation={[
-            rotation[0] * (Math.PI / 180),
-            rotation[1] * (Math.PI / 180),
-            rotation[2] * (Math.PI / 180),
-          ]}
+          rotation={placementEulerTuple(rotation[0], rotation[1], rotation[2])}
         >
           {showAabb && data.aabb && <HavokAabbBox aabb={data.aabb} />}
           {showMesh && (

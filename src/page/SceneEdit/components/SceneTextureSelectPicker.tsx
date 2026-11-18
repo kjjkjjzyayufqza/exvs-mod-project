@@ -48,21 +48,36 @@ function normalizeTextureBasename(value: string): string {
   return stripNutexbExtension(filename);
 }
 
+function normalizeTextureReference(value: string, preservePaths: boolean): string {
+  return preservePaths
+    ? stripNutexbExtension(value.trim().replace(/\\/g, "/"))
+    : normalizeTextureBasename(value);
+}
+
+function findCurrentTextureOption(options: string[], value: string, preservePaths: boolean): string | undefined {
+  const normalized = normalizeTextureReference(value, preservePaths).toLowerCase();
+  const exact = options.find((option) => option.toLowerCase() === normalized);
+  if (exact || !preservePaths) return exact;
+  const stockAlias = /^(?:(?:\.\.\/)*(?:share\/)?|\/002chara\/(?:[a-z0-9_-]+\/)*)textures(?:_\d+)?\/([^/]+)$/i.exec(normalized);
+  if (!stockAlias) return undefined;
+  return options.find((option) => !option.includes("/") && option.toLowerCase() === stockAlias[1]);
+}
+
 function buildOrderedTextureOptions(
   entries: Array<{ id: string; filename: string; referencedBy?: string[]; scope?: string }>,
   recentEntryIds: string[],
   currentValue: string,
+  preservePaths: boolean,
 ): string[] {
   const modelEntries = entries.filter((entry) => entry.scope !== "info");
   const entryNameById = new Map(
     modelEntries.map((entry) => [entry.id, stripNutexbExtension(entry.filename)]),
   );
-  const normalizedCurrentValue = normalizeTextureBasename(currentValue).toLowerCase();
-  const currentEntryName =
-    modelEntries.find(
-      (entry) =>
-        stripNutexbExtension(entry.filename).toLowerCase() === normalizedCurrentValue,
-    )?.filename ?? null;
+  const currentEntryName = findCurrentTextureOption(
+    modelEntries.map((entry) => stripNutexbExtension(entry.filename)),
+    currentValue,
+    preservePaths,
+  );
   const ordered: string[] = [];
   const seen = new Set<string>();
 
@@ -124,21 +139,26 @@ export function SceneTextureSelectPicker({
   const listboxId = `${instanceId}-texture-listbox`;
   const inputId = `${instanceId}-texture-input`;
   const anchorRef = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const override = useNumatbTextureOptionsOverride();
 
   const sceneStore = useSceneTextureManagerStore(
-    useShallow((state) => ({
+    useShallow((state) => override ?? {
       entries: state.entries,
       recentEntryIds: state.recentEntryIds,
-    })),
+    }),
   );
   // Hosts other than the Scene Editor (e.g. the Unit Model Editor's DAE→SSBH flow)
   // inject their own package texture pool; fall back to the shared scene store.
-  const override = useNumatbTextureOptionsOverride();
-  const { entries, recentEntryIds } = override ?? sceneStore;
+  const { entries, recentEntryIds } = sceneStore;
+  const preservePaths = override?.preserveTexturePaths ?? false;
   const [open, setOpen] = useState(false);
   const [inputValue, setInputValue] = useState(value);
+  const [query, setQuery] = useState("");
+  const [activeValue, setActiveValue] = useState<string | null>(null);
   const [menuPosition, setMenuPosition] = useState<MenuPosition | null>(null);
-  const deferredQuery = useDeferredValue(inputValue);
+  const deferredQuery = useDeferredValue(query);
 
   useEffect(() => {
     setInputValue(value);
@@ -150,9 +170,16 @@ export function SceneTextureSelectPicker({
       return;
     }
 
-    const updatePosition = () => {
+    const updatePosition = (event?: Event) => {
       if (!anchorRef.current) return;
-      setMenuPosition(measureMenuPosition(anchorRef.current));
+      if (event?.target instanceof Node && menuRef.current?.contains(event.target)) return;
+      const next = measureMenuPosition(anchorRef.current);
+      setMenuPosition((current) =>
+        current && current.top === next.top && current.left === next.left &&
+        current.width === next.width && current.maxHeight === next.maxHeight
+          ? current
+          : next,
+      );
     };
 
     updatePosition();
@@ -162,55 +189,81 @@ export function SceneTextureSelectPicker({
       window.removeEventListener("resize", updatePosition);
       window.removeEventListener("scroll", updatePosition, true);
     };
-  }, [open, inputValue]);
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const dismissOutside = (event: MouseEvent | TouchEvent) => {
+      if (!(event.target instanceof Node)) return;
+      if (anchorRef.current?.contains(event.target) || menuRef.current?.contains(event.target)) return;
+      setOpen(false);
+    };
+    document.addEventListener("mousedown", dismissOutside, true);
+    document.addEventListener("touchstart", dismissOutside, true);
+    return () => {
+      document.removeEventListener("mousedown", dismissOutside, true);
+      document.removeEventListener("touchstart", dismissOutside, true);
+    };
+  }, [open]);
 
   const textureOptions = useMemo(
-    () => buildOrderedTextureOptions(entries, recentEntryIds, value),
-    [entries, recentEntryIds, value],
+    () => open ? buildOrderedTextureOptions(entries, recentEntryIds, value, preservePaths) : [],
+    [open, entries, recentEntryIds, value, preservePaths],
   );
 
   const normalizedQuery = useMemo(
-    () => normalizeTextureBasename(deferredQuery),
-    [deferredQuery],
+    () => normalizeTextureReference(deferredQuery, preservePaths),
+    [deferredQuery, preservePaths],
   );
 
-  const filteredOptions = useMemo(() => {
-    const query = normalizedQuery.toLowerCase();
-    if (!query) {
-      return textureOptions.slice(0, MAX_OPTIONS_WITHOUT_QUERY);
-    }
-    return textureOptions
-      .filter((filename) => filename.toLowerCase().includes(query))
-      .slice(0, MAX_OPTIONS_FILTERED);
-  }, [textureOptions, normalizedQuery]);
-
   const queryTrim = normalizedQuery.toLowerCase();
-  const filteredTruncated = useMemo(() => {
-    if (!queryTrim) {
-      return textureOptions.length > MAX_OPTIONS_WITHOUT_QUERY;
+  const { filteredOptions, filteredTruncated, exactMatch } = useMemo(() => {
+    const limit = queryTrim ? MAX_OPTIONS_FILTERED : MAX_OPTIONS_WITHOUT_QUERY;
+    const matches: string[] = [];
+    let total = 0;
+    let exact: string | null = null;
+    for (const filename of textureOptions) {
+      const key = filename.toLowerCase();
+      if (queryTrim && !key.includes(queryTrim)) continue;
+      total += 1;
+      if (matches.length < limit) matches.push(filename);
+      if (key === queryTrim) exact = filename;
     }
-    const count = textureOptions.filter((filename) =>
-      filename.toLowerCase().includes(queryTrim),
-    ).length;
-    return count > MAX_OPTIONS_FILTERED;
+    return { filteredOptions: matches, filteredTruncated: total > limit, exactMatch: exact };
   }, [textureOptions, queryTrim]);
+  const selectedValue = findCurrentTextureOption(textureOptions, value, preservePaths)?.toLowerCase() ?? "";
+  const navigableOptions = useMemo(
+    () => queryTrim && !exactMatch ? [...filteredOptions, inputValue.trim()] : filteredOptions,
+    [filteredOptions, queryTrim, exactMatch, inputValue],
+  );
+  const activeIndex = Math.max(0,
+    activeValue && navigableOptions.includes(activeValue)
+      ? navigableOptions.indexOf(activeValue)
+      : navigableOptions.findIndex((filename) => filename.toLowerCase() === selectedValue),
+  );
+  const activeId = open && navigableOptions.length ? `${listboxId}-option-${activeIndex}` : undefined;
 
-  const exactMatch = useMemo(() => {
-    if (!queryTrim) return null;
-    return (
-      textureOptions.find((filename) => filename.toLowerCase() === queryTrim) ??
-      null
-    );
-  }, [textureOptions, queryTrim]);
+  useEffect(() => {
+    if (activeId) document.getElementById(activeId)?.scrollIntoView?.({ block: "nearest" });
+  }, [activeId]);
+
+  const openSuggestions = () => {
+    setQuery("");
+    setActiveValue(null);
+    setOpen(true);
+  };
 
   const commitValue = (next: string) => {
-    const stripped = normalizeTextureBasename(next);
+    const stripped = normalizeTextureReference(next, preservePaths);
     setInputValue(stripped);
     onChange(stripped);
   };
 
   const setInputOnly = (next: string) => {
     setInputValue(next);
+    setQuery(next);
+    setActiveValue(null);
+    setOpen(true);
   };
 
   const selectOption = (filename: string) => {
@@ -221,13 +274,8 @@ export function SceneTextureSelectPicker({
   const menu =
     open && menuPosition
       ? createPortal(
-          <>
             <div
-              className="fixed inset-0 z-[var(--z-popover-elevated)]"
-              aria-hidden
-              onMouseDown={() => setOpen(false)}
-            />
-            <div
+              ref={menuRef}
               className="fixed z-[var(--z-popover-elevated)] overflow-y-auto overscroll-contain rounded-md border bg-popover text-popover-foreground shadow-md"
               style={{
                 top: menuPosition.top,
@@ -254,20 +302,24 @@ export function SceneTextureSelectPicker({
                     </p>
                   )}
 
-                  {filteredOptions.map((filename) => {
-                    const selected =
-                      filename.toLowerCase() === normalizeTextureBasename(inputValue).toLowerCase();
+                  {filteredOptions.map((filename, index) => {
+                    const selected = filename.toLowerCase() === selectedValue;
+                    const highlighted = index === activeIndex;
                     return (
                       <button
                         key={filename}
+                        id={`${listboxId}-option-${index}`}
                         type="button"
                         role="option"
+                        tabIndex={-1}
                         aria-selected={selected}
+                        data-highlighted={highlighted ? "" : undefined}
                         className={cn(
                           "flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-[11px] hover:bg-accent",
-                          selected && "bg-accent",
+                          (selected || highlighted) && "bg-accent text-accent-foreground",
                         )}
                         onMouseDown={(event) => event.preventDefault()}
+                        onMouseMove={() => setActiveValue(filename)}
                         onClick={() => selectOption(filename)}
                       >
                         <Check
@@ -284,10 +336,17 @@ export function SceneTextureSelectPicker({
                   {queryTrim && !exactMatch && (
                     <button
                       type="button"
+                      id={`${listboxId}-option-${filteredOptions.length}`}
                       role="option"
+                      tabIndex={-1}
                       aria-selected={false}
-                      className="flex w-full items-center gap-2 rounded-sm border-t px-2 py-1.5 text-left text-[11px] hover:bg-accent"
+                      data-highlighted={activeIndex === filteredOptions.length ? "" : undefined}
+                      className={cn(
+                        "flex w-full items-center gap-2 rounded-sm border-t px-2 py-1.5 text-left text-[11px] hover:bg-accent",
+                        activeIndex === filteredOptions.length && "bg-accent text-accent-foreground",
+                      )}
                       onMouseDown={(event) => event.preventDefault()}
+                      onMouseMove={() => setActiveValue(inputValue.trim())}
                       onClick={() => selectOption(inputValue.trim())}
                     >
                       <span className="text-muted-foreground">{t("picker.useCustom")}:</span>
@@ -307,8 +366,7 @@ export function SceneTextureSelectPicker({
                     </p>
                   )}
               </div>
-            </div>
-          </>,
+            </div>,
           document.body,
         )
       : null;
@@ -317,36 +375,49 @@ export function SceneTextureSelectPicker({
     <>
       <div ref={anchorRef} className={cn("relative w-full", className)}>
         <Input
+          ref={inputRef}
           id={inputId}
           name={`${instanceId}-texture`}
           role="combobox"
           aria-expanded={open}
           aria-controls={open ? listboxId : undefined}
           aria-autocomplete="list"
+          aria-activedescendant={activeId}
           value={inputValue}
           disabled={disabled}
           autoComplete="off"
           placeholder={t("picker.placeholder")}
           className="h-7 pr-7 text-xs"
-          onFocus={() => setOpen(true)}
+          onFocus={() => { if (!open) openSuggestions(); }}
           onChange={(event) => setInputOnly(event.target.value)}
-          onBlur={() => {
+          onBlur={(event) => {
+            if (event.relatedTarget instanceof Node && (anchorRef.current?.contains(event.relatedTarget) || menuRef.current?.contains(event.relatedTarget))) return;
+            setOpen(false);
             const trimmed = inputValue.trim();
-            if (normalizeTextureBasename(trimmed) !== normalizeTextureBasename(value)) {
+            if (normalizeTextureReference(trimmed, preservePaths) !== normalizeTextureReference(value, preservePaths)) {
               commitValue(trimmed);
             }
           }}
           onKeyDown={(event) => {
             if (event.key === "Escape") {
-              setOpen(false);
-            }
-            if (event.key === "Enter") {
-              commitValue(inputValue.trim());
-              setOpen(false);
-            }
-            if (event.key === "ArrowDown" && !open) {
               event.preventDefault();
-              setOpen(true);
+              event.stopPropagation();
+              setInputValue(value);
+              setOpen(false);
+            } else if (event.key === "Enter") {
+              event.preventDefault();
+              event.stopPropagation();
+              selectOption(open ? navigableOptions[activeIndex] ?? inputValue.trim() : inputValue.trim());
+            } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+              event.preventDefault();
+              event.stopPropagation();
+              if (!open) {
+                openSuggestions();
+              } else if (navigableOptions.length) {
+                const direction = event.key === "ArrowDown" ? 1 : -1;
+                const next = (activeIndex + direction + navigableOptions.length) % navigableOptions.length;
+                setActiveValue(navigableOptions[next]);
+              }
             }
           }}
         />
@@ -357,7 +428,14 @@ export function SceneTextureSelectPicker({
           disabled={disabled}
           aria-label={t("picker.showSuggestions")}
           className="absolute right-0 top-0 h-7 w-7 shrink-0 text-muted-foreground"
-          onClick={() => setOpen((current) => !current)}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => {
+            if (open) setOpen(false);
+            else {
+              openSuggestions();
+              inputRef.current?.focus();
+            }
+          }}
         >
           <ChevronsUpDown className="h-3.5 w-3.5 opacity-60" />
         </Button>

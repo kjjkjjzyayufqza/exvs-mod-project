@@ -126,11 +126,22 @@ first child (1→0, 3→2, 5→4, 6→7), i.e. a wrapper becomes the emitter of 
 | EFX `spawnFormType` | Behaviour | ALE `w89` |
 |---|---|---|
 | 0, 5 | point; 0 = full random direction (two random angles in `[-π, π]`), 5 = directed (below) | 0 |
-| 1, 6 | random point on a Y-axis segment of length `spawnFormLength[0]`, random spin | 1 (identical) |
-| 2, 7 | random radius between `spawnFormKeyArrayInfo[0]` and `[1]` curves, random elevation ±π/2 | 2 (same two curves) |
-| 3 | same two radius curves, no elevation | 3 is a cylinder arc of fixed radius: both curves = the ALE radius; the ALE angle range and height have no EFX field |
-| 4, 8 | box, half extents `spawnFormLength[0..2]`, one of six faces | 4 |
+| 1, 6 | random point within ±`spawnFormLength[0]` / 2 on the local Y axis, random spin | 1 (identical) |
+| 2, 7 | radius `spawnFormLength[0]` (on the shell; `emitAreaType` 1: inside, at `L·sqrt(u)`), random azimuth between `spawnFormKeyArrayInfo[0]` and `[1]`, random elevation ±π/2 | 2: `L` = the outer radius at the emitter start, azimuth 0..2π; inner ≥ outer / 2 → shell at the mean radius, else filled |
+| 3 | cylinder arc: radius `spawnFormLength[0]`, random height within ±`spawnFormLength[1]` / 2, random azimuth between `spawnFormKeyArrayInfo[0]` and `[1]`, no elevation | 3 (identical: radius, height, angle curves) |
+| 4, 8 | box of full extents `spawnFormLength[0..2]` (the shader halves them), one of six faces | 4 (full extents, unchanged) |
 | 9, 10 | mesh emitter points (`SEfxMeshEmitterPoint`) | — |
+
+Correction (2026-11-04, research log session 13): this table first said the two key arrays of
+forms 2 / 3 are radius curves and the box takes half extents. The shader reads the radius (and
+ring height) from `spawnFormLength`, the key arrays as an azimuth range, and halves the box
+itself; VSTG's own stage effects write exactly that (`eff_209stage209_sand_001`: ring
+`spawnFormLength [40, 0]`, azimuth 0..2π; ring `[10, 1]`, azimuth 0..0.96; sphere `[25, 0]`,
+azimuth 0..π). Converter output before that date spawned every sphere / ring particle at the
+emitter centre and boxes at half size; `ale_port spawn-merge` carries the fix into calibrated packs.
+Spread (`spreadX/Y`) applies to every form, so an undirected ALE ring or box (uniformly random
+direction, MBON `sub_AC8220`) gets spread π on both axes, and a directed ring keeps its spread
+(no MB / MBON stage element has a non-zero base direction on a ring).
 
 Direction (same shader): the emission frame starts from the emitter's `rotationBase` (Euler)
 and the shape's angles. For forms 5, 6, 7, 8 and 10 it is then rotated by
@@ -154,12 +165,12 @@ extent (box: a random offset below each face instead of on the face; radius shap
 |---|---|---|
 | element kind 0/2/3/4 (Point, Free, Billboard, BillboardY) | billboard (type 1 under a type-9 emitter) | Point and Billboard → default camera-facing quad; Free → `actionFlags \| 0x80`; BillboardY → `actionFlags \| 0x20` (§7.1) |
 | kind 5 Model + inline `.nud` name | model (type 3), `nudHandle` = CRC of the converted model stem | model converted to NUMDLB/NUMSHB |
-| kind 6/8 Strip, StripBillboard | strip (type 5) | `stripSegment*` from `w4/w6`, width from `w25 ± w27 %` and the `w29 → w32` multiplier (rows below) |
+| kind 6/8 Strip, StripBillboard | strip (type 5) | `stripSegment*` from `w4/w6`, width from `w25 ± w27 %` and the `w29 → w32` multiplier (rows below). Kind 8 is not a camera-facing strip: its only difference is the flag the constructor `0x7233C` sets at `+384`, with which the edge builder `sub_68DC8` takes the edge offsets through the emitter matrix as well; neither the kind-8 update `0x704DC`, that edge builder nor the segment writer `sub_69048` reads the camera, so `actionFlags 0x10000` (camera-facing width in `efxExtractDrawInfoStrip3rd`) stays clear |
 | kind 7 Null + child records | null (type 6), `childIndexArray`, `childIndexSize`, `level` | child timing (mode/interval/delay/attach) → emitter `intervalBase`, `delayEmitTimeBase`, parent attach flag |
 | `w2 ± w3 %` life | `lifeTimeBase`, `lifeTimeRandom` | frames unchanged; `lifeTimeRandom = w3 / 100` (same relative model, §6.1) |
 | `w10 ± w11 %` interval | `intervalBase`, `intervalRandom` | `intervalRandom = w11 / 100`; ALE adds 1 frame to the interval (`aleo-runtime.md` §3) |
 | `w7 → w8` particles per spawn, `w9` ± % | `numEmit`, `numEmitCountRandom` | curve → scalar (EFX has no count curve); `numEmitCountRandom` is an absolute ± count |
-| `w12 ± w13 %` duration, `w16 & 0x10` loop, `& 0x20` burst, `& 0x04` | emitter `lifeTimeBase` / `lifeTimeRandom`, `actionFlags` | loop → `0x1`; `w16 & 0x04` → `0x200`; burst → one spawn (interval ≥ emitter life, no loop) |
+| `w12 ± w13 %` duration, `w16 & 0x10` loop, `& 0x20` burst, `& 0x04` | emitter `lifeTimeBase` / `lifeTimeRandom`, `actionFlags` | loop → `0x1`; `w16 & 0x04` → `0x200`; burst → one spawn (interval ≥ emitter life, no loop) **and the particle loop bit `0x1`**: ALE restarts a burst particle's age instead of killing it (`aleo-runtime.md` §3), so it lives until the stop request, which EFX delivers the same way (`delete_settings`, §7.2; a dead emitter does not end its particles). Without the bit a 1-frame burst model (projectile shells, stage backdrops) showed for one frame only (user in-game test 2026-10-26, Perfect Gundam mortar) |
 | `w20 ± w21 %` start delay | `delayEmitTimeBase` | — |
 | `w89`, `w90` shape | `spawnFormType`, `spawnFormLength`, `spawnFormKeyArrayInfo` | §4; ALE curves → EFX key arrays |
 | `w58 → w60`, `w59 → w61` spread curves | `spreadX`, `spreadY` | emitter frames → percent of emitter life (§4) |
@@ -174,7 +185,7 @@ extent (box: a random offset below each face instead of on the face; radius shap
 | `w67 → w68` force curves | kind 1 → `worldGravityAccel` + `actionFlags \| 0x1000`; kind 2 → `directionAccel` + `actionFlags \| 0x4000` | both sides add the curve to the **displacement** every frame (ALE: particle position `+0x20`, `aleo-format.md` §5.2; EFX: `worldTranslation.y -= worldGravityAccel(t) · scale.y`, and `speed.z = speedBaseZ(t) · rate + directionAccel(t)` before the scale, not accumulated), so the values copy (× effect scale) and are divided by the converted scale Y / Z curve |
 | `w69 → w70` emitter child records, `w124 → w125` Null child records | child elements (`childIndexArray`, `level`) under type-9 emitters | record delay → `delayEmitTimeBase`; mode 2 (once) → a single spawn, mode 1 → `intervalBase` = record interval, mode 0 (on owner end) → delay = owner life; attach 1 → follow bits `0x20000 \| 0x40000 \| 0x80000` on the child |
 | `w110 ≠ 0` | element reachable only as a child | not placed at the effect's top level |
-| `w16 & 1` particles in emitter space | `actionFlags \| 0x20000 \| 0x40000 \| 0x80000` (follow parent live) | clear: world space after spawn → `0x100000 \| 0x200000` (keep the spawn-time parent rotation / scale), no live follow |
+| `w16 & 1` particles in emitter space | `actionFlags \| 0x20000 \| 0x40000 \| 0x80000` (follow parent live) | clear: world space after spawn → `0x100000` (keep the spawn-time parent rotation), no live follow, **no** `0x200000`: every MB spawner normalizes the emitter rows before taking the rotation and sizes the particle by the definition header scale only, so an instance scale (a stage `eff` line's 200) never reaches particle size or speed (research log 2026-11-13). Corrected 2026-11-13: `0x200000` drew Satellite Io's fire 200 times too large |
 | `w109` (always 7) | — | parent transform fully inherited in every file |
 | `w119..w121`, `w122` bounding sphere | `boundingSphereInfo` (`+0x2A0`) | centre offset + radius; component order to confirm |
 | `w123` near-camera fade | `cameraFadeRange` + `actionFlags \| 0x400000` + `extraFlags \| 0x1000` | ALE fades by eye distance, EFX by plane distance: approximate |
@@ -183,19 +194,21 @@ extent (box: a random offset below each face instead of on the face; radius shap
 | `w4` strip history length, `w6` subdivision, `w5` cross-section vertices | `stripSegmentLife = w4`, `stripSegmentInterval = ceil(w4 / 32)`, `stripSegmentSplitNum = w6 + 1` | EFX keeps at most 32 segments (`min(32, life / interval)` in `efxKineticParticleStrip3rd`); MB `w4` reaches 150, so the interval grows instead. EFX strips are flat ribbons; `w5 > 2` (tubes, up to 20 vertices on kind 6) has no equivalent. Leave `actionFlags 0x8000` (tail alpha fade over `stripTaleAlphaRate`), `0x40000000` (head alpha fade over `stripHeadAlphaRate`) and `extraFlags 0x80` (stop adding segments on a parent-table state) clear: ALE has no such fields |
 | `w79` soft-particle range (any kind with `w76 & 0x400`: `sub_A54F0` passes element `+0x13C` to `ale_soft_offset.x`) | `softParticleRange` + `enableSoftParticle = 1` | **copy unchanged**: both shaders fade alpha by `saturate((scene view depth − pixel view depth) / range)` with the scene depth linearised from the depth buffer (MB `3F000014` fragment program: `ale_z_distance.x / (d − ale_z_distance.y)`; OB `ps-2C838870E9437EC4`: `softparticle_value_minus_nq / (d − softparticle_value_q)`) |
 | `w18` with `w76 & 0x200000` (env map, MB uses `w18 / 100`) | `lightingFlags \| 0x4`, `reflectionPower = w18` | both are percentages (OB multiplies by 0.01); OB also uses `reflectionPower` as the diffuse scale of lit models |
-| `w18` with `w76 & 0x10000 / 0x100000` (specular, MB uses `w18` as the power) | `lightingFlags \| 0x8`, `highlightPower` | OB highlight is GGX with a fixed roughness and `highlightPower %` as F0, so the MB exponent has no equivalent: use the OB default (approximation) |
+| `w18` with `w76 & 0x10000 / 0x100000` on models (view-angle alpha fade, `aleo-shaders.md` §2) | `actionFlags \| 0x2000000`, `blurFadePower`, `blurStartColor` / `blurEndColor` alpha 1, 0 (`0x10000`) or 0, 1 (`0x100000`) | MB fades by c^p, OB by 1 - (1 - c)^P with c = \|N·V\|: `P = -log2(1 - 2^-p)` makes them agree at c = 1/2 and equal at p = 1. Corrected 2026-10-31: these bits were mapped to the highlight, which left the models solid |
+| model `w73→w74` alpha keys | `colorA` = key² | the MB model vertex programs apply `ale_color.a` twice (`aleo-shaders.md` §2); billboards and strips are unchanged |
 | `w76 & 0x2000` lit | `lightingFlags \| 0x1` | vertex lighting in MB, per-pixel in OB |
-| `w76 & 0x8000` output × 2 | colour keys × 2 | EFX colour keys are floats; OB halves effect colour unless `extraFlags & 0x2000`, in the same way for its own effects, so no further scale |
+| `w76 & 0x8000` output × 2 | colour keys × 2 | EFX colour keys are floats; OB halves effect colour unless `extraFlags & 0x2000`, in the same way for its own effects, so no further scale. Checked against VSTG's own OB versions of 69 MB effects (research log session 10): a port that also doubles for the halving is brighter than VSTG's constant colour in 200 of 233 model and 62 of 75 billboard channel pairs (at least 2× in 148 / 46, equal in 6 / 7); with that doubling the PG mortar shell (keys 255,180,135, ×2 bit) drew white in game |
 | `w76 & 0x8`, `w77` alpha test | none needed | OB effect pixel shaders discard alpha < 0.01; the MB corpus uses reference 1 (fully transparent texels only) |
 | header `+0x1C` effect scale | — | multiply sizes, speeds, shape extents and fade distances when converting |
 | `w71 → w72` RGB keys, `w73 → w74` alpha keys | `colorR/G/B`, `colorA` key arrays | split channels, /255, frames → percent |
-| `w22`, `w23` pivot | `centerPivotX`, `centerPivotY` | same range (−1..1) |
+| `w22`, `w23` pivot | `centerPivotX`, `centerPivotY` | same range (−1..1); X copied, **Y negated** (`ale_port::convert::center_pivot`). MB `sub_67234` builds the corners from top = (1 − p)·h/2, bottom = −(1 + p)·h/2, so p = +1 hangs the quad below its anchor; OB `efxConstructDrawBufferBillboard3rd` moves the centre by +p·h/2, so p = +1 stands it above. Copying Y unchanged turned converted MBON nozzle flames inward (user in-game test 2026-10-25) |
 | `w17` end mode, `w19` fade | `delete_settings`, `fadeTimeBase`, `deleteEndScale` | `w17 & 3 = 0` → `0x1` (live out the life); `& 3 = 1/2` with `& 4` → no stop bits (killed on stop); `& 3 = 1/2` without `& 4` → `0x2 \| 0x10000`, `fadeTimeBase = w19`, plus `0x20000` for `w17 & 8` (alpha) and `0x40000/0x80000/0x100000` for `w17 & 0x10/0x20/0x40` with `deleteEndScale = 0`. Mode 1's "end when the emitter duration is over" has no EFX trigger; `0x4` (die with the parent) is the nearest for `& 4` |
 | `w75` blend 0/1/2 | `blendState` 1/2/3 | alpha → 1, additive → 2, subtractive → 3 (§7.4); MB shares 38 % / 62 % / 0.2 % match the EFX corpus shares |
-| `w76 & 0x2/0x4/0x80/0x100` | `zTestEnable`, `zWriteEnable`, `cullingType` | `zTestEnable = 1`, `zWriteEnable = 0` (the corpus never sets `w76 & 2` or `& 4`); `cullingType = 0` unless `w76 & 0x80`, then 1 (back) — an approximation for 69 elements, the front / back choice of `w76 & 0x100` is not traced |
+| `w76 & 0x2/0x4/0x80/0x100` | `zTestEnable`, `zWriteEnable`, `cullingType` | `zTestEnable = 1`, `zWriteEnable = 0` (the corpus never sets `w76 & 2` or `& 4`); `cullingType = 1` (back) when `w76 & 0x80` — an approximation for 69 elements, the front / back choice of `w76 & 0x100` is not traced; otherwise a model element takes its NUD material cull mode (0 → 0, 0x405 → 1, 0x404 → 2, mixed polygons → 0 with a note; VSTG's ports agree in 69 of 80 matched models, `research-log.md` session 12), every other element 0 |
 | `w76 & 0x400` soft | `enableSoftParticle`, `softParticleRange` | `softParticleRange = w79` (row above) |
 | `w76 & 0x10/0x20/0x4000/0x20000/0x40000`, `w14` | none | PS3 view/projection set and draw layer selection; OB draws effects in one pass |
 | `w91..w108` emitter offset / rotation / scale curves | emitter element: `positionOffset` (static), effect-instance transform | curves have no EFX counterpart on the element; bake or approximate |
+| `w97..w102` static emitter rotation | rotation carrier: one-shot outer emitter (delay, `positionOffset`) → Null particle (type 6, `rotationBase` = the rotation, life 1, loop + follow position / rotation / scale, `delete_settings 0x1`) → the element's emitter (rotation, delay, offset 0) → particles | MB's emitter matrix rotates the particles (`sub_9ED34`; matrix `v·Rz·Rx·Ry`, `sub_D79338`); an EFX emitter's `rotationBase` only turns the emission frame (`efxSpawnParticleCommon3rd`), so particles keep their own orientation. A Null particle's rotation is inherited by its children (`efxKineticParticleNull3rd`, same order). The Null lives as long as the subtree when the subtree is finite, else it loops. User in-game test 2026-10-26: PG nozzle flames pointed 90° off before, correct after |
 | `w80 → w81` distance LOD | child `emitterLODType` | ALE records are free-form; pick the EFX preset (500/300/200 start) closest to the first ALE threshold |
 | texture set A (`w84 → w85`, colour; 2 records when `w82 = 2`), set B (`w86 → w87`, UV distortion, with `w76 & 0x1000`) | `colorTextureParameterIndex[0..1]`, `uvTextureParameterIndex[0..1]` | one `SEfxTextureParameter` per record; `color_map_hash` = CRC of the converted nutexb stem |
 | texture record corners `+0x2C/+0x3C` (pixels), size `+0x4C/+0x50` | `uv_u[4]`, `uv_v[4]` (pixels), `texture_width`, `texture_height` | copy |
@@ -252,6 +265,9 @@ extent (box: a random offset below each face instead of on the face; radius shap
 - `rotation += rotationSpeed` per frame.
 - Width / height at draw = `size.xy` × the axis lengths of the final transform (which include
   `scale` and, unless removed, the parent scale).
+- A model particle draws only the **first mesh object** of its effect model; ALE draws every
+  NUD polygon. A multi-polygon ALE model must be merged into one mesh object before the
+  conversion (converter-design.md "Models"; in-game evidence in research-log.md, 2026-10-30).
 
 ## 7. Flag and enum words
 

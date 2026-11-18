@@ -8,7 +8,7 @@
 use serde_json::Value;
 
 use crate::format::list_command_pool::{
-    build_list, list_data_from_json, list_data_to_json, parse_list,
+    build_list, list_data_from_json, list_data_to_json, parse_list, ListData,
 };
 use crate::format::param_entry_schema::ParamCommandPool;
 
@@ -34,9 +34,17 @@ pub const SERIESLIST_COMMAND_POOL: ParamCommandPool = &[
     (0xC0922304, 2, "character_list_position"),
 ];
 
+pub fn parse_serieslist_data(data: &[u8]) -> Result<ListData, String> {
+    parse_list(data, SERIESLIST_COMMAND_POOL)
+}
+
 pub fn parse_serieslist(data: &[u8]) -> Result<Value, String> {
-    let parsed = parse_list(data, SERIESLIST_COMMAND_POOL)?;
+    let parsed = parse_serieslist_data(data)?;
     list_data_to_json(&parsed, SERIESLIST_COMMAND_POOL)
+}
+
+pub fn build_serieslist_data(data: &ListData) -> Result<Vec<u8>, String> {
+    build_list(data, SERIESLIST_COMMAND_POOL)
 }
 
 pub fn build_serieslist(data_json: &Value) -> Result<Vec<u8>, String> {

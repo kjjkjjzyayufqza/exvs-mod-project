@@ -12,8 +12,8 @@ pub(crate) fn usage() -> String {
     crate::cli_attribution::with_banner(
         &[
         "Usage:",
-        r#"  fhm2d-extract "<source.fhm2d>" --output <out_dir> --type <type> --layout <folder|flat>"#,
-        r#"  fhm2d-extract "<source.fhm2d>" -o <out_dir> -t <type> -l <folder|flat> [--write-meta-bin]"#,
+        r#"  fhm2d_tool extract "<source.fhm2d>" --output <out_dir> --type <type> --layout <folder|flat>"#,
+        r#"  fhm2d_tool extract "<source.fhm2d>" -o <out_dir> -t <type> -l <folder|flat> [--write-meta-bin]"#,
         "",
         "Required:",
         "  SOURCE_FHM2D          Path to an OB .fhm2d archive",

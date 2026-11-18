@@ -14,10 +14,10 @@
     `src-tauri/src/format/fhm2d_pack.rs:384-391` (commit bb446ab)
 - [ ] Add a benchmark using a large synthetic or real FHM2D payload before changing compression settings.
   - note: still open — no `benches/` or criterion setup exists yet; a timing
-    CLI matching the `src-tauri/src/bin/unit_model_repack_roundtrip.rs` style
+    CLI matching the `src-tauri/src/bin/asset_check.rs` style
     would satisfy this
 - [x] Verify repacked archives by extraction round-trip after any packer change.
   - done: repack-then-re-extract tests in
     `src-tauri/src/format/fhm2d_stage_test.rs`
     (`test_full_repack_roundtrip_16f73c97`: extract -> repack -> re-extract ->
-    verify) plus the `src-tauri/src/bin/unit_model_repack_roundtrip.rs` CLI
+    verify) plus the `src-tauri/src/bin/asset_check.rs` CLI

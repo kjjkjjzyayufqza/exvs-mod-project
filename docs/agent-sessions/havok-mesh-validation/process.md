@@ -108,7 +108,7 @@ Determine whether the current EXVS stage Havok mesh generation path can correctl
   - `src-tauri/src/havok_mesh_encode.rs`
   - `src-tauri/src/havok_collision_encode.rs`
   - `src-tauri/src/havok_cli.rs`
-  - `src-tauri/src/bin/gen_hkt_variants.rs`
+  - `src-tauri/src/bin/hkt_tool.rs`
   - `src-tauri/assets/havok_box_collision_template.xml`
 
 ## External References
@@ -249,7 +249,7 @@ Determine whether the current EXVS stage Havok mesh generation path can correctl
 - `cargo test collect_save_artifacts --lib` passed:
   - 3 passed.
 - Generated fixed variants:
-  - Command: `cargo run --bin gen_hkt_variants -- "E:\XB\解包\com\test\0x16F73C97\0\0\sssssccccc\0\sssssccccc.numshb" "E:\XB\解包\com\test\_hkt_variants_fixed"`
+  - Command: `cargo run --bin hkt_tool -- variants "E:\XB\解包\com\test\0x16F73C97\0\0\sssssccccc\0\sssssccccc.numshb" "E:\XB\解包\com\test\_hkt_variants_fixed"`
   - Output includes fixed multi-section files such as `V7_real_2sections.hkt`, `V10_1000tris_5sec.hkt`, and `V11_2000tris_10sec.hkt`.
   - Havok writer produced binary HKT files successfully for all generated variants.
 - Converted fixed `E:\XB\解包\com\test\_hkt_variants_fixed\V7_real_2sections.hkt` back to XML with Havok Content Tools and confirmed the corrected mesh-tree/data-run structure.
@@ -306,7 +306,7 @@ Determine whether the current EXVS stage Havok mesh generation path can correctl
   - Real-template mode replaces every actual `<field name="meshTree">...</field>` in the template, not just the first one.
   - It patches every object-level `numShapeKeyBits`.
   - It patches all actual `simdTree` bounds fields.
-  - `src-tauri/src/bin/gen_hkt_variants.rs` now honors `HKT_TEMPLATE_XML=<path>` for black-box generation.
+  - `src-tauri/src/bin/hkt_tool.rs` now honors `HKT_TEMPLATE_XML=<path>` for black-box generation.
 - Generated a new single user-test HKT:
   - Output: `E:\XB\解包\com\test\_hkt_preview_single\map_hit.hkt`
   - Template: `E:\XB\解包\com\test\_hkt_template_base\base_map_hit_template.xml`
@@ -537,7 +537,7 @@ Determine whether the current EXVS stage Havok mesh generation path can correctl
     `numShapeKeyBits` / `triangleIsInterior` / `meshTree` over the simple sample export,
     then `neutralize_acceleration_payload()` empties `simdTree`, empties `connectivity`,
     and sets `hasSimdTree=false` (element type ids read back from the template).
-  - New bin `src-tauri/src/bin/gen_simple_hkt.rs` (numshb + sample XML -> patched XML +
+  - New bin `src-tauri/src/bin/hkt_tool.rs` (numshb + sample XML -> patched XML +
     OBJ + HKT). `HKT_FIT=full` keeps the whole mesh (multi-section); default is the
     single-section experiment.
 - Black-box result:
@@ -579,7 +579,7 @@ Determine whether the current EXVS stage Havok mesh generation path can correctl
   comments — a FromSoftware guess that does not match this game; our primitive-key
   sizing is correct for this game.
 - Actions applied:
-  - `gen_simple_hkt` now defaults to the full game-faithful encode; single-section fit
+  - `hkt_tool simple` now defaults to the full game-faithful encode; single-section fit
     is opt-in analysis-only via `HKT_FIT=single`.
   - Doc-commented `havok_mesh_encode.rs` to cite DSMapStudio as the reference and mark
     `fit_to_single_section` analysis-only.
@@ -600,9 +600,9 @@ Determine whether the current EXVS stage Havok mesh generation path can correctl
     - `havok_collision_encode.rs::generate_hkt_from_import_bytes` (DAE import path)
     - `scene_session_commands.rs::scene_generate_hkt_from_mesh` (existing-SSBH path)
   - `mesh_key_info()` is now single-arg primitive-key sizing; all call sites updated.
-  - `gen_simple_hkt` defaults to full game-faithful; `HKT_FIT=single` is opt-in analysis.
+  - `hkt_tool simple` defaults to full game-faithful; `HKT_FIT=single` is opt-in analysis.
   - The legacy `build_mesh_collision_xml` (box template) and the multi-arg helpers remain
-    only for the diagnostic `bin/` tools (`gen_hkt_variants`, `debug_hkt_to_obj`) and tests.
+    only for the diagnostic `bin/` tools (`hkt_tool variants`, `hkt_tool to-obj`) and tests.
 - Verification commands and outcomes:
   - `cargo test --lib havok_mesh_encode` -> 9 passed (incl. new
     `faithful_builder_uses_game_shell_and_neutralizes_acceleration`).
@@ -721,7 +721,7 @@ Implementation:
 - Replaced the legacy registered `scene_generate_hkt_from_dae_path` behavior that
   passed a model directly to Havok Content Tools. It now parses DAE/FBX through the
   application collision pipeline and writes the generated HKT bytes.
-- Updated `gen_hkt_from_import` to call the same production import generator instead
+- Updated `hkt_tool from-import` to call the same production import generator instead
   of duplicating parse/bake/author/XML/Havok steps.
 
 Regression coverage:
@@ -737,7 +737,7 @@ Verification:
 - GREEN: focused winding test passed.
 - `cargo test ... havok_collision_encode --lib`: 8 passed, 3 ignored.
 - `cargo test ... havok_mesh_encode --lib`: 17 passed.
-- `cargo check --lib --bin gen_hkt_from_import`: passed.
+- `cargo check --lib --bin hkt_tool`: passed.
 - Explicit `rustfmt --check` on the four modified Rust files: passed.
 - Real `maphkt.fbx` production generation:
   - HKT size: `19,416` bytes

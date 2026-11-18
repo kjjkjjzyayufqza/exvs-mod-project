@@ -14,12 +14,15 @@ from pathlib import Path
 import pefile
 import psutil
 
-from gt_paths import GAME_EXE, HOOK_DLL
+from gt_paths import GAME_EXE, HOOK_DLL, LAB_ROOT
 
 INPUT_MAGIC = 0x45585653
 INPUT_SIZE = 64
 INPUT_FIELDS = {"up": 4, "down": 5, "left": 6, "right": 7, "a": 8, "b": 9, "c": 10, "d": 11,
-                "start": 12, "coin": 13, "card": 14, "test": 15, "service": 16, "kill": 17}
+                "start": 12, "coin": 13, "card": 14, "test": 15, "service": 16, "kill": 17,
+                # Test commands of the hook DLL (Input.h RemoteInputBuffer::homeTest): `lose` ends the running CPU
+                # course / Triad stage as a counted loss (game/home/HomeCourse.h kTestLoseStage = 1).
+                "lose": 18}
 KEY_ALIASES = {"shoot": "a", "melee": "b", "jump": "c", "switch": "d"}
 DEFAULT_HOLD_MS = 100
 DEFAULT_GAP_MS = 40
@@ -45,9 +48,29 @@ psapi.GetModuleBaseNameW.argtypes = [wt.HANDLE, wt.HMODULE, wt.LPWSTR, wt.DWORD]
 psapi.GetModuleBaseNameW.restype = wt.DWORD
 
 
+def is_lab_client(cmdline: list[str] | None) -> bool:
+    """A lab client runs the game exe with an instance folder under lab/ as its only argument."""
+    if not cmdline or len(cmdline) != 2:
+        return False
+    try:
+        return Path(cmdline[1]).resolve().is_relative_to(LAB_ROOT.resolve())
+    except OSError:
+        return False
+
+
+def lab_client_pids() -> dict[int, Path]:
+    """Running lab clients: pid -> instance folder."""
+    clients = {}
+    for process in psutil.process_iter(["name", "cmdline"]):
+        if (process.info["name"] or "").lower() == GAME_EXE.lower() and is_lab_client(process.info["cmdline"]):
+            clients[process.pid] = Path(process.info["cmdline"][1]).resolve()
+    return clients
+
+
 def find_pid(exe: str = GAME_EXE) -> int | None:
-    for process in psutil.process_iter(["name"]):
-        if (process.info["name"] or "").lower() == exe.lower():
+    """The user's client (or the LM): lab clients run the same exe and are never picked here."""
+    for process in psutil.process_iter(["name", "cmdline"]):
+        if (process.info["name"] or "").lower() == exe.lower() and not is_lab_client(process.info["cmdline"]):
             return process.pid
     return None
 

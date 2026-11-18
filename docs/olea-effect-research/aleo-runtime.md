@@ -78,7 +78,7 @@ random integer in `[-p, +p]` from the manager's xorshift128 state (manager `+556
 | `0x04` | do **not** re-apply the start delay when looping |
 | `0x08` | Model: extra transform step after the update (`sub_72580`) |
 | `0x10` | loop: restart when the duration ends |
-| `0x20` | burst: spawn once (when nothing has been spawned yet) instead of on the interval |
+| `0x20` | burst: spawn once (when nothing has been spawned yet) instead of on the interval. The particles loop too: when the life runs out, the base update every class runs (`AleParticleBase_Update`, `0x6C020`) sets the age back to 0 instead of killing the particle (flags `|= 0x30` instead of `|= 0x18`), so a burst particle lives until a stop request ends it (all 7,167 burst elements of the corpus use end mode 2, which only the stop API `sub_9C004` triggers; 5,539 of them live 1 frame) |
 | `0x40` | together with emitter flag `+320 & 0x40`: the spawn timer only advances while the manager value at `+0x15BC` is ≤ 180 (that value is not identified yet) |
 | `0x100` | (kind 3) gap filling, see §2 |
 
@@ -177,6 +177,44 @@ fires once and is removed.
 
 Example, MB African Desert (305, `2C707A0D`): 3 × `EFF_STAGE05_EXP_001` (looping background
 explosions, `int 0`) and 22 × `EFF_STAGE05_EXP_004` (sand plumes, `dly` 0–720, `int` 780 or 480).
+
+**Placement scale.** `sub_6C7E10` builds the instance matrix of an `eff` record from the rotation
+rows, each multiplied by `sx / sy / sz` (`+0x20..+0x28`), and the position. That matrix is the
+parent of the root emitters (`sub_A7FA0` copies it to emitter `+0x70`; `sub_9ED34` composes the
+emitter world matrix and keeps its row lengths at `+0xE0..+0xE8`). The spawners
+(`AleSpawn_*_k*`, e.g. `0xD832B8` billboard Y, `0xD85E60` null) then:
+
+- transform the spawn-shape offset by the full emitter world matrix, so the scale moves and
+  spreads spawn positions;
+- take the particle rotation from the emitter rows normalized to unit length (`sub_D7F0F4`, or
+  inline `vrsqrtefp` in the null spawner), so velocities are not scaled;
+- size the particle by `particle +0x144 = emitter +0xD4`, which `sub_9C78C` / `sub_A95B8` set
+  to the definition header `+0x1C`; the billboard corners (`sub_67234`) are
+  `w24 × size curve × +0x144 / 2`.
+
+The instance scale therefore never changes the size or speed of world-space particles.
+
+Emitter-space particles (`w16 & 1`, element `+0x40 & 1`) are different (session 15, E1). The
+update shared by the free, billboard and billboard-Y classes (`0x7B35C`) builds the particle
+matrix each frame and, at `0x7BAAC`, passes it to the class's emitter-space hook (vtable `+0x10`):
+billboard `0x696B8` multiplies the camera-facing rows by the emitter world row lengths
+(`+0xE0..+0xE8`) and the position by the full matrix; billboard Y `0x73480` multiplies by the full
+matrix, then `0x72B94` re-faces the camera and restores each row length; free and model `0x67C10`
+multiply by the full matrix. The corners (`0x67234`) are built from that matrix, so size, offsets
+and apparent speed grow with the instance scale. EFX `0x80000` (follow emitter scale) is the
+matching OB flag.
+
+MBON (`CUSA15006_mapped.elf`, addresses 0x3FAE10 above those in `docs/mbon-gvs/stage-port.md`
+§5.6) does the same: the emitter keeps the scaled parent matrix (`0xAC3C00`, `0xAC38B0`); the
+world-space spawners (`0xAC4130`, null `0xAC7BF0`) transform spawn positions by the full matrix
+and normalize the rows for the particle rotation (`0xAC4616..0xAC4798`); size is
+`particle +0x16C = emitter +0xEC = header +0x1C` (`0xACACA0`); emitter-space draws multiply the
+local vertices by the live emitter matrix without normalizing it (`0xAADDF0`, `0xAA8F60`).
+
+Corpus: 170 of 184 MB `eff`
+lines use 1.0; the others are Satellite Io `EFF_STAGE15_FIRE_001` 200 (fire billboards 275 × 175
+units), Africa Tower `EFF_COMMON_ASSIST_001` 50, A Baoa Qu `EFF_STAGE23_EXP_001` 2 and Absolute
+Defense Line `EFF_STAGE337_ELS_001` 2; the MBON stages repeat them.
 
 ## 6. Consequences for the OB port
 

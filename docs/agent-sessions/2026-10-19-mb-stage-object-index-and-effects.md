@@ -29,7 +29,7 @@ built with the project tools to `E:\XB\mod\001stage` and the game mod folder.
   (`in-game-tests.md` tests 3 / 4 and open items, `README.md`, `plan.md` B7).
 - Data (not in git): all 63 MB editing folders re-ported (`0/0` replaced after a dry run proved
   every non-object file and shared texture equal to the fixed re-port); stage effects for the 24
-  stages with `eff` lines (184 EFFECT rows); packs built with `mbon_stage_port rehearse` (African
+  stages with `eff` lines (184 EFFECT rows); packs built with `mbon_tool stage-port rehearse` (African
   Desert with `compression.js` before the owner asked for the project packer), gated with
   `ale_port check` and a re-read, copied to both mod folders. Work folder, backups and scripts:
   `local-note/stage-batch-20261011/objfix-20261019/` (`scripts/`, `backup/`, `backup-packs/`,

@@ -8,7 +8,7 @@ Mod Project, built on this repository's VS2 / Over Boost research.
 
 Status (2026-10-17): implemented, deployed and tested in game (no problem
 reported). The adapter is `src-tauri/src/gvs/voice_port/`
-(CLI `gvs_voice_port`, GVS workspace tab **Sound → Voice port**); the audio
+(CLI `gvs_tool voice-port`, GVS workspace tab **Sound → Voice port**); the audio
 step is `exvs2_audio_editor --convert-bnsf-dir`. How it was built, what was
 run and what it produced: [pilot-voice-port-process.md](pilot-voice-port-process.md).
 Every number below was measured on the GVS dump `E:\shadps4\PKG\GundamV`, the
@@ -404,7 +404,7 @@ does (ADR 0010).
   unresolved cues, character_list changes, packs to repack. *Done as* the JSON
   report, rendered by the panel's Build report view (no markdown file).
 - [x] P5 Tauri commands (`spawn_blocking`) and a CLI binary
-  `gvs_voice_port plan|stage|build` (debug builds only, single target dir).
+  `gvs_tool voice-port plan|stage|build` (debug builds only, single target dir).
 
 ### TAURI: frontend
 
@@ -433,7 +433,7 @@ does (ADR 0010).
    (`DFD38C70`), `010localizedtext/system` (`1212B83E`) and `out`
    (`C9D206AA`). The OB workspace `E:\XB\mod` must have `090sound`,
    `raw_path_id` and `012list/character_list` extracted.
-2. GVS workspace -> Sound -> **Voice port** (or the `gvs_voice_port` CLI with
+2. GVS workspace -> Sound -> **Voice port** (or the `gvs_tool voice-port` CLI with
    the same five subcommands). Set the five folders; each input keeps its
    last path.
 3. **Plan** writes `<mod>\gvs_voice\gvs_voice_port.json`. Untick slots there

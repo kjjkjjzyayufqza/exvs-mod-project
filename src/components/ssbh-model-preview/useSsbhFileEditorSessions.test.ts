@@ -31,7 +31,7 @@ function matlProfile(materialLabel: string) {
     entries: [
       {
         material_label: materialLabel,
-        shader_label: "SFX_PBS_0000000008800100_opaque",
+        shader_label: materialLabel.includes("maya") ? "" : "SFX_PBS_0000000008800100_opaque",
         textures: [],
         samplers: [],
         floats: [],
@@ -83,6 +83,42 @@ describe("ssbhEditorKindForPath", () => {
 });
 
 describe("useSsbhFileEditorSessions NUMATB profiles", () => {
+  it("commits a GVS material pair through one batch writer and keeps the draft after failure", async () => {
+    mocks.readNumatb.mockImplementation(async (path: string) => normalizedPath(path).includes("__maya__") ? matlProfile("maya_material") : matlProfile("nust_material"));
+    const batch = vi.fn().mockRejectedValueOnce(new Error("Nust is locked")).mockResolvedValue(undefined);
+    const onSaved = vi.fn();
+    const { result } = renderHook(() => useSsbhFileEditorSessions({ ...{ writeNumatbBatch: batch }, onSaved }));
+    act(() => { result.current.openNumatb("E:/unit/body__maya__.numatb"); });
+    await waitFor(() => expect(result.current.hostProps.numatb.sessions[0]?.loading).toBe(false));
+    const session = result.current.hostProps.numatb.sessions[0]!;
+    act(() => result.current.hostProps.numatb.onDraftChange(session.id, { ...session.draftData!, mayaFile: matlProfile("edited_maya"), nustFile: matlProfile("edited_nust") }));
+    await act(async () => { await result.current.hostProps.numatb.onSave(session.id); });
+    expect(batch).toHaveBeenCalledOnce();
+    expect(batch.mock.calls[0][0]).toEqual([
+      { path: "E:/unit/body__maya__.numatb", document: expect.objectContaining({ entries: [expect.objectContaining({ material_label: "edited_maya" })] }) },
+      { path: "E:/unit/body__nust__.numatb", document: expect.objectContaining({ entries: [expect.objectContaining({ material_label: "edited_nust" })] }) },
+    ]);
+    expect(result.current.hostProps.numatb.sessions[0]?.isDirty).toBe(true);
+    expect(result.current.hostProps.numatb.sessions[0]?.saving).toBe(false);
+    expect(onSaved).not.toHaveBeenCalled();
+    expect(mocks.writeNumatb).not.toHaveBeenCalled();
+    await act(async () => { await result.current.hostProps.numatb.onSave(session.id); });
+    expect(result.current.hostProps.numatb.sessions[0]?.isDirty).toBe(false);
+    expect(onSaved).toHaveBeenCalledOnce();
+  });
+
+  it("includes removal of all entries from a loaded profile in a GVS batch save", async () => {
+    mocks.readNumatb.mockImplementation(async (path: string) => normalizedPath(path).includes("__maya__") ? matlProfile("maya_material") : matlProfile("nust_material"));
+    const batch = vi.fn().mockResolvedValue(undefined);
+    const { result } = renderHook(() => useSsbhFileEditorSessions({ ...{ writeNumatbBatch: batch } }));
+    act(() => { result.current.openNumatb("E:/unit/body__maya__.numatb"); });
+    await waitFor(() => expect(result.current.hostProps.numatb.sessions[0]?.loading).toBe(false));
+    const session = result.current.hostProps.numatb.sessions[0]!;
+    act(() => result.current.hostProps.numatb.onDraftChange(session.id, { ...session.draftData!, mayaFile: { ...session.draftData!.mayaFile, entries: [] } }));
+    await act(async () => { await result.current.hostProps.numatb.onSave(session.id); });
+    expect(batch).toHaveBeenCalledWith(expect.arrayContaining([{ path: "E:/unit/body__maya__.numatb", document: expect.objectContaining({ entries: [] }) }]));
+    expect(mocks.writeNumatb).not.toHaveBeenCalled();
+  });
   it("loads both maya and nust files into the same editor session", async () => {
     mocks.readNumatb.mockImplementation(async (path: string) =>
       normalizedPath(path).includes("__maya__") ? matlProfile("maya_material") : matlProfile("nust_material"),

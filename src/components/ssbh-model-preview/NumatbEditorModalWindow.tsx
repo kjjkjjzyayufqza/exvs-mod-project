@@ -6,7 +6,7 @@ import { join } from "@tauri-apps/api/path";
 import { writeTextFile } from "@tauri-apps/plugin-fs";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import type { NumatbProfileKind } from "./daeSsbhTypes";
+import type { NumatbProfileKind, NumdlbMappingRow } from "./daeSsbhTypes";
 import { NumatbTemplateEditorModalBody } from "./NumatbTemplateEditorModalBody";
 import type { NumatbModalBundle, NumatbProfilePaths } from "./numatbEditorUtils";
 import {
@@ -57,6 +57,7 @@ type NumatbEditorModalWindowProps = {
   onReloadRequest: () => void;
   skipActivate?: boolean;
   viewportSuspend?: ModalViewportSuspendInteraction;
+  onImportNumdlbRows?: (numatbFilePath: string, rows: readonly NumdlbMappingRow[]) => number | Promise<number>;
 };
 
 export function NumatbEditorModalWindow({
@@ -70,6 +71,7 @@ export function NumatbEditorModalWindow({
   onReloadRequest,
   skipActivate,
   viewportSuspend,
+  onImportNumdlbRows,
 }: NumatbEditorModalWindowProps) {
   const { t } = useTranslation("ssbh-root-b");
   const dirty = session.isDirty;
@@ -252,6 +254,11 @@ export function NumatbEditorModalWindow({
               disabled={session.saving}
               defaultActiveProfile={session.primaryProfile}
               onCopyProfilesJson={copyProfilesJson}
+              onImportNumdlbRows={
+                onImportNumdlbRows
+                  ? (rows) => onImportNumdlbRows(session.filePath, rows)
+                  : undefined
+              }
             />
           </div>
         </div>

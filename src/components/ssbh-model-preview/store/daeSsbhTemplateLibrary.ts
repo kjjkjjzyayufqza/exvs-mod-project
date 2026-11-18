@@ -4,6 +4,7 @@ import {
   type NumatbTemplateDefinition,
   type NumatbTemplateLibrary,
 } from "../daeSsbhTypes";
+import { readStoredNumdlbEntries } from "../copyNumatbProfilesJson";
 import { normalizeMatlDataJson } from "./numatbProfileMigration";
 
 const CONFIG_STORE_NAME = "settings.json";
@@ -38,6 +39,7 @@ function normalizeTemplateLibrary(input: unknown): NumatbTemplateLibrary {
         updatedAt: typeof template.updatedAt === "string" ? template.updatedAt : new Date(0).toISOString(),
         mayaFile: normalizeMatlDataJson(template.mayaFile ?? createEmptyNumatbFile()),
         nustFile: normalizeMatlDataJson(template.nustFile ?? createEmptyNumatbFile()),
+        numdlbEntries: readStoredNumdlbEntries(template.numdlbEntries),
       };
     })
     .filter((template): template is NumatbTemplateDefinition => template !== null)

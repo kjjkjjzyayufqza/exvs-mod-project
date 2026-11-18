@@ -13,7 +13,6 @@
 
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { invoke } from "@tauri-apps/api/core";
 import { Loader2, RefreshCw, Save } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -25,6 +24,7 @@ import { parentDir } from "../../ps4-common/format";
 import { useAsync } from "../../ps4-common/useAsync";
 import type { Ps4EditorContext } from "../../ps4-common/workspace/Ps4Workspace";
 import { gvsApi } from "../api";
+import { selectedRowAfterGvsSave } from "../modelEditor/typedParamSelection";
 import { useGvsStore } from "../store";
 import { ArchiveReextractButton } from "./ArchiveGate";
 import { EditorError, EditorFrame, EditorNote, PathLine } from "./EditorFrame";
@@ -40,9 +40,8 @@ interface Session {
 }
 
 /**
- * EXVS2 Param Editor on a GVS unit pack: the pack's param tables are found by
- * their fields and opened with the EXVS2 typed param editor, which reads and
- * rebuilds the GVS tables byte for byte.
+ * Shared parameter UI over the GVS codec. Native descriptor kinds and opaque
+ * row bytes stay owned by the GVS package adapter.
  */
 export function GvsParamTab({ title, context }: { title: string; context: Ps4EditorContext }) {
   const { t } = useTranslation("gvs-workspace");
@@ -66,7 +65,8 @@ export function GvsParamTab({ title, context }: { title: string; context: Ps4Edi
     }
     let cancelled = false;
     setError(null);
-    invoke<TypedParamFile>("parse_typed_param_file", { path: table.path, paramType: table.kind }).then(
+    if (!packageDir) return;
+    gvsApi.readTypedParam(packageDir, table.path, table.kind).then(
       (data) => {
         if (!cancelled) setSession({ path: table.path, kind: table.kind, data, selectedEntry: 0, dirty: false, loadId: Date.now() });
       },
@@ -80,23 +80,23 @@ export function GvsParamTab({ title, context }: { title: string; context: Ps4Edi
     return () => {
       cancelled = true;
     };
-  }, [table?.path, table?.kind, nonce]);
+  }, [packageDir, table?.path, table?.kind, nonce]);
 
   const dirty = Boolean(session?.dirty);
   const { onUnsavedChanges } = context;
   useEffect(() => onUnsavedChanges(dirty), [dirty, onUnsavedChanges]);
 
   const save = async () => {
-    if (!session) return;
+    if (!session || !packageDir) return;
     setSaving(true);
     const done = await runOperation("gvs", t("editors.param.saving", { name: FILE_TYPE_LABELS[session.kind] ?? session.kind }), () =>
-      invoke("build_typed_param_file", { dataJson: session.data, outputPath: session.path, paramType: session.kind }).then(() => true),
+      gvsApi.writeTypedParam(packageDir, session.path, session.kind, session.data),
     );
     setSaving(false);
     if (!done) return;
     fileChanged(session.path);
     packageChanged();
-    setSession({ ...session, dirty: false });
+    setSession({ ...session, data: done, selectedEntry: selectedRowAfterGvsSave(session.data, done, session.selectedEntry), dirty: false });
   };
 
   const meta = (
@@ -153,16 +153,16 @@ export function GvsParamTab({ title, context }: { title: string; context: Ps4Edi
   else if (!session) body = <EditorNote busy>{t("editors.loading")}</EditorNote>;
   else
     body = (
-      <div className="h-full min-h-[24rem]">
+      <div className="h-full min-h-[24rem]" inert={saving}>
         <TypedParamDataPanel
           key={`${session.path}:${session.loadId}`}
           fileType={session.kind}
           data={session.data}
           selectedEntryIndex={session.selectedEntry}
-          onSelectEntry={(index) => setSession((prev) => (prev ? { ...prev, selectedEntry: index } : prev))}
+          onSelectEntry={(index) => { if (!saving) setSession((prev) => (prev ? { ...prev, selectedEntry: index } : prev)); }}
           workspaceDefaultPath={packageDir ?? undefined}
           sourceFilePath={session.path}
-          onChange={(data) => setSession((prev) => (prev ? { ...prev, data, dirty: true } : prev))}
+          onChange={(data) => { if (!saving) setSession((prev) => (prev ? { ...prev, data, dirty: true } : prev)); }}
         />
       </div>
     );

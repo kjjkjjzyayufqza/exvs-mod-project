@@ -34,5 +34,5 @@ Fix FBX to SSBH conversion so mesh instances in the FBX scene graph keep their n
 
 ## Notes
 
-- `cargo check` still reports existing warnings in unrelated files: `parse_numatb_texture_refs`, `collect_u64_integers`, and warnings in `debug_hkt_to_obj`.
+- `cargo check` still reports existing warnings in unrelated files: `parse_numatb_texture_refs`, `collect_u64_integers`, and warnings in `hkt_tool to-obj`.
 - Manual visual verification should use a Blender FBX scene with several separate objects and transforms left unapplied.

@@ -1,5 +1,6 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useCallback, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { AlertTriangle, CheckCircle2, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -15,6 +16,17 @@ export type UnitModelPropertiesTab = "inspect" | "motion";
 const TAB_TRIGGER = "h-5 px-2 text-[10px] data-[state=active]:bg-background";
 
 type UnitModelPropertiesPanelProps = {
+  formatAdapter?: {
+    type: "gvs";
+    details: ReactNode;
+    validation: ReactNode;
+    extraInspect?: ReactNode;
+    motionImportPanel?: ReactNode;
+    motionEditPanel?: ReactNode;
+    beforeTabChange?: () => Promise<boolean>;
+    tab?: UnitModelPropertiesTab;
+    onTabChange?: (tab: UnitModelPropertiesTab) => void;
+  };
   unitRoot: string | null;
   structurePath: string | null;
   obModPath: string;
@@ -166,6 +178,7 @@ export function UnitModelPropertiesPanel({
   onValidate,
   onOpenOutput,
   isValidating,
+  formatAdapter,
 }: UnitModelPropertiesPanelProps) {
   const { t } = useTranslation("unit-properties");
   const [tab, setTab] = useState<UnitModelPropertiesTab>("inspect");
@@ -179,8 +192,13 @@ export function UnitModelPropertiesPanel({
       </div>
 
       <Tabs
-        value={tab}
-        onValueChange={(v) => setTab(v as UnitModelPropertiesTab)}
+        value={formatAdapter?.tab ?? tab}
+        onValueChange={(v) => {
+          if (formatAdapter?.beforeTabChange) void formatAdapter.beforeTabChange().then((allowed) => {
+            if (allowed) { setTab(v as UnitModelPropertiesTab); formatAdapter.onTabChange?.(v as UnitModelPropertiesTab); }
+          });
+          else setTab(v as UnitModelPropertiesTab);
+        }}
         className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
       >
         <TabsList className="shrink-0 h-7 w-full min-w-0 justify-start overflow-hidden rounded-none border-b bg-muted/20 px-1">
@@ -195,6 +213,11 @@ export function UnitModelPropertiesPanel({
         <TabsContent value="inspect" className="mt-0 min-h-0 min-w-0 flex-1 overflow-hidden">
           <ScrollArea className="h-full w-full min-w-0">
             <div className="min-w-0 max-w-full pb-4">
+              {formatAdapter?.type === "gvs" ? <>
+                <MayaSection title={t("sections.unitModel")} defaultOpen>{formatAdapter.details}</MayaSection>
+                <MayaSection title={t("sections.validation")} defaultOpen>{formatAdapter.validation}</MayaSection>
+                {formatAdapter.extraInspect}
+              </> : <>
               <MayaSection title={t("sections.unitModel")} defaultOpen>
                 <div className="space-y-1.5 text-[11px]">
                   <div className="min-w-0">
@@ -293,6 +316,7 @@ export function UnitModelPropertiesPanel({
                 </MayaSection>
               ) : null}
 
+              </>}
               <MayaSection title={t("sections.preview")} defaultOpen>
                 <div className="min-w-0 max-w-full overflow-x-hidden">
                   <SsbhModelPreviewInspector layout="flush" />
@@ -311,7 +335,7 @@ export function UnitModelPropertiesPanel({
                 </h2>
                 <span className="text-[9px] text-muted-foreground">{t("motion.workflow")}</span>
               </div>
-              <SsbhModelPreviewMotionPanel />
+              <SsbhModelPreviewMotionPanel motionImportPanel={formatAdapter?.motionImportPanel} motionEditPanel={formatAdapter?.motionEditPanel} />
             </div>
           </ScrollArea>
         </TabsContent>

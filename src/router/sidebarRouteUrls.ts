@@ -22,6 +22,7 @@ export const SIDEBAR_ROUTE_URLS: readonly string[] = [
   "/GvsWorkspace",
   "/GvsSingleFhm2d",
   "/GvsModding",
+  "/GvsUnitModelEdit",
   "/Config",
   "/About",
   "/MissionNodeEditor",

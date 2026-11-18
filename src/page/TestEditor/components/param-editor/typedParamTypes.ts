@@ -8,4 +8,6 @@ export interface TypedParamFile {
   entryIds: number[]
   entries: TypedParamEntry[]
   trailingData: number[]
+  /** Optional native GVS descriptor template for adding the first row to an empty table. */
+  gvsEntryTemplate?: TypedParamEntry
 }

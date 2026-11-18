@@ -25,6 +25,7 @@ import {
 import { repackFolderUsingStructure } from "@/utils/repackRunner";
 import { normalizeFhm2dHashName, sanitizeFhm2dStructureName } from "@/utils/fhm2dStructureMetadata";
 import { resolveOrCreateInfoFolder } from "./sceneInfoFolder";
+import { setPlacementEuler } from "./placementEuler";
 
 function joinTauriPath(...parts: string[]): string {
   return parts
@@ -44,11 +45,7 @@ function fileExtension(name: string): string {
 
 function applyTransformDataToObject(object: THREE.Object3D, transform: TransformData): void {
   object.position.set(transform.posX, transform.posY, transform.posZ);
-  object.rotation.set(
-    (transform.rotX * Math.PI) / 180,
-    (transform.rotY * Math.PI) / 180,
-    (transform.rotZ * Math.PI) / 180,
-  );
+  setPlacementEuler(object.rotation, transform.rotX, transform.rotY, transform.rotZ);
   object.scale.set(transform.scaleX, transform.scaleY, transform.scaleZ);
 }
 

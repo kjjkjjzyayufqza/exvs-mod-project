@@ -23,6 +23,7 @@ const DIMENSIONS = {
 };
 
 type UnitModelAddFolderModalProps = {
+  type?: "exvs2" | "gvs";
   open: boolean;
   validation: UnitModelSourceValidation | null;
   duplicateName: boolean;
@@ -33,6 +34,8 @@ type UnitModelAddFolderModalProps = {
   exvsCommon?: boolean;
   modelIdText?: string;
   onModelIdTextChange?: (value: string) => void;
+  warnings?: string[];
+  blockers?: string[];
 };
 
 /**
@@ -51,6 +54,9 @@ export function UnitModelAddFolderModal({
   exvsCommon = false,
   modelIdText = "",
   onModelIdTextChange,
+  type = "exvs2",
+  warnings = [],
+  blockers = [],
 }: UnitModelAddFolderModalProps) {
   const { t } = useTranslation("unit-add-extract");
   const missingTextureCount = texturePlan?.missing.length ?? 0;
@@ -82,7 +88,7 @@ export function UnitModelAddFolderModal({
           </Button>
           <Button
             type="button"
-            disabled={busy || duplicateName || missingTextureCount > 0 || !validation || Boolean(modelIdError)}
+            disabled={busy || duplicateName || missingTextureCount > 0 || !validation || Boolean(modelIdError) || blockers.length > 0}
             onClick={onConfirm}
           >
             {busy ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" aria-hidden /> : null}
@@ -94,10 +100,13 @@ export function UnitModelAddFolderModal({
       {validation ? (
         <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
           <UnitModelSourceValidationPreview
+            type={type}
             validation={validation}
             duplicateName={duplicateName}
             texturePlan={texturePlan}
           />
+          {warnings.map((warning) => <p key={warning} className="text-xs text-amber-600 dark:text-amber-400">{warning}</p>)}
+          {blockers.map((blocker) => <p key={blocker} className="text-xs text-destructive">{blocker}</p>)}
           {exvsCommon ? (
             <div className="space-y-1.5 rounded-md bg-muted/30 p-3">
               <Label htmlFor="exvs-common-model-id">{t("addFolder.runtimeModelId")}</Label>

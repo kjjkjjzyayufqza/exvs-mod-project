@@ -77,6 +77,10 @@ export interface Ps4WorkspaceProps {
   editors: Ps4EditorTab[];
   /** Tab shown when a package is opened from the tree. */
   packageTab: string;
+  /** null starts without an editor; omitted keeps the historical first visible tab. */
+  initialTab?: string | null;
+  /** Native file actions for the GVS workspace tree; omitted preserves existing callers. */
+  treeContextMenus?: boolean;
   /**
    * Optional tab for a tree click. Return null to keep `packageTab`.
    * GVS uses this to open a mission script on the MSC tab.
@@ -106,16 +110,18 @@ export function Ps4Workspace({
   credits,
   editors,
   packageTab,
+  initialTab,
+  treeContextMenus = false,
   openTab,
 }: Ps4WorkspaceProps) {
   const navigate = useNavigate();
   const density = usePs4Preferences((state) => state.density);
   const inspectorLayout = usePs4Preferences((state) => state.inspectorLayout);
   const hydratePreferences = usePs4Preferences((state) => state.hydrate);
-  const [tab, setTab] = useState<string>(
-    () => editors.find((editor) => !editor.navHidden)?.meta.value ?? editors[0]?.meta.value ?? packageTab,
-  );
-  const [visited, setVisited] = useState<ReadonlySet<string>>(() => new Set([tab]));
+  const [tab, setTab] = useState<string | null>(() => initialTab === null ? null
+    : initialTab !== undefined && editors.some((editor) => editor.meta.value === initialTab) ? initialTab
+    : editors.find((editor) => !editor.navHidden)?.meta.value ?? editors[0]?.meta.value ?? packageTab);
+  const [visited, setVisited] = useState<ReadonlySet<string>>(() => new Set(tab ? [tab] : []));
   const [unsaved, setUnsaved] = useState<Record<string, boolean>>({});
   const [initOpen, setInitOpen] = useState(false);
   const [contentOpen, setContentOpen] = useState(false);
@@ -165,9 +171,10 @@ export function Ps4Workspace({
   );
 
   const selectTab = useCallback((value: string) => {
+    if (!editors.some((editor) => editor.meta.value === value)) return;
     setTab(value);
     setVisited((prev) => (prev.has(value) ? prev : new Set(prev).add(value)));
-  }, []);
+  }, [editors]);
 
   const open = (dir: string, tab?: string) => {
     openPackage(dir);
@@ -238,12 +245,13 @@ export function Ps4Workspace({
               tracksChanges={adapter.tracksChanges}
               selectedDir={packageDir}
               onOpen={open}
+              contextMenus={treeContextMenus}
             />
           }
           center={
             <div className="flex h-full min-h-0 w-full bg-background">
-              <Tabs value={tab} onValueChange={selectTab} className="m-0 flex h-full min-h-0 w-full flex-col rounded-none p-0">
-                {navTabs.length > 0 ? <MainViewTabNav activeTab={tab} unsavedTabMap={unsaved} tabs={navTabs} /> : null}
+              <Tabs value={tab ?? ""} onValueChange={selectTab} className="m-0 flex h-full min-h-0 w-full flex-col rounded-none p-0">
+                {navTabs.length > 0 ? <MainViewTabNav activeTab={tab ?? ""} unsavedTabMap={unsaved} tabs={navTabs} /> : null}
                 {editors.map((editor) => {
                   const value = editor.meta.value;
                   const isActive = value === tab;

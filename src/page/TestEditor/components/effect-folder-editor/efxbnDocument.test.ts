@@ -495,6 +495,25 @@ describe("normalizeEfxbnSummaryForWrite", () => {
     expect(expected).toBe(normalized.controlLookupEntries.length);
   });
 
+  it("keeps size-0 control references at selector 0", () => {
+    const document = makeDocument();
+    const summary: EfxbnSummary = {
+      ...document.summary,
+      effects: document.summary.effects.map((block) => ({
+        ...block,
+        controlReferences: block.controlReferences.map((reference, index) =>
+          index === 0 ? { ...reference, selector: 0 } : { ...reference, selector: 0 },
+        ),
+      })),
+    };
+    const normalized = normalizeEfxbnSummaryForWrite(summary);
+    for (const block of normalized.effects) {
+      for (const reference of block.controlReferences) {
+        expect(reference.selector).toBe(0);
+      }
+    }
+  });
+
   it("preserves the values a curve resolves to", () => {
     const document = insertEfxbnCurveKey(makeDocument(), 0, "colorR", 20, 0.5);
     const before = readEfxbnCurve(document.summary, 1, "directionAccel");

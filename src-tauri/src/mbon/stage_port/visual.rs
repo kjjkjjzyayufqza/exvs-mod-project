@@ -102,7 +102,7 @@ pub fn source(path: &Path) -> Result<Value, String> {
             }
             records.push(json!({"role":model.role.manifest_key(),"entry":model.entry,"set":set.name,
                 "materials":polygon.materials.iter().map(|m|json!({"flags":format!("0x{:08X}",m.flags),
-                    "src":m.src_factor,"dst":m.dst_factor,"alphaTest":m.alpha_test,
+                    "src":m.src_factor,"dst":m.dst_factor,"alphaTest":m.alpha_test,"zOffset":m.z_offset,
                     "textureIds":m.textures.iter().map(|t|format!("{:08x}",t.texture_id)).collect::<Vec<_>>()})).collect::<Vec<_>>(),
                 "vertexColor":stats(buffer.colors.chunks_exact(4).map(|v|[f64::from(v[0]),f64::from(v[1]),f64::from(v[2]),f64::from(v[3])]))}));
         }
@@ -148,7 +148,7 @@ pub fn source_geometry(path: &Path) -> Result<Value, String> {
             records.push(json!({"role":model.role.manifest_key(),"entry":model.entry,"set":set.name,
                 "positions":buffer.positions,"normals":buffer.normals,"uvs":buffer.uvs,"colors":buffer.colors,"indices":buffer.indices,
                 "materials":polygon.materials.iter().map(|m|json!({"flags":m.flags,"src":m.src_factor,"dst":m.dst_factor,
-                    "alphaTest":m.alpha_test,"cull":m.cull_mode,
+                    "alphaTest":m.alpha_test,"cull":m.cull_mode,"zOffset":m.z_offset,
                     "textureIds":m.textures.iter().map(|t|t.texture_id).collect::<Vec<_>>()})).collect::<Vec<_>>() }));
         }
     }
@@ -585,7 +585,7 @@ pub fn repair_sky(source: &Path, root: &Path) -> Result<Value, String> {
         ));
     }
     let model_name = format!("{name}_sky");
-    write_model(&root.join("0/0/sky/0"), &model_name, &model_name, &sky)?;
+    let written_sky = write_model(&root.join("0/0/sky/0"), &model_name, &model_name, &sky)?;
     let mut written = Vec::new();
     for (id, alpha) in used.into_inner() {
         let name = alpha_stem(name, id, alpha);
@@ -601,7 +601,7 @@ pub fn repair_sky(source: &Path, root: &Path) -> Result<Value, String> {
         Some(repair_sky_overlay_passes(source, root)?)
     };
     Ok(
-        json!({"stage":root,"source":source,"skyMeshes":sky.len(),"textures":written,
+        json!({"stage":root,"source":source,"skyMeshes":sky.len(),"textures":written,"notes":written_sky.notes,
         "policy":"source_hdr_alpha_rgb_gain_one_vertex_opacity_v1","overlayRenderPass":overlay_pass}),
     )
 }

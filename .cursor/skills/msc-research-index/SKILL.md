@@ -1,12 +1,26 @@
 ---
 name: msc-research-index
-description: Route EXVS2 MSC research notes by cluster so agents read the right docs instead of listing docs/msc-research. Use when MSC, 0.c, 2.c, func_143, ACTION_*, sys_46, sys_4F, mscdec, msclang, Wing Zero Rebellion, Gyan, Delta Plus, Delta Kai, Hyaku Shiki, Unicorn, Aerial, msc-research, homemade motion, func_309, func_310, func_274, tks11a, or a unit script port.
+description: Route EXVS2 MSC research notes by cluster for script changes and coupled motion/model/Param/HUD work, including unit ports, form-specific idle, vernier and ground dust. Use with msc-ingame-audit for lifecycle and evidence grading.
 ---
 
 # MSC Research Index
 
 CodeGraph indexes `tools/msc_research_catalog.py`, not the Markdown notes.
 Existing research notes stay as-is. This skill only routes.
+
+## Motion/model/effect integration precedents
+
+Read the relevant reference after matching the owning unit cluster:
+
+- [Motion and alternate-body lessons](references/age2-phoenix-integration.md):
+  copied motion IDs, omitted ground idle slots, SHLL runtime keys, inherited
+  equipment reattachment, repeated SHLL instances, locator/pod ownership,
+  attachment clip bind scale, and source/packed asset identity.
+- [Vernier and ground dust](references/vernier-dust.md): misleading field names,
+  native state buckets, paired startup/cleanup, model/bone/effect checks.
+
+These references distinguish observed failures from static findings and untested
+predictions; their AGE-2 IDs are case evidence, not defaults for other units.
 
 ## Load `msc-ingame-audit` alongside this skill
 
@@ -159,6 +173,7 @@ python tools/msc_research_catalog.py --list
 | speedparam / characterparam / red-lock | `param-msc` |
 | Native unit-task automata | `native-unit-task` |
 | Independent striker / `sys_51(0x20000)` / `516001001` / arg5 action index / `d0003` | `striker-sys51` |
+| AGE-2 / gnage2 / `body_normal` `body_db` `body_tr` / head or chest split | `unit-age-2` |
 | Per-unit OB v27 page | `unit-<slug>` (`--match` the id) |
 
 ## Hard rules

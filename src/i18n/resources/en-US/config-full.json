@@ -1,7 +1,24 @@
 {
   "title": "Configuration",
-  "intro": "Common paths have typed fields. Everything else in the settings store is editable below at raw JSON level.",
-  "paths": { "title": "Paths", "savedTo": "Written to", "onSave": "on save.", "save": "Save paths", "dpl": { "label": "OB dplcache_release directory", "placeholder": "Select OB dplcache_release folder...", "description": "Source of the unmodified game archives." }, "mod": { "label": "OB mod directory", "placeholder": "Select OB mod folder...", "description": "Destination the repack pipeline writes finished packs into." }, "extract": { "label": "Extract output path", "placeholder": "Select extract output folder...", "description": "Optional secondary extract root used by Character ID table > Extract to Output Folder. Extract to Workspace uses the EXVS2 Workspace root instead." }, "debug": { "label": "Character ID debug MSC output root", "placeholder": "Select MSC debug output root...", "description": "Debug Extract All MSC root; the 040msc route folder is appended automatically." } },
+  "intro": "Paths are grouped by game. Everything else in the settings store is editable below at raw JSON level.",
+  "paths": {
+    "title": "Paths",
+    "savedTo": "Written to",
+    "onSave": "on save.",
+    "save": "Save paths",
+    "groups": {
+      "vs2": { "title": "VS2 · Over Boost", "description": "EXVS2 Workspace. Finished packs are written into the OB mod directory." },
+      "gvs": { "title": "GVS", "description": "Gundam Versus. Repack writes XX/HASH.bin under the mod folder, for example mod\\7C\\7C45E54C.bin." },
+      "mbon": { "title": "MBON", "description": "Maxi Boost ON. Repack writes archives/XX/HASH.bin under the mod folder." }
+    },
+    "workspace": { "label": "Workspace folder", "placeholder": "Select the workspace folder...", "descriptionVs2": "Root used by Extract to Workspace and the EXVS2 editors.", "descriptionPs4": "Folder for extracted packages and edits. Keep it outside the game folder." },
+    "game": { "label": "Game folder", "placeholder": "Select the game folder...", "description": "Read-only game install, or its archives folder. Repack does not write here." },
+    "ps4Mod": { "label": "Mod folder", "placeholderGvs": "Select the GVS mod folder...", "placeholderMbon": "Select the MBON mod folder...", "descriptionGvs": "Repack writes XX/HASH.bin here. Point this at the mod directory, for example E:\\shadps4\\PKG\\GundamV\\mod.", "descriptionMbon": "Repack writes archives/XX/HASH.bin here." },
+    "dpl": { "label": "OB dplcache_release directory", "placeholder": "Select OB dplcache_release folder...", "description": "Source of the unmodified game archives." },
+    "mod": { "label": "OB mod directory", "placeholder": "Select OB mod folder...", "description": "Destination the repack pipeline writes finished packs into." },
+    "extract": { "label": "Extract output path", "placeholder": "Select extract output folder...", "description": "Optional secondary extract root used by Character ID table > Extract to Output Folder. Extract to Workspace uses the EXVS2 Workspace root instead." },
+    "debug": { "label": "Character ID debug MSC output root", "placeholder": "Select MSC debug output root...", "description": "Debug Extract All MSC root; the 040msc route folder is appended automatically." }
+  },
   "actions": { "reload": "Reload", "addKey": "Add key", "add": "Add", "cancel": "Cancel", "saveKey": "Save this key", "saveAria": "Save key {{key}}", "revert": "Revert to stored value", "revertAria": "Revert key {{key}}", "deleteKey": "Delete this key", "deleteAria": "Delete key {{key}}" },
   "errors": { "storeNotReady": "Settings store is not initialized yet" },
   "raw": { "title": "Raw settings", "intro": "Every key in {{file}}, edited as JSON. Strings must be quoted. Saving writes to disk immediately.", "filter": "Filter keys...", "key": "Key", "keyPlaceholder": "mySettingKey", "valueJson": "Value (JSON)", "valuePlaceholder": "\"E:\\\\XB\\\\mod\"", "initializing": "Initializing settings store...", "reading": "Reading settings...", "readFailed": "Failed to read settings: {{error}}", "empty": "The settings store is empty. Use Add key to create the first entry.", "noMatch": "No keys match \"{{query}}\".", "managed": "managed field above", "saved": "Saved {{key}}", "saveFailed": "Could not save {{key}}", "deleted": "Deleted {{key}}", "deleteFailed": "Could not delete {{key}}", "cannotAdd": "Could not add key", "added": "Added {{key}}", "addFailed": "Could not add {{key}}", "unsaved_one": "{{count}} unsaved key. Each key is saved on its own.", "unsaved_other": "{{count}} unsaved keys. Each key is saved on its own." }

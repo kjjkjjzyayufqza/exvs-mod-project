@@ -314,12 +314,18 @@ export interface EffectFolderInventory {
   otherFiles: EffectFolderFileItem[];
   /** Null when the opened pack is the shared pack, or when no shared pack sits beside it. */
   commonPack: EffectFolderCommonPack | null;
-  warnings: string[];
+  warnings: EffectFolderFinding[];
+}
+
+export interface EffectFolderFinding {
+  code: string;
+  message: string;
 }
 
 export interface EffectFolderValidationError {
   phase: string;
   item: string | null;
+  code: string;
   message: string;
   path: string | null;
 }
@@ -336,7 +342,7 @@ export interface EffectFolderValidationResult {
     unresolvedModelIdCount: number;
   };
   errors: EffectFolderValidationError[];
-  warnings: string[];
+  warnings: EffectFolderFinding[];
 }
 
 export interface EffectFolderMutationResult {

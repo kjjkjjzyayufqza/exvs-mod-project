@@ -227,6 +227,22 @@ Owner note: `docs/msc-research/func593-vanilla-ranged-slots.md`.
 
 ## 9. In-game report template
 
+For coupled motion/model/effect changes, observe the transitions separately:
+entry, grounded idle, movement/air, hit/down, form exit, death/respawn and result.
+Check omitted idle slots, reattached parts, plume attachment and ground-only dust;
+a working entry does not cover those paths. Use the visible requested effect as
+the observation channel when it already distinguishes the branch under test.
+
+Record outcomes per claim. A battle-entry crash is an observed failure; a repaired
+archive tree or resolved native controller ABI is static/E2 evidence until rerun.
+A validator bug, merged adjacent EndMarks, or nested AI-comment failure is a tool
+lesson, not an E3- gameplay result. Do not add it to the in-game negatives registry.
+Research-note scanners must exclude autoload contracts (`AGENTS.md`, `CLAUDE.md`,
+`GEMINI.md`). If a check reports those files as ungraded, fix its discovery scope;
+do not edit the contracts, invent an E grade, or add baseline entries to silence it.
+See [motion/model lessons](../msc-research-index/references/age2-phoenix-integration.md)
+and [vernier/dust](../msc-research-index/references/vernier-dust.md) when applicable.
+
 Ask the user for exactly this:
 
 ```text

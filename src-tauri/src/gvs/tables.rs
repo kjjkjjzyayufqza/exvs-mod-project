@@ -27,13 +27,14 @@ use exvs_gvs::table::{self, TableDocument, TableFamily, ValueKind};
 use exvs_ps4_common::names::hash_name;
 use exvs_ps4_common::workspace::locate_archive;
 use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
 
 use crate::format::bsfo::{Bsfo, BsfoBriefingUnit, BsfoSlotEntry};
 use crate::format::param_entry_schema::ParamCommandPool;
 use crate::format::{
     armsparam, bgm_list, bgm_table, bulletparam, characterlist, characterparam, effect_project, grapparam,
-    hitgroupiddef, interactionid, navilist, pilotlist, projectile_depiction_table, serieslist, speedparam,
-    stagelist, vernier_table,
+    hitgroupiddef, interactionid, navilist, pilotlist, projectile_depiction_table, serieslist, speedparam, stagelist,
+    vernier_table,
 };
 
 /// Distinct u32 values a table may have before its archive references are
@@ -72,7 +73,10 @@ const VS2_POOLS: &[(&str, ParamCommandPool)] = &[
     ("grapparam", grapparam::GRAPPARAM_COMMAND_POOL),
     ("hitgroupiddef", hitgroupiddef::HITGROUPIDDEF_COMMAND_POOL),
     ("interactionid", interactionid::INTERACTIONID_COMMAND_POOL),
-    ("projectile_depiction_table", projectile_depiction_table::PROJECTILE_DEPICTION_TABLE_COMMAND_POOL),
+    (
+        "projectile_depiction_table",
+        projectile_depiction_table::PROJECTILE_DEPICTION_TABLE_COMMAND_POOL,
+    ),
     ("vernier_table", vernier_table::VERNIER_TABLE_COMMAND_POOL),
     ("effect_project", effect_project::EFFECT_PROJECT_COMMAND_POOL),
 ];
@@ -87,7 +91,10 @@ const NAMING_POOLS: &[(&str, ParamCommandPool)] = &[
     ("grapparam", grapparam::GRAPPARAM_COMMAND_POOL),
     ("hitgroupiddef", hitgroupiddef::HITGROUPIDDEF_COMMAND_POOL),
     ("interactionid", interactionid::INTERACTIONID_COMMAND_POOL),
-    ("projectile_depiction_table", projectile_depiction_table::PROJECTILE_DEPICTION_TABLE_COMMAND_POOL),
+    (
+        "projectile_depiction_table",
+        projectile_depiction_table::PROJECTILE_DEPICTION_TABLE_COMMAND_POOL,
+    ),
     ("vernier_table", vernier_table::VERNIER_TABLE_COMMAND_POOL),
     ("effect_project", effect_project::EFFECT_PROJECT_COMMAND_POOL),
 ];
@@ -109,7 +116,6 @@ fn vs2_names() -> &'static HashMap<u32, (&'static str, &'static str)> {
         names
     })
 }
-
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -165,7 +171,11 @@ pub async fn gvs_table_source(
             Some(dir) => content::table_files(Path::new(dir), schema).map_err(String::from)?,
             None => Vec::new(),
         };
-        Ok(GvsTableSource { schema: schema.into(), archive, files })
+        Ok(GvsTableSource {
+            schema: schema.into(),
+            archive,
+            files,
+        })
     })
     .await
 }
@@ -223,7 +233,12 @@ fn column_infos(document: &TableDocument, schema: Option<&TableSchema>) -> Vec<G
                     note: None,
                     source: Some(format!("vs2:{pool}")),
                 },
-                None => GvsColumnInfo { key, name: None, note: None, source: None },
+                None => GvsColumnInfo {
+                    key,
+                    name: None,
+                    note: None,
+                    source: None,
+                },
             }
         })
         .collect()
@@ -246,7 +261,11 @@ fn archive_refs(document: &TableDocument, source_root: Option<&Path>) -> Vec<Gvs
         .filter_map(|hash| {
             let relative_dir = book.get(hash).map(|name| name.relative_dir());
             let in_game = probe_game.is_some_and(|root| locate_archive(root, hash).is_some());
-            (relative_dir.is_some() || in_game).then_some(GvsArchiveRef { hash, relative_dir, in_game })
+            (relative_dir.is_some() || in_game).then_some(GvsArchiveRef {
+                hash,
+                relative_dir,
+                in_game,
+            })
         })
         .collect()
 }
@@ -384,6 +403,214 @@ pub async fn gvs_param_tables(package: String) -> Result<Vec<GvsParamTable>, Str
     .await
 }
 
+fn typed_param_member(
+    package: &Path,
+    path: &Path,
+    param_type: &str,
+) -> Result<(PathBuf, Vec<u8>, TableDocument, ParamCommandPool), String> {
+    let root = package.canonicalize().map_err(|error| error.to_string())?;
+    let path = path.canonicalize().map_err(|error| error.to_string())?;
+    let manifest = load_manifest(package).map_err(String::from)?;
+    if !path.starts_with(&root)
+        || !manifest
+            .files
+            .iter()
+            .any(|member| root.join(&member.path).canonicalize().ok().as_ref() == Some(&path))
+    {
+        return Err("GVS parameter edits require a member of the selected GVS package".into());
+    }
+    let bytes = std::fs::read(&path).map_err(|error| error.to_string())?;
+    let document = table::read_table(&bytes, &[]).map_err(String::from)?;
+    if document.family != TableFamily::Field {
+        return Err("The selected GVS parameter is not a field table".into());
+    }
+    let hashes = document
+        .columns
+        .iter()
+        .filter_map(|column| column.hash)
+        .collect::<Vec<_>>();
+    let detected = exvs_gvs::param_kind::majority_param_kind(&hashes, NAMING_POOLS).map(|(kind, _)| kind);
+    if detected != Some(param_type) {
+        return Err(format!(
+            "GVS parameter kind mismatch: requested {param_type}, detected {detected:?}"
+        ));
+    }
+    let pool = NAMING_POOLS
+        .iter()
+        .find(|(kind, _)| *kind == param_type)
+        .map(|(_, pool)| *pool)
+        .ok_or("Unsupported GVS parameter kind")?;
+    Ok((path, bytes, document, pool))
+}
+
+fn typed_column_key(hash: u32, pool: ParamCommandPool) -> String {
+    pool.iter()
+        .find(|(candidate, _, _)| *candidate == hash)
+        .map(|(_, _, name)| (*name).to_owned())
+        .unwrap_or_else(|| format!("field_0x{hash:08X}"))
+}
+
+fn typed_param_view(bytes: &[u8], document: &TableDocument, pool: ParamCommandPool) -> Result<Value, String> {
+    let binary = crate::format::param_bin_format::read_param_binary(bytes)?;
+    let mut template = Map::new();
+    template.insert("entryId".into(), Value::from(0));
+    template.insert("_gvsSourceRow".into(), Value::Null);
+    for column in &document.columns {
+        let value = if column.kind == ValueKind::Text {
+            Value::from("")
+        } else {
+            Value::from(0)
+        };
+        template.insert(
+            typed_column_key(column.hash.expect("field-table column hash"), pool),
+            value,
+        );
+    }
+    let entries = document
+        .rows
+        .iter()
+        .map(|row| {
+            let mut entry = Map::new();
+            entry.insert("entryId".into(), Value::from(row.id));
+            entry.insert(
+                "_gvsSourceRow".into(),
+                row.source.map(Value::from).unwrap_or(Value::Null),
+            );
+            for (column, value) in document.columns.iter().zip(&row.cells) {
+                entry.insert(
+                    typed_column_key(column.hash.expect("field-table column hash"), pool),
+                    value.clone(),
+                );
+            }
+            Value::Object(entry)
+        })
+        .collect::<Vec<_>>();
+    Ok(serde_json::json!({
+        "header": binary.header, "fieldSpecs": binary.field_specs, "entryIds": binary.entry_ids,
+        "entries": entries, "trailingData": binary.trailing_data, "gvsEntryTemplate": template,
+    }))
+}
+
+/// Share field names and the UI while honoring the GVS file's own descriptor kinds.
+#[tauri::command]
+pub async fn gvs_read_typed_param(package: String, path: String, param_type: String) -> Result<Value, String> {
+    blocking(move || {
+        let (_, bytes, document, pool) = typed_param_member(Path::new(&package), Path::new(&path), &param_type)?;
+        typed_param_view(&bytes, &document, pool)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn gvs_write_typed_param(
+    package: String,
+    path: String,
+    param_type: String,
+    data_json: Value,
+) -> Result<Value, String> {
+    blocking(move || {
+        let (path, original, mut document, pool) =
+            typed_param_member(Path::new(&package), Path::new(&path), &param_type)?;
+        let expected = typed_param_view(&original, &document, pool)?;
+        if data_json.get("fieldSpecs") != expected.get("fieldSpecs") {
+            return Err(
+                "GVS parameter field descriptors are immutable; keep the original GVS kinds and offsets".into(),
+            );
+        }
+        let entries = data_json
+            .get("entries")
+            .and_then(Value::as_array)
+            .ok_or("GVS parameter has no entries array")?;
+        let keys = document
+            .columns
+            .iter()
+            .map(|column| typed_column_key(column.hash.expect("field-table column hash"), pool))
+            .collect::<Vec<_>>();
+        let old_rows = document.rows.clone();
+        document.rows = entries
+            .iter()
+            .map(|entry| {
+                let entry = entry.as_object().ok_or("GVS parameter entry must be an object")?;
+                let id = entry
+                    .get("entryId")
+                    .and_then(Value::as_u64)
+                    .and_then(|id| u32::try_from(id).ok())
+                    .ok_or("GVS parameter row id must be a u32")?;
+                if entry
+                    .keys()
+                    .any(|key| key != "entryId" && key != "_gvsSourceRow" && !keys.contains(key))
+                {
+                    return Err("GVS parameter entry contains an unknown field".to_owned());
+                }
+                let cells = keys
+                    .iter()
+                    .map(|key| {
+                        entry
+                            .get(key)
+                            .cloned()
+                            .ok_or_else(|| format!("GVS parameter entry is missing {key}"))
+                    })
+                    .collect::<Result<Vec<_>, _>>()?;
+                let source = match entry.get("_gvsSourceRow") {
+                    Some(Value::Null) => None,
+                    Some(value) => {
+                        let index = value
+                            .as_u64()
+                            .and_then(|index| u32::try_from(index).ok())
+                            .ok_or("GVS source row must be a non-negative index or null for a new blank row")?;
+                        if index as usize >= old_rows.len() {
+                            return Err("GVS source row is outside the original parameter table".into());
+                        }
+                        Some(index)
+                    }
+                    None => Some(
+                        old_rows
+                            .iter()
+                            .find(|row| row.id == id)
+                            .and_then(|row| row.source)
+                            .ok_or(
+                            "Renamed or cloned GVS rows require their original source-row metadata; reload the table",
+                        )?,
+                    ),
+                };
+                Ok(table::TableRow { id, source, cells })
+            })
+            .collect::<Result<Vec<_>, String>>()?;
+        let bytes = table::write_table(&original, &document, &[]).map_err(String::from)?;
+        let readback = table::read_table(&bytes, &[]).map_err(String::from)?;
+        let mut requested = document
+            .rows
+            .iter()
+            .map(|row| (row.id, row.cells.clone()))
+            .collect::<Vec<_>>();
+        requested.sort_by_key(|(id, _)| *id);
+        if readback
+            .rows
+            .iter()
+            .map(|row| (row.id, row.cells.clone()))
+            .collect::<Vec<_>>()
+            != requested
+        {
+            return Err("GVS parameter encode/readback changed the requested cells".into());
+        }
+        if std::fs::read(&path).map_err(|error| error.to_string())? != original {
+            return Err("GVS parameter changed while saving; reload before retrying".into());
+        }
+        if bytes != original {
+            use std::io::Write;
+            let mut temporary = tempfile::Builder::new()
+                .prefix(".gvs-param-")
+                .tempfile_in(path.parent().ok_or("GVS parameter has no parent")?)
+                .map_err(|error| error.to_string())?;
+            temporary.write_all(&bytes).map_err(|error| error.to_string())?;
+            temporary.as_file().sync_all().map_err(|error| error.to_string())?;
+            temporary.persist(&path).map_err(|error| error.to_string())?;
+        }
+        typed_param_view(&bytes, &readback, pool)
+    })
+    .await
+}
+
 /// Every schema, for the editors' source pickers.
 #[tauri::command]
 pub fn gvs_table_schemas() -> Vec<GvsSchemaInfo> {
@@ -455,7 +682,10 @@ pub async fn gvs_bsfo_write(path: String, edit: GvsBsfoEdit) -> Result<GvsBsfoVi
         let path = PathBuf::from(path);
         let (mut bsfo, round_trip) = read_bsfo(&path)?;
         if !round_trip {
-            return Err(format!("{} does not rebuild byte for byte; it is not written", path.display()));
+            return Err(format!(
+                "{} does not rebuild byte for byte; it is not written",
+                path.display()
+            ));
         }
         bsfo.set_units(edit.units)?;
         bsfo.set_slots(edit.slots)?;

@@ -4,17 +4,17 @@ Date: 2026-10-18.
 
 ## Tests
 
-Added `model_bundle_cli_writes_one_member_and_rejects_other_on_model` in `src-tauri/crates/gvs/src/bin/gvs_tool.rs`. It calls `run` on the synthetic one-folder archive (type `0x0E` mesh, type `0x00` field table, type `0x11` Anim 2.0, type `0x00` other bytes) after `package::extract_package`.
+Added `model_bundle_cli_writes_one_member_and_rejects_other_on_model` in `src-tauri/crates/gvs/src/cli.rs`. It calls `run` on the synthetic one-folder archive (type `0x0E` mesh, type `0x00` field table, type `0x11` Anim 2.0, type `0x00` other bytes) after `package::extract_package`.
 
 Red, before the four arms existed: the test panicked on `unrecognized subcommand 'model-bundle-replace-other'`. `model-bundle` had already returned twice.
 
 Green command, from `E:\TAURI_PROJECT\src-tauri`:
 
 ```text
-cargo test -p exvs_gvs --bin gvs_tool --offline model_bundle_cli_writes_one_member_and_rejects_other_on_model
+cargo test -p exvs_gvs --lib cli::tests --offline model_bundle_cli_writes_one_member_and_rejects_other_on_model
 ```
 
-Pass count: 1 passed, 0 failed. The bin harness has that one test. `cargo test -p exvs_gvs --bin gvs_tool --offline` is the same result. It does not link `app.exe`.
+Pass count: 1 passed, 0 failed. The bin harness has that one test. `cargo test -p exvs_gvs --lib cli::tests --offline` is the same result. It does not link `app.exe`.
 
 `cargo check -p exvs_gvs --offline --lib --bins` reports no warning in this crate. Cargo still prints the existing future-incompat note for `binrw` and `proc-macro-error2`.
 
@@ -29,7 +29,7 @@ Success stdout is the existing envelope `{ tool, provenance, result }`. `result`
 
 ## Files changed
 
-- `src-tauri/crates/gvs/src/bin/gvs_tool.rs`
+- `src-tauri/crates/gvs/src/cli.rs`
 - `src-tauri/crates/gvs/Cargo.toml` (`gvs_tool` `test = true`)
 - `docs/mbon-gvs/phases/B10-research.md`
 - `docs/mbon-gvs/phases/B10-implementation.md`
@@ -38,7 +38,7 @@ Not changed: `model_bundle.rs`, the Tauri adapter, frontend, `GvsUnitModelEditor
 
 ## Deviations
 
-- `[[bin]] test` was `false`, so a `#[cfg(test)]` module in `gvs_tool.rs` was not built. The research note allowed turning it on. `test = true` is set so `cargo test --bin gvs_tool` compiles `run`. No second target dir, no `app.exe`.
+- The CLI parser tests now live in the GVS library's `src/cli.rs`. Run `cargo test -p exvs_gvs --lib cli::tests` to compile `run` without linking the desktop app. The grouped executable belongs to the root app package. No second target directory is used.
 - The test also calls replace-model, rejects a non-numeric param value, saves param row `1` column `0` as `99`, and writes final frame `12.5` on the synthetic Anim 2.0 clip. Required assertions were the other-member replace and the model-index `Err`. The extra calls use the same fixture. Write-motion does not open a v1.2 landlong file and does not reencode a v1.2 identity clip.
 
 ## Not done

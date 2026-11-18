@@ -1,44 +1,48 @@
 import { EFFECT_FOLDER_COMMON_PACK_NAME } from "./effectFolderCommonPack";
 
+export interface EffectFolderFinding {
+  code: string;
+  message: string;
+}
+
 /**
  * Inventory warnings grouped by what the reader has to do about them.
- *
- * The backend returns one flat `warnings` array, but the entries are not equally serious: most
- * packs resolve the majority of their references through the shared pack, and rendering that
- * next to a genuine missing resource buries the one message worth acting on.
  */
 export type EffectFolderWarningGroups = {
-  /** References the shared pack supplied. Expected on nearly every pack. */
   resolved: string[];
-  /** References nothing could supply, plus an absent shared pack. Needs action. */
   unresolved: string[];
-  /** Everything else the backend reported, unchanged. */
   other: string[];
 };
 
-/**
- * The sentences `effect_folder.rs` emits, matched on their invariant halves.
- *
- * `push_reference_warnings` writes "Resolved N model and M texture reference(s) from the shared
- * pack …", the repack validator writes the model-only variant, `collect_common_pack` writes
- * "Shared effect pack … is not next to …", and each unresolved ID gets "… that exists in neither
- * this pack nor …".
- */
-const RESOLVED_FROM_COMMON = `from the shared pack ${EFFECT_FOLDER_COMMON_PACK_NAME}`;
-const COMMON_PACK_ABSENT = `Shared effect pack ${EFFECT_FOLDER_COMMON_PACK_NAME} is not next to`;
-const RESOLVED_NOWHERE = "that exists in neither this pack nor";
+function messageOf(finding: EffectFolderFinding | string): string {
+  return typeof finding === "string" ? finding : finding.message;
+}
+
+function codeOf(finding: EffectFolderFinding | string): string | null {
+  return typeof finding === "string" ? null : finding.code;
+}
 
 export function partitionEffectFolderWarnings(
-  warnings: readonly string[],
+  warnings: readonly (EffectFolderFinding | string)[],
 ): EffectFolderWarningGroups {
   const groups: EffectFolderWarningGroups = { resolved: [], unresolved: [], other: [] };
   for (const warning of warnings) {
-    if (warning.includes(COMMON_PACK_ABSENT) || warning.includes(RESOLVED_NOWHERE)) {
-      groups.unresolved.push(warning);
-    } else if (warning.includes(RESOLVED_FROM_COMMON)) {
-      groups.resolved.push(warning);
+    const code = codeOf(warning);
+    const message = messageOf(warning);
+    if (
+      code === "shared-pack-absent" ||
+      code === "unresolved-model" ||
+      code === "unresolved-texture" ||
+      code === "unresolved-animation" ||
+      code === "unresolved-delete-effect" ||
+      code === "unresolved-material-texture" ||
+      message.includes(`that exists in neither this pack nor`)
+    ) {
+      groups.unresolved.push(message);
+    } else if (code === "shared-pack-hit" || message.includes(`from the shared pack ${EFFECT_FOLDER_COMMON_PACK_NAME}`)) {
+      groups.resolved.push(message);
     } else {
-      groups.other.push(warning);
+      groups.other.push(message);
     }
   }
   return groups;

@@ -10,7 +10,7 @@
 // Licentie: PolyForm Shield 1.0.0. Gebruiksbeleid: ACCEPTABLE_USE.md.
 //
 
-//! `gvs_voice_port plan|stage|convert|build|deploy`: the same steps as the
+//! `gvs_tool voice-port plan|stage|convert|build|deploy`: the same steps as the
 //! GVS Voice Port panel, for batch runs.
 
 use std::path::PathBuf;
@@ -24,7 +24,7 @@ use super::{build, deploy};
 
 #[derive(Parser)]
 #[command(
-    name = "gvs_voice_port",
+    name = "gvs_tool voice-port",
     about = "EXVS Mod Project (kjjkjjzyayufqza): port the GVS pilot voices into an Over Boost workspace.",
     before_help = crate::cli_attribution::BANNER,
     arg_required_else_help = true
@@ -92,7 +92,7 @@ fn to_json<T: serde::Serialize>(value: &T) -> Result<String, String> {
 }
 
 pub fn run(args: impl Iterator<Item = String>) -> Result<String, String> {
-    let cli = match Cli::try_parse_from(std::iter::once("gvs_voice_port".to_string()).chain(args)) {
+    let cli = match Cli::try_parse_from(std::iter::once("gvs_tool voice-port".to_string()).chain(args)) {
         Ok(cli) => cli,
         Err(error)
             if matches!(

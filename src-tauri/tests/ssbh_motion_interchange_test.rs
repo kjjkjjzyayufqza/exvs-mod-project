@@ -7,9 +7,9 @@
 
 use app_lib::ssbh_motion_interchange::{
     export_nuanmb_to_cascadeur_bridge, import_cascadeur_bridge_to_nuanmb, read_cascadeur_bridge,
-    read_nuanmb_as_motion_clip, validate_rig_binding, write_cascadeur_bridge,
+    read_motion_skeleton, read_nuanmb_as_motion_clip, validate_rig_binding, write_cascadeur_bridge,
     write_motion_clip_as_nuanmb, write_motion_clip_as_nuanmb_with_options, CascadeurBridgeManifest,
-    CascadeurToNuanmbRequest, MotionBone, MotionClip, MotionFrame, MotionSkeleton,
+    CascadeurToNuanmbRequest, ChannelLayout, MotionBone, MotionClip, MotionFrame, MotionSkeleton,
     NuanmbToCascadeurRequest, NuanmbWriteOptions, RigBindingPolicy,
 };
 use glam::{Mat4, Quat, Vec3};
@@ -345,6 +345,7 @@ fn nuanmb_writer_keeps_ath_helper_bones_when_omit_disabled() {
         &output_path,
         NuanmbWriteOptions {
             omit_ath_helper_bones: false,
+            channel_layout: ChannelLayout::Dense,
         },
     )
     .unwrap();
@@ -466,6 +467,220 @@ fn nuanmb_writer_emits_stock_props_and_hold_headers() {
         t_hdr, 0x3003,
         "limb hold Translate must use 0x3003, got 0x{t_hdr:04X}"
     );
+}
+
+/// Header of the MOMO_L Rotate buffer for a two-frame clip whose second frame turns the limb
+/// by `angle` radians about Y.
+fn limb_rotate_header(angle: f32) -> u32 {
+    use ssbh_lib::formats::anim::Anim;
+
+    let directory = tempfile::tempdir().unwrap();
+    let output_path = directory.path().join("turn.nuanmb");
+    let rest = identity_transform();
+    let pose = |turn: f32| Transform {
+        scale: Vec3::ONE,
+        rotation: Quat::from_rotation_y(0.3 + turn),
+        translation: Vec3::new(1.6, 0.0, 1.2),
+    };
+    let clip = MotionClip {
+        name: "turn".to_string(),
+        sample_rate_hz: 60,
+        skeleton: MotionSkeleton {
+            bones: vec![
+                MotionBone { name: "BASE".to_string(), parent_index: None, rest_local: rest },
+                MotionBone { name: "MOMO_L".to_string(), parent_index: Some(0), rest_local: rest },
+            ],
+        },
+        frames: vec![
+            MotionFrame { local_transforms: vec![rest, pose(0.0)] },
+            MotionFrame { local_transforms: vec![rest, pose(angle)] },
+        ],
+    };
+    write_motion_clip_as_nuanmb(&clip, None, &output_path).unwrap();
+    let Anim::V12 { tracks, buffers, .. } = Anim::from_file(&output_path).unwrap() else {
+        panic!("expected Anim v1.2");
+    };
+    let limb = tracks.elements.iter().find(|t| t.name.to_string_lossy() == "MOMO_L").expect("MOMO_L track");
+    let rotate = limb.properties.elements.iter().find(|p| p.name.to_string_lossy() == "Rotate").expect("Rotate");
+    let bytes = &buffers.elements[rotate.buffer_index as usize].elements;
+    u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]])
+}
+
+/// A rotation that moves less than 1.6 degrees is still animation (the former
+/// 1 - |dot| <= 1e-4 hold test flattened it); float-level jitter is still a hold.
+#[test]
+fn nuanmb_writer_keeps_small_rotations_and_holds_jitter() {
+    assert_eq!(limb_rotate_header(1.0_f32.to_radians()), 0x4300);
+    assert_eq!(limb_rotate_header(0.05_f32.to_radians()), 0x4300);
+    assert_eq!(limb_rotate_header(1.0e-6), 0x4003);
+}
+
+const STOCK_LIMB_REST: Vec3 = Vec3::new(0.0, 2.5, 0.0);
+
+/// Writes GBL_RT > CENTER_RT > BASE > {KATA_R, STICK} with the stock channel
+/// layout; every bone rotates, KATA_R / STICK translate per `limbs`. Returns
+/// each track's property names and the clip read back.
+fn write_stock_layout(
+    additive: bool,
+    limbs: &[[Vec3; 2]],
+) -> (Vec<(String, Vec<String>)>, MotionClip) {
+    use ssbh_lib::formats::anim::Anim;
+
+    let directory = tempfile::tempdir().unwrap();
+    let skeleton_path = directory.path().join("body.nusktb");
+    let output_path = directory.path().join("stock.nuanmb");
+    let bones = [
+        ("GBL_RT", None),
+        ("CENTER_RT", Some(0)),
+        ("BASE", Some(1)),
+        ("KATA_R", Some(2)),
+        ("STICK", Some(2)),
+    ];
+    SkelData {
+        major_version: 1,
+        minor_version: 0,
+        bones: bones
+            .iter()
+            .enumerate()
+            .map(|(index, &(name, parent_index))| BoneData {
+                name: name.to_string(),
+                transform: if index >= 3 {
+                    Mat4::from_translation(STOCK_LIMB_REST)
+                } else {
+                    Mat4::IDENTITY
+                },
+                parent_index,
+                billboard_type: BillboardType::Disabled,
+            })
+            .collect(),
+    }
+    .write_to_file(&skeleton_path)
+    .unwrap();
+    let pose = |translation: Vec3| Transform {
+        scale: Vec3::ONE,
+        rotation: Quat::from_rotation_x(0.2),
+        translation,
+    };
+    let clip = MotionClip {
+        name: "stock".to_string(),
+        sample_rate_hz: 60,
+        skeleton: read_motion_skeleton(&skeleton_path).unwrap(),
+        frames: limbs
+            .iter()
+            .map(|[kata, stick]| MotionFrame {
+                local_transforms: vec![
+                    pose(Vec3::ZERO),
+                    pose(Vec3::ZERO),
+                    pose(Vec3::ZERO),
+                    pose(*kata),
+                    pose(*stick),
+                ],
+            })
+            .collect(),
+    };
+
+    write_motion_clip_as_nuanmb_with_options(
+        &clip,
+        None,
+        &output_path,
+        NuanmbWriteOptions {
+            omit_ath_helper_bones: true,
+            channel_layout: ChannelLayout::Stock { additive },
+        },
+    )
+    .unwrap();
+
+    let Anim::V12 { tracks, .. } = Anim::from_file(&output_path).unwrap() else {
+        panic!("expected Anim v1.2");
+    };
+    let layout = tracks
+        .elements
+        .iter()
+        .map(|track| {
+            let props = track
+                .properties
+                .elements
+                .iter()
+                .map(|p| p.name.to_string_lossy())
+                .collect();
+            (track.name.to_string_lossy(), props)
+        })
+        .collect();
+    let read_back =
+        read_nuanmb_as_motion_clip(&output_path, &skeleton_path, "stock".to_string()).unwrap();
+    (layout, read_back)
+}
+
+fn layout_row(name: &str, props: &[&str]) -> (String, Vec<String>) {
+    (
+        name.to_string(),
+        props.iter().map(|p| p.to_string()).collect(),
+    )
+}
+
+/// Aiming direction items are offsets from identity: zero limb translation is
+/// the base, so limbs are rotation-only, as in stock `aimingmain_sht_gnd_lf`.
+#[test]
+fn nuanmb_writer_stock_layout_drops_identity_channels_of_additive_items() {
+    let (layout, read_back) = write_stock_layout(true, &[[Vec3::ZERO, Vec3::ZERO]; 2]);
+
+    assert_eq!(
+        layout,
+        vec![
+            layout_row(
+                "GBL_RT",
+                &[
+                    "CompensateScale",
+                    "Scale",
+                    "Rotate",
+                    "Translate",
+                    "Visibility"
+                ]
+            ),
+            layout_row(
+                "CENTER_RT",
+                &["CompensateScale", "Rotate", "Translate", "Visibility"]
+            ),
+            layout_row(
+                "BASE",
+                &["CompensateScale", "Rotate", "Translate", "Visibility"]
+            ),
+            layout_row("KATA_R", &["CompensateScale", "Rotate", "Visibility"]),
+            layout_row("STICK", &["CompensateScale", "Rotate", "Visibility"]),
+        ]
+    );
+    assert!(read_back.frames[1].local_transforms[3]
+        .rotation
+        .abs_diff_eq(Quat::from_rotation_x(0.2), 1.0e-5));
+}
+
+/// A full-pose clip drops a channel only when it stays at the skeleton rest:
+/// a resting limb is rotation-only, a bone that moves keeps Translate.
+#[test]
+fn nuanmb_writer_stock_layout_keeps_translate_of_moving_bones() {
+    let moved = STOCK_LIMB_REST + Vec3::new(0.5, 0.0, 0.0);
+    let (layout, read_back) = write_stock_layout(
+        false,
+        &[[STOCK_LIMB_REST, STOCK_LIMB_REST], [STOCK_LIMB_REST, moved]],
+    );
+
+    assert_eq!(
+        layout[3],
+        layout_row("KATA_R", &["CompensateScale", "Rotate", "Visibility"])
+    );
+    assert_eq!(
+        layout[4],
+        layout_row(
+            "STICK",
+            &["CompensateScale", "Rotate", "Translate", "Visibility"]
+        )
+    );
+    assert!(read_back.frames[1].local_transforms[3]
+        .translation
+        .abs_diff_eq(STOCK_LIMB_REST, 1.0e-5));
+    assert!(read_back.frames[1].local_transforms[4]
+        .translation
+        .abs_diff_eq(moved, 1.0e-5));
 }
 
 #[test]

@@ -37,8 +37,9 @@ use ssbh_data::mesh_data::{AttributeData, MeshData, MeshObjectData, VectorData};
 use ssbh_data::modl_data::{ModlData, ModlEntryData};
 use ssbh_data::skel_data::SkelData;
 
-use super::material::{build_matl_pair, surface_of, texture_alpha_is_coverage, MaterialKey, Surface};
+use super::material::{build_matl_pair, recipe_scrolls, surface_of, texture_alpha_is_coverage, MaterialKey, Surface};
 use super::texture::TextureAlpha;
+use super::uv_scroll::{material_animation, UvScroll};
 
 /// One mesh object ready for SSBH.
 #[derive(Clone, Debug, Default)]
@@ -62,7 +63,7 @@ pub fn empty_sky_mesh(texture: String) -> BuiltMesh {
         uvs: vec![[0.0, 0.0], [1.0, 0.0], [0.0, 1.0]],
         colors: vec![[1.0, 1.0, 1.0, 0.0]; 3],
         indices: vec![0, 1, 2],
-        material: Some(MaterialKey { texture, surface: Surface::Blend, double_sided: true, sky: true, vertex_opacity: true }),
+        material: Some(MaterialKey { texture, surface: Surface::Blend, double_sided: true, sky: true, vertex_opacity: true, scroll: None }),
     }
 }
 
@@ -187,6 +188,23 @@ fn scale_vec(vector: [f32; 3], factor: f32) -> [f32; 3] {
     [vector[0] * factor, vector[1] * factor, vector[2] * factor]
 }
 
+/// Bake the NU depth offset of a material into its geometry.
+///
+/// `NudMaterial::z_offset` feeds the `zOffset` shader constant of the MB / MBON renderer. The
+/// stage corpus holds -0.2, -0.5 or -0.7 in 94 of the 105 stages, on blended layers that lie
+/// on, or up to 0.48 below, another surface of the same model; the offset draws them in front
+/// of it. Over Boost has no counterpart in the stage data: no vanilla stage material
+/// sets a rasterizer depth bias, and the vanilla coplanar layers sit 0 to 0.065 above the
+/// surface below them. Moving each vertex by the offset against its normal reproduces the
+/// source depth order without a depth-bias field (docs/mbon-gvs/stage-port.md 5.2a).
+fn apply_depth_offset(positions: &mut [[f32; 3]], normals: &[[f32; 3]], z_offset: f32) {
+    for (position, normal) in positions.iter_mut().zip(normals) {
+        for axis in 0..3 {
+            position[axis] -= normal[axis] * z_offset;
+        }
+    }
+}
+
 fn sanitize(name: &str) -> String {
     let cleaned: String = name
         .chars()
@@ -230,7 +248,7 @@ pub fn nud_meshes(
             IDENTITY
         };
         let count = buffer.positions.len() / 3;
-        let positions: Vec<[f32; 3]> = buffer
+        let mut positions: Vec<[f32; 3]> = buffer
             .positions
             .chunks_exact(3)
             .map(|p| transform_point(&matrix, [p[0], p[1], p[2]]))
@@ -250,6 +268,10 @@ pub fn nud_meshes(
             vec![[0.0, 0.0]; count]
         };
         let first_material = polygon.materials.first();
+        // Sky layers draw without depth test, so a depth offset has nothing to order there.
+        if let Some(material) = first_material.filter(|m| !sky && m.z_offset != 0.0) {
+            apply_depth_offset(&mut positions, &normals, material.z_offset);
+        }
         let blended = first_material
             .is_some_and(|m| surface_of(m.src_factor, m.dst_factor, m.alpha_test) != Surface::Opaque);
         let source_colors = buffer.colors.len() == count * 4;
@@ -269,6 +291,11 @@ pub fn nud_meshes(
                 .collect(),
             _ => vec![[1.0; 4]; count],
         };
+        let scroll = match first_material {
+            Some(material) => UvScroll::from_properties(|name| material.property(name).map(<[f32]>::to_vec))
+                .map_err(|error| format!("{}: {error}", set.name))?,
+            None => None,
+        };
         let material = first_material.and_then(|material| {
             let surface = surface_of(material.src_factor, material.dst_factor, material.alpha_test);
             let alpha_unused = surface == Surface::Opaque || !texture_alpha_is_coverage(material.flags);
@@ -285,6 +312,7 @@ pub fn nud_meshes(
                     double_sided: material.cull_mode == 0,
                     sky,
                     vertex_opacity: sky && blended && source_colors && buffer.colors.chunks_exact(4).any(|c|c[3]<1.0),
+                    scroll,
                 })
         });
         meshes.push(BuiltMesh {
@@ -354,9 +382,16 @@ fn mesh_object(mesh: &BuiltMesh) -> MeshObjectData {
     }
 }
 
+/// What [`write_model`] wrote.
+pub struct WrittenModel {
+    /// Mesh objects written.
+    pub meshes: usize,
+    /// Material scroll tracks coarsened to fit the Over Boost anim converter.
+    pub notes: Vec<String>,
+}
+
 /// Write one SSBH model folder. Meshes without a material are dropped.
-/// Returns the number of mesh objects written.
-pub fn write_model(dir: &Path, model_name: &str, label_prefix: &str, meshes: &[BuiltMesh]) -> Result<usize, String> {
+pub fn write_model(dir: &Path, model_name: &str, label_prefix: &str, meshes: &[BuiltMesh]) -> Result<WrittenModel, String> {
     std::fs::create_dir_all(dir).map_err(|error| format!("{}: {error}", dir.display()))?;
     let mut labels: BTreeMap<MaterialKey, String> = BTreeMap::new();
     let mut objects = Vec::new();
@@ -408,6 +443,17 @@ pub fn write_model(dir: &Path, model_name: &str, label_prefix: &str, meshes: &[B
     .map_err(|error| write_error(&skel_path, &error))?;
     let nust_path = file("__nust__.numatb");
     nust.write_to_file(&nust_path).map_err(|error| write_error(&nust_path, &error))?;
+    // Shipped stages scroll their materials through `<model>__nust__.nuanmb` (UV-only anim role).
+    let scrolling: Vec<(String, UvScroll)> =
+        materials.iter().filter(|(_, key)| recipe_scrolls(key)).filter_map(|(label, key)| key.scroll.map(|scroll| (label.clone(), scroll))).collect();
+    let notes = if scrolling.is_empty() {
+        Vec::new()
+    } else {
+        let anim_path = file("__nust__.nuanmb");
+        let (bytes, notes) = material_animation(model_name, &scrolling)?;
+        std::fs::write(&anim_path, bytes).map_err(|error| write_error(&anim_path, &error))?;
+        notes
+    };
     let maya_path = file("__maya__.numatb");
     maya.write_to_file(&maya_path).map_err(|error| write_error(&maya_path, &error))?;
     let count = entries.len();
@@ -428,5 +474,5 @@ pub fn write_model(dir: &Path, model_name: &str, label_prefix: &str, meshes: &[B
     modl.write_to_file(&modl_path).map_err(|error| write_error(&modl_path, &error))?;
     let jnttbl_path = file(".jnttbl");
     std::fs::write(&jnttbl_path, []).map_err(|error| write_error(&jnttbl_path, &error))?;
-    Ok(count)
+    Ok(WrittenModel { meshes: count, notes })
 }

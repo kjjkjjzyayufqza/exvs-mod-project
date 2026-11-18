@@ -1,0 +1,600 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trajectory Preview</title>
+<style>
+:root {
+  --bg: #f6f4f0; --panel: #ffffff; --text: #1f1d1a; --muted: #6b665e; --line: #ddd7cc;
+  --grid: rgba(120, 100, 80, 0.18); --ground: rgba(141, 110, 99, 0.10); --unit: #222222;
+  --enemy: #b03a2e; --accent: #2e6fab; --dot-ring: #ffffff; --skeleton: #7a7f87;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #15171a; --panel: #1e2125; --text: #ebe7e0; --muted: #a39d93; --line: #33373d;
+    --grid: rgba(200, 190, 170, 0.14); --ground: rgba(141, 110, 99, 0.16); --unit: #f0ece4;
+    --enemy: #e06a5c; --accent: #6aa8e0; --dot-ring: #15171a; --skeleton: #9aa0a8;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #15171a; --panel: #1e2125; --text: #ebe7e0; --muted: #a39d93; --line: #33373d;
+  --grid: rgba(200, 190, 170, 0.14); --ground: rgba(141, 110, 99, 0.16); --unit: #f0ece4;
+  --enemy: #e06a5c; --accent: #6aa8e0; --dot-ring: #15171a; --skeleton: #9aa0a8;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text);
+  font: 14px/1.5 "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", system-ui, sans-serif; }
+header { padding: 14px 16px 8px; }
+header h1 { margin: 0; font-size: 18px; font-weight: 600; }
+header p { margin: 4px 0 0; color: var(--muted); white-space: pre-line; }
+main { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 12px; padding: 0 16px 16px; }
+#stage { position: relative; min-height: 480px; height: calc(100vh - 120px); background: var(--panel);
+  border: 1px solid var(--line); border-radius: 8px; overflow: hidden; touch-action: none; }
+canvas { display: block; width: 100%; height: 100%; cursor: grab; }
+canvas:active { cursor: grabbing; }
+#hud { position: absolute; left: 10px; top: 8px; color: var(--muted); font-size: 12px; pointer-events: none; }
+aside { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px;
+  display: flex; flex-direction: column; gap: 12px; align-self: start; }
+aside h2 { margin: 0 0 6px; font-size: 13px; color: var(--muted); font-weight: 600; }
+select, button { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line);
+  border-radius: 6px; padding: 4px 8px; }
+button { cursor: pointer; }
+button.on { border-color: var(--accent); color: var(--accent); }
+.row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+input[type=range] { width: 100%; accent-color: var(--accent); }
+#optionLabel { white-space: pre-line; color: var(--muted); font-size: 12px; margin-top: 6px; }
+#events { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px;
+  max-height: 220px; overflow-y: auto; font-size: 12px; }
+#events li { display: grid; grid-template-columns: 52px 1fr; gap: 6px; color: var(--muted); cursor: pointer;
+  padding: 2px 4px; border-radius: 4px; }
+#events li.past { color: var(--text); }
+#events li.now { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--text); }
+#events li span:first-child { font-variant-numeric: tabular-nums; }
+#latest { margin-top: 6px; font-size: 13px; min-height: 1.5em; }
+.group { display: flex; align-items: center; gap: 8px; cursor: pointer; user-select: none; }
+.swatch { width: 12px; height: 12px; border-radius: 50%; flex: none; }
+.group.off { opacity: 0.4; }
+dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; font-size: 13px; }
+dt { color: var(--muted); }
+dd { margin: 0; font-variant-numeric: tabular-nums; }
+.hint { color: var(--muted); font-size: 12px; }
+@media (max-width: 820px) {
+  main { grid-template-columns: minmax(0, 1fr); }
+  #stage { height: 62vh; min-height: 320px; }
+}
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title"></h1>
+  <p id="subtitle"></p>
+</header>
+<main>
+  <div id="stage"><canvas id="view"></canvas><div id="hud"></div></div>
+  <aside>
+    <section>
+      <h2>方案</h2>
+      <select id="option"></select>
+      <div id="optionLabel"></div>
+    </section>
+    <section>
+      <h2>视角</h2>
+      <div class="row" id="presets"></div>
+    </section>
+    <section>
+      <h2>时间</h2>
+      <div class="row">
+        <button id="play">暂停</button>
+        <select id="speed">
+          <option value="0.25">0.25×</option><option value="0.5">0.5×</option>
+          <option value="1" selected>1×</option><option value="2">2×</option>
+        </select>
+        <span id="clock"></span>
+      </div>
+      <input type="range" id="frame" min="0" value="0">
+    </section>
+    <section>
+      <h2>显示</h2>
+      <label class="row">尾迹 <span id="trailValue"></span> 帧</label>
+      <input type="range" id="trail" min="0" max="240" step="5">
+      <label class="row"><input type="checkbox" id="paths"> 全程路径</label>
+      <label class="row"><input type="checkbox" id="outlines" checked> 环形轨道</label>
+    </section>
+    <section>
+      <h2>组</h2>
+      <div id="groups"></div>
+    </section>
+    <section id="eventsBox">
+      <h2>时间轴</h2>
+      <ol id="events"></ol>
+      <div id="latest"></div>
+    </section>
+    <section>
+      <h2>数值（全程）</h2>
+      <dl id="stats"></dl>
+    </section>
+    <p class="hint">拖动旋转，滚轮缩放，空格暂停，左右键逐帧。黑线 = 本机与朝向，红点 = 敌人，橙黄短焰 = 尾部喷气（非待机时）。</p>
+  </aside>
+</main>
+<script type="application/json" id="tracks">__TRACKS_JSON__</script>
+<script>
+"use strict";
+// Engine space: right-handed, +Y up, the unit faces +Z (player's right is -X).
+// Drawing space: (x, -z, y), Z up, the same camera convention as the PNG views.
+const DATA = JSON.parse(document.getElementById("tracks").textContent);
+const D2R = Math.PI / 180;
+const PRESETS = [
+  { key: "chase", label: "身后", elev: 24, azim: 110, ortho: false },
+  { key: "ground", label: "地面", elev: 4, azim: 110, ortho: false },
+  { key: "air", label: "空中", elev: 78, azim: 110, ortho: false },
+  { key: "top", label: "俯视", elev: 89.5, azim: 90, ortho: true },
+  { key: "side", label: "侧面", elev: 0, azim: 180, ortho: true },
+];
+const STAT_ROWS = [
+  ["closest", "最近两员"], ["lowest", "最低"], ["highest", "最高"], ["reach", "最远水平"], ["count", "数量"],
+];
+
+const state = {
+  option: 0, frame: 0, playing: true, speed: 1, trail: DATA.trail,
+  paths: false, outlines: true, hidden: new Set(), preset: "chase",
+  cam: { elev: 24, azim: 110, zoom: 1, ortho: false },
+};
+
+const canvas = document.getElementById("view");
+const ctx = canvas.getContext("2d");
+let colors = {};
+
+function readColors() {
+  const css = getComputedStyle(document.documentElement);
+  for (const name of ["panel", "grid", "ground", "unit", "enemy", "dot-ring", "muted", "skeleton"]) {
+    colors[name] = css.getPropertyValue("--" + name).trim();
+  }
+}
+
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const unit = (a) => { const l = Math.hypot(a[0], a[1], a[2]); return [a[0] / l, a[1] / l, a[2] / l]; };
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const currentExtent = () => DATA.options[state.option].extent;
+const toDraw = (x, y, z) => [x, -z, y];
+
+for (const option of DATA.options) {
+  for (const group of option.groups) {
+    group.beamsByFrame = new Map();
+    for (const [frame, member, x, y, z] of group.beams) {
+      if (!group.beamsByFrame.has(frame)) group.beamsByFrame.set(frame, []);
+      group.beamsByFrame.get(frame).push([member, x, y, z]);
+    }
+    // Tail jets: [frame, member, tail xyz, flame tip xyz, muzzle xyz] while the member is not idle.
+    group.jetsByFrame = new Map();
+    for (const [frame, , ...ends] of group.jets || []) {
+      if (!group.jetsByFrame.has(frame)) group.jetsByFrame.set(frame, []);
+      group.jetsByFrame.get(frame).push(ends);
+    }
+  }
+}
+const JET_GLOW = "#ff8c1a";
+const JET_CORE = "#ffd166";
+const BLAST_COLOR = "#ff4d2e";
+const BLAST_SAMPLES = 36;
+// Beam ends are rounded to 2 decimals in the data, so a ground hit reads as |y| < 0.01.
+const GROUND_HIT = 0.01;
+
+function enginePoint(group, frame, member) {
+  const i = (frame * group.count + member) * 3;
+  const x = group.positions[i];
+  if (x === null) return null;
+  return [x, group.positions[i + 1], group.positions[i + 2]];
+}
+
+// Engine-space position of the unit's feet / of the enemy at a frame (paths are flattened xyz).
+const pathAt = (path, frame) => [path[frame * 3], path[frame * 3 + 1], path[frame * 3 + 2]];
+// Each option carries its own unit / enemy paths and model turn.
+const optionData = () => DATA.options[state.option];
+const unitAt = (frame) => pathAt(optionData().unit_path, frame);
+const enemyAt = (frame) => (optionData().enemy_path ? pathAt(optionData().enemy_path, frame) : null);
+
+// World point of a point fixed on the model (engine xyz from the feet): turned by the body spin
+// about the pivot, then carried by the unit's path.
+function onModel(x, y, z, frame) {
+  const [ux, uy, uz] = unitAt(frame);
+  const m = optionData().body_turn;
+  if (!m) return [ux + x, uy + y, uz + z];
+  const [px, py, pz] = optionData().body_pivot;
+  const i = frame * 9;
+  const dx = x - px, dy = y - py, dz = z - pz;
+  return [
+    ux + px + m[i] * dx + m[i + 1] * dy + m[i + 2] * dz,
+    uy + py + m[i + 3] * dx + m[i + 4] * dy + m[i + 5] * dz,
+    uz + pz + m[i + 6] * dx + m[i + 7] * dy + m[i + 8] * dz,
+  ];
+}
+
+function camera(width, height, frame) {
+  const azim = state.cam.azim * D2R;
+  const elev = clamp(state.cam.elev, -89.5, 89.5) * D2R;
+  const toEye = [Math.cos(elev) * Math.cos(azim), Math.cos(elev) * Math.sin(azim), Math.sin(elev)];
+  // The camera follows the unit, so a moving unit stays in the middle of the view.
+  const [ux, uy, uz] = unitAt(frame);
+  const target = toDraw(ux, uy + DATA.scene.unit_height * 0.5, uz);
+  const distance = (currentExtent() * 3.2) / state.cam.zoom;
+  const eye = [target[0] + toEye[0] * distance, target[1] + toEye[1] * distance, target[2] + toEye[2] * distance];
+  const forward = [-toEye[0], -toEye[1], -toEye[2]];
+  const right = unit(cross(forward, [0, 0, 1]));
+  const up = cross(right, forward);
+  const size = Math.min(width, height);
+  return {
+    eye, forward, right, up, ortho: state.cam.ortho, cx: width / 2, cy: height / 2,
+    focal: size / (2 * Math.tan(18 * D2R)), scale: (size / (2.25 * currentExtent())) * state.cam.zoom,
+  };
+}
+
+function project(cam, p) {
+  const d = sub(p, cam.eye);
+  const depth = dot(d, cam.forward);
+  const sx = dot(d, cam.right);
+  const sy = dot(d, cam.up);
+  if (cam.ortho) return [cam.cx + sx * cam.scale, cam.cy - sy * cam.scale, depth];
+  if (depth < 1e-3) return null;
+  const s = cam.focal / depth;
+  return [cam.cx + sx * s, cam.cy - sy * s, depth];
+}
+
+function strokePath(cam, points, color, width, alpha) {
+  ctx.strokeStyle = color;
+  ctx.lineWidth = width;
+  ctx.globalAlpha = alpha;
+  ctx.beginPath();
+  let open = false;
+  for (const p of points) {
+    const s = p ? project(cam, p) : null;
+    if (!s) { open = false; continue; }
+    if (open) ctx.lineTo(s[0], s[1]); else ctx.moveTo(s[0], s[1]);
+    open = true;
+  }
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+}
+
+function arrow(cam, from, to, color, width) {
+  const a = project(cam, from);
+  const b = project(cam, to);
+  if (!a || !b) return;
+  const angle = Math.atan2(b[1] - a[1], b[0] - a[0]);
+  const head = 9;
+  ctx.strokeStyle = color;
+  ctx.lineWidth = width;
+  ctx.beginPath();
+  ctx.moveTo(a[0], a[1]);
+  ctx.lineTo(b[0], b[1]);
+  ctx.moveTo(b[0], b[1]);
+  ctx.lineTo(b[0] - head * Math.cos(angle - 0.45), b[1] - head * Math.sin(angle - 0.45));
+  ctx.moveTo(b[0], b[1]);
+  ctx.lineTo(b[0] - head * Math.cos(angle + 0.45), b[1] - head * Math.sin(angle + 0.45));
+  ctx.stroke();
+}
+
+function niceStep(span) {
+  const raw = span / 4;
+  const power = Math.pow(10, Math.floor(Math.log10(raw)));
+  for (const k of [1, 2, 5, 10]) if (k * power >= raw) return k * power;
+  return 10 * power;
+}
+
+function drawGround(cam) {
+  const e = currentExtent();
+  const corners = [[-e, -e, 0], [e, -e, 0], [e, e, 0], [-e, e, 0]].map((p) => project(cam, p));
+  if (corners.every(Boolean)) {
+    ctx.fillStyle = colors.ground;
+    ctx.beginPath();
+    corners.forEach((s, i) => (i ? ctx.lineTo(s[0], s[1]) : ctx.moveTo(s[0], s[1])));
+    ctx.closePath();
+    ctx.fill();
+  }
+  const step = niceStep(2 * e);
+  for (let v = -Math.floor(e / step) * step; v <= e + 1e-6; v += step) {
+    strokePath(cam, [[v, -e, 0], [v, e, 0]], colors.grid, 1, 1);
+    strokePath(cam, [[-e, v, 0], [e, v, 0]], colors.grid, 1, 1);
+  }
+}
+
+function drawActors(cam, option, frame) {
+  const s = DATA.scene;
+  const [ux, uy, uz] = unitAt(frame);
+  if (s.skeleton) {
+    // Flattened [segment][end][xyz] on the model; it turns with the body spin and rides on the unit's path.
+    const k = s.skeleton;
+    for (let i = 0; i < k.length; i += 6) {
+      strokePath(cam, [toDraw(...onModel(k[i], k[i + 1], k[i + 2], frame)),
+        toDraw(...onModel(k[i + 3], k[i + 4], k[i + 5], frame))], colors.skeleton, 2, 0.9);
+    }
+  } else {
+    strokePath(cam, [toDraw(ux, uy, uz), toDraw(ux, uy + s.unit_height, uz)], colors.unit, 4, 1);
+  }
+  arrow(cam, toDraw(ux, uy + s.facing_height, uz), toDraw(ux, uy + s.facing_height, uz + s.facing_length),
+    colors.unit, 2.5);
+  const enemy = enemyAt(frame);
+  if (!option.show_enemy || !enemy) return;
+  const [x, y, z] = enemy;
+  strokePath(cam, [toDraw(x, 0, z), toDraw(x, y, z)], colors.enemy, 3, 1);
+  const p = project(cam, toDraw(x, y, z));
+  if (p) {
+    ctx.fillStyle = colors.enemy;
+    ctx.beginPath();
+    ctx.arc(p[0], p[1], 6, 0, 2 * Math.PI);
+    ctx.fill();
+  }
+}
+
+function drawGroupLines(cam, group, frame) {
+  if (state.outlines && group.outlines) {
+    const o = group.outlines;
+    const index = Math.min(Math.floor(frame / o.step), o.data.length / (o.samples * 3) - 1);
+    const ring = [];
+    for (let k = 0; k < o.samples; k++) {
+      const i = (index * o.samples + k) * 3;
+      ring.push(toDraw(o.data[i], o.data[i + 1], o.data[i + 2]));
+    }
+    strokePath(cam, ring, group.color, 1.2, 0.55);
+  }
+  for (let m = 0; m < group.count; m++) {
+    if (state.paths) {
+      const all = [];
+      for (let f = 0; f < DATA.frames; f++) {
+        const p = enginePoint(group, f, m);
+        all.push(p && toDraw(...p));
+      }
+      strokePath(cam, all, group.color, 0.8, 0.2);
+    }
+    if (state.trail > 0) {
+      const tail = [];
+      for (let f = Math.max(0, frame - state.trail); f <= frame; f++) {
+        const p = enginePoint(group, f, m);
+        tail.push(p && toDraw(...p));
+      }
+      strokePath(cam, tail, group.color, 1.6, 0.85);
+    }
+  }
+  for (const [member, x, y, z] of group.beamsByFrame.get(frame) || []) {
+    const from = enginePoint(group, frame, member);
+    if (!from) continue;
+    const line = [toDraw(...from), toDraw(x, y, z)];
+    strokePath(cam, line, group.color, 7, 0.22);
+    strokePath(cam, line, group.color, 2, 0.95);
+    // A beam that ends on the ground (height 0) sets off an explosion of radius group.blast there.
+    if (group.blast && Math.abs(y) < GROUND_HIT) {
+      const ring = [];
+      for (let i = 0; i <= BLAST_SAMPLES; i++) {
+        const a = (i / BLAST_SAMPLES) * 2 * Math.PI;
+        ring.push(toDraw(x + group.blast * Math.cos(a), 0, z + group.blast * Math.sin(a)));
+      }
+      strokePath(cam, ring, BLAST_COLOR, 2, 0.9);
+    }
+  }
+  for (const [tx, ty, tz, fx, fy, fz, mx, my, mz] of group.jetsByFrame.get(frame) || []) {
+    // The part's body (tail to muzzle) shows which way it points, e.g. the flip before docking.
+    if (group.body) strokePath(cam, [toDraw(tx, ty, tz), toDraw(mx, my, mz)], group.color, 3.5, 0.95);
+    const flame = [toDraw(tx, ty, tz), toDraw(fx, fy, fz)];
+    strokePath(cam, flame, JET_GLOW, 8, 0.35);
+    strokePath(cam, flame, JET_CORE, 2.5, 0.95);
+  }
+}
+
+function drawDots(cam, groups, frame) {
+  const dots = [];
+  for (const group of groups) {
+    for (let m = 0; m < group.count; m++) {
+      const p = enginePoint(group, frame, m);
+      const s = p && project(cam, toDraw(...p));
+      if (s) dots.push([s[2], s[0], s[1], group.color]);
+    }
+  }
+  dots.sort((a, b) => b[0] - a[0]);
+  ctx.lineWidth = 1.2;
+  ctx.strokeStyle = colors["dot-ring"];
+  for (const [, x, y, color] of dots) {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(x, y, 4.2, 0, 2 * Math.PI);
+    ctx.fill();
+    ctx.stroke();
+  }
+}
+
+function draw() {
+  const ratio = window.devicePixelRatio || 1;
+  const width = canvas.clientWidth;
+  const height = canvas.clientHeight;
+  if (canvas.width !== Math.round(width * ratio) || canvas.height !== Math.round(height * ratio)) {
+    canvas.width = Math.round(width * ratio);
+    canvas.height = Math.round(height * ratio);
+  }
+  ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+  ctx.fillStyle = colors.panel;
+  ctx.fillRect(0, 0, width, height);
+  const option = DATA.options[state.option];
+  const frame = Math.floor(state.frame);
+  const cam = camera(width, height, frame);
+  const groups = option.groups.filter((_, i) => !state.hidden.has(i));
+  drawGround(cam);
+  for (const group of groups) drawGroupLines(cam, group, frame);
+  drawActors(cam, option, frame);
+  drawDots(cam, groups, frame);
+  document.getElementById("hud").textContent =
+    `${option.key}  ·  ${PRESETS.find((p) => p.key === state.preset)?.label ?? "自由"}`;
+  document.getElementById("clock").textContent = `${frame} 帧 / ${(frame / DATA.fps).toFixed(2)} 秒`;
+  markEvents(option, frame);
+  document.getElementById("frame").value = frame;
+}
+
+function fillOption() {
+  const option = DATA.options[state.option];
+  document.getElementById("optionLabel").textContent = option.label;
+  const groupsBox = document.getElementById("groups");
+  groupsBox.replaceChildren();
+  option.groups.forEach((group, index) => {
+    const row = document.createElement("div");
+    row.className = "group" + (state.hidden.has(index) ? " off" : "");
+    const swatch = document.createElement("span");
+    swatch.className = "swatch";
+    swatch.style.background = group.color;
+    const name = document.createElement("span");
+    name.textContent = `${group.name}（${group.count}）`;
+    row.append(swatch, name);
+    row.addEventListener("click", () => {
+      if (state.hidden.has(index)) state.hidden.delete(index); else state.hidden.add(index);
+      fillOption();
+    });
+    groupsBox.append(row);
+  });
+  fillEvents(option);
+  const stats = document.getElementById("stats");
+  stats.replaceChildren();
+  for (const [key, label] of STAT_ROWS) {
+    if (!(key in option.stats)) continue;
+    const dt = document.createElement("dt");
+    dt.textContent = label;
+    const dd = document.createElement("dd");
+    const value = option.stats[key];
+    dd.textContent = key === "count" ? String(value) : value.toFixed(1);
+    stats.append(dt, dd);
+  }
+}
+
+function fillEvents(option) {
+  const box = document.getElementById("eventsBox");
+  box.hidden = option.events.length === 0;
+  const list = document.getElementById("events");
+  list.replaceChildren();
+  for (const [frame, text] of option.events) {
+    const item = document.createElement("li");
+    const at = document.createElement("span");
+    at.textContent = `${frame}f`;
+    const what = document.createElement("span");
+    what.textContent = text;
+    item.append(at, what);
+    item.addEventListener("click", () => { state.frame = frame; });
+    list.append(item);
+  }
+}
+
+function markEvents(option, frame) {
+  const items = document.getElementById("events").children;
+  let latest = -1;
+  option.events.forEach(([at], index) => { if (at <= frame) latest = index; });
+  option.events.forEach(([at], index) => {
+    items[index].classList.toggle("past", at <= frame);
+    items[index].classList.toggle("now", index === latest);
+  });
+  document.getElementById("latest").textContent = latest >= 0 ? option.events[latest][1] : "";
+}
+
+function setPreset(key) {
+  const preset = PRESETS.find((p) => p.key === key);
+  state.preset = key;
+  state.cam = { elev: preset.elev, azim: preset.azim, zoom: 1, ortho: preset.ortho };
+  for (const button of document.querySelectorAll("#presets button")) {
+    button.classList.toggle("on", button.dataset.key === key);
+  }
+}
+
+function setup() {
+  document.title = DATA.title.split("\n")[0] || document.title;
+  document.getElementById("title").textContent = DATA.title;
+  document.getElementById("subtitle").textContent = DATA.subtitle;
+  const optionSelect = document.getElementById("option");
+  DATA.options.forEach((option, index) => {
+    const item = document.createElement("option");
+    item.value = String(index);
+    item.textContent = option.label.split("\n")[0];
+    optionSelect.append(item);
+  });
+  optionSelect.addEventListener("change", () => {
+    state.option = Number(optionSelect.value);
+    state.hidden.clear();
+    fillOption();
+  });
+  const presetBox = document.getElementById("presets");
+  for (const preset of PRESETS) {
+    const button = document.createElement("button");
+    button.textContent = preset.label;
+    button.dataset.key = preset.key;
+    button.addEventListener("click", () => setPreset(preset.key));
+    presetBox.append(button);
+  }
+  const play = document.getElementById("play");
+  const togglePlay = () => {
+    state.playing = !state.playing;
+    play.textContent = state.playing ? "暂停" : "播放";
+  };
+  play.addEventListener("click", togglePlay);
+  document.getElementById("speed").addEventListener("change", (e) => { state.speed = Number(e.target.value); });
+  const slider = document.getElementById("frame");
+  slider.max = String(DATA.frames - 1);
+  slider.addEventListener("input", () => { state.frame = Number(slider.value); });
+  const trail = document.getElementById("trail");
+  trail.value = String(state.trail);
+  document.getElementById("trailValue").textContent = state.trail;
+  trail.addEventListener("input", () => {
+    state.trail = Number(trail.value);
+    document.getElementById("trailValue").textContent = state.trail;
+  });
+  document.getElementById("paths").addEventListener("change", (e) => { state.paths = e.target.checked; });
+  document.getElementById("outlines").addEventListener("change", (e) => { state.outlines = e.target.checked; });
+  let drag = null;
+  canvas.addEventListener("pointerdown", (e) => { drag = [e.clientX, e.clientY]; canvas.setPointerCapture(e.pointerId); });
+  canvas.addEventListener("pointerup", () => { drag = null; });
+  canvas.addEventListener("pointermove", (e) => {
+    if (!drag) return;
+    state.cam.azim -= (e.clientX - drag[0]) * 0.4;
+    state.cam.elev = clamp(state.cam.elev + (e.clientY - drag[1]) * 0.3, -89.5, 89.5);
+    state.preset = "free";
+    drag = [e.clientX, e.clientY];
+  });
+  canvas.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    state.cam.zoom = clamp(state.cam.zoom * Math.exp(-e.deltaY * 0.001), 0.2, 8);
+  }, { passive: false });
+  window.addEventListener("keydown", (e) => {
+    if (e.target.tagName === "INPUT" || e.target.tagName === "SELECT") return;
+    if (e.code === "Space") { e.preventDefault(); togglePlay(); }
+    if (e.code === "ArrowRight") state.frame = Math.min(DATA.frames - 1, Math.floor(state.frame) + 1);
+    if (e.code === "ArrowLeft") state.frame = Math.max(0, Math.floor(state.frame) - 1);
+  });
+  window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", readColors);
+  readColors();
+  setPreset("chase");
+  applyHash(optionSelect, togglePlay);
+  fillOption();
+}
+
+// Optional start state from the URL: #frame=40&option=B&view=top&pause
+function applyHash(optionSelect, togglePlay) {
+  const params = new URLSearchParams(location.hash.slice(1));
+  const option = DATA.options.findIndex((o) => o.key === params.get("option"));
+  if (option >= 0) {
+    state.option = option;
+    optionSelect.value = String(option);
+  }
+  if (PRESETS.some((p) => p.key === params.get("view"))) setPreset(params.get("view"));
+  const frame = Number(params.get("frame"));
+  if (Number.isInteger(frame) && frame >= 0 && frame < DATA.frames) state.frame = frame;
+  if (params.has("pause")) togglePlay();
+}
+
+let last = performance.now();
+function tick(now) {
+  const seconds = Math.min(0.1, (now - last) / 1000);
+  last = now;
+  if (state.playing) state.frame = (state.frame + seconds * DATA.fps * state.speed) % DATA.frames;
+  draw();
+  requestAnimationFrame(tick);
+}
+
+setup();
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>

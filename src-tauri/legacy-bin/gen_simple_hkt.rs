@@ -12,7 +12,7 @@
 //! path). The single-section template-replacement experiment is preserved for analysis
 //! only and is opt-in via `HKT_FIT=single`.
 //!
-//! Usage: cargo run --bin gen_simple_hkt -- [numshb] [template_xml] [out_dir]
+//! Usage: cargo run --bin hkt_tool -- simple [numshb] [template_xml] [out_dir]
 //!   - default            : full game-faithful HKT  -> `map_hit_sssssccccc.*`
 //!   - HKT_FIT=single      : single-section analysis  -> `map_hit_sssssccccc_single.*`
 //!
@@ -35,22 +35,25 @@ const DEFAULT_TEMPLATE: &str =
 const DEFAULT_OUT_DIR: &str = r"e:\TAURI_PROJECT\test\sssssccccc_simple_replace";
 const OUTPUT_STEM: &str = "map_hit_sssssccccc";
 
-fn main() {
-    let preview: Vec<String> = std::env::args().skip(1).collect();
+pub fn run_with_args(arguments: &[String]) {
+    let preview: Vec<String> = arguments.iter().cloned().collect();
     if app_lib::cli_attribution::is_help_request(&preview) {
         app_lib::cli_attribution::print_help(
-            "Usage: gen_simple_hkt [numshb] [template_xml] [out_dir]",
+            "Usage: hkt_tool simple <numshb> <template_xml> <out_dir>",
         );
     }
-    let numshb = std::env::args()
-        .nth(1)
+    let numshb = arguments
+        .get(0)
+        .cloned()
         .unwrap_or_else(|| DEFAULT_NUMSHB.to_string());
-    let template = std::env::args()
-        .nth(2)
+    let template = arguments
+        .get(1)
+        .cloned()
         .unwrap_or_else(|| DEFAULT_TEMPLATE.to_string());
     let out_dir = PathBuf::from(
-        std::env::args()
-            .nth(3)
+        arguments
+            .get(2)
+            .cloned()
             .unwrap_or_else(|| DEFAULT_OUT_DIR.to_string()),
     );
 

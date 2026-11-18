@@ -11,7 +11,8 @@ use serde::{Deserialize, Serialize};
 
 use super::{
     dcc_fbx::read_dcc_motion_clip, read_motion_skeleton, write_motion_clip_as_nuanmb_with_options,
-    MotionConversionReport, MotionInterchangeError, NuanmbWriteOptions, RigBindingPolicy,
+    ChannelLayout, MotionConversionReport, MotionInterchangeError, NuanmbWriteOptions,
+    RigBindingPolicy,
 };
 
 fn default_omit_ath_helper_bones() -> bool {
@@ -89,6 +90,7 @@ pub fn import_motion_fbx(
         &output_path,
         NuanmbWriteOptions {
             omit_ath_helper_bones: request.omit_ath_helper_bones,
+            channel_layout: ChannelLayout::Dense,
         },
     )?;
 

@@ -13,6 +13,7 @@ export interface UnitModelWeaponIconEntry {
   format: string;
   width: number;
   height: number;
+  unsupportedReason?: string;
 }
 
 export interface UnitModelWeaponIconInventory {

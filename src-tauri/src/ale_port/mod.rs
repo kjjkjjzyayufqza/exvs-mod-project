@@ -16,6 +16,7 @@ pub mod convert;
 pub mod curve;
 pub mod efx;
 pub mod resources;
+pub mod respawn;
 pub mod stage;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -45,6 +46,10 @@ pub struct PortOptions {
     pub effect_names: Option<PathBuf>,
     /// Names known from the data itself (stage placement lines), by `EIDX` hash.
     pub extra_names: BTreeMap<u32, String>,
+    /// Publish the common pack's effects, textures and models as `eff_<prefix>_<rest>` and swap
+    /// no common texture for an OB one (`resources` module doc); the same prefix on the shared
+    /// pack and on every unit pack that references it.
+    pub shared_prefix: Option<String>,
     /// Staging folder; must not exist yet.
     pub output: PathBuf,
 }
@@ -66,6 +71,8 @@ pub struct EffectEntry {
 #[serde(rename_all = "camelCase")]
 pub struct ResourceEntry {
     pub stem: String,
+    /// Stem of the file in the source pack (differs from `stem` for swaps and shared prefixes).
+    pub source: String,
     pub hash: String,
     /// `own`: written here; `obCommon`: an OB common file; `shared`: the shared pack.
     pub origin: String,
@@ -156,7 +163,7 @@ pub fn port(options: &PortOptions) -> Result<Manifest, String> {
             }
         }
     }
-    let resolver = Resolver::new(options.role, &pack, &common)?;
+    let resolver = Resolver::new(options.role, &pack, &common, options.shared_prefix.as_deref())?;
     let [efxbn_dir, texture_dir, model_dir] = [EFXBN_DIR, TEXTURE_DIR, MODEL_DIR].map(|sub| options.output.join(sub));
     for dir in [&efxbn_dir, &texture_dir, &model_dir] {
         create_dir(dir)?;
@@ -164,12 +171,14 @@ pub fn port(options: &PortOptions) -> Result<Manifest, String> {
 
     let mut effects = Vec::new();
     let mut stems = BTreeSet::new();
-    let mut textures: BTreeMap<String, (u32, Origin)> = BTreeMap::new();
-    let mut models: BTreeMap<String, (u32, Origin)> = BTreeMap::new();
+    // Published stem -> (id, origin, stem of the source file in the pack).
+    let mut textures: BTreeMap<String, (u32, Origin, String)> = BTreeMap::new();
+    let mut models: BTreeMap<String, (u32, Origin, String)> = BTreeMap::new();
     let mut referenced: BTreeSet<String> = BTreeSet::new();
     for (source_hash, bytes) in &pack.effects {
         let source_name = names.get(source_hash).cloned();
-        let stem = source_name.as_deref().map_or_else(|| format!("eff_mb_{source_hash:08x}"), str::to_ascii_lowercase);
+        let base = source_name.as_deref().map_or_else(|| format!("eff_mb_{source_hash:08x}"), str::to_ascii_lowercase);
+        let stem = if options.role == Role::Shared { resolver.shared_stem(&base)? } else { base };
         if !stems.insert(stem.clone()) {
             return Err(format!("two effects convert to the stem {stem}"));
         }
@@ -179,12 +188,14 @@ pub fn port(options: &PortOptions) -> Result<Manifest, String> {
         let path = options.output.join(&file);
         std::fs::write(&path, &converted.bytes).map_err(|error| format!("{}: {error}", path.display()))?;
         for (source, binding) in &converted.textures {
-            textures.insert(binding.stem.clone(), (binding.hash, binding.origin));
-            referenced.insert(resources::stem(source, "nut")?);
+            let source_stem = resources::stem(source, "nut")?;
+            textures.insert(binding.stem.clone(), (binding.hash, binding.origin, source_stem.clone()));
+            referenced.insert(source_stem);
         }
-        for (hash, origin, model_stem) in converted.models.values() {
-            models.insert(model_stem.clone(), (*hash, *origin));
-            referenced.insert(model_stem.clone());
+        for (source, (hash, origin, model_stem)) in &converted.models {
+            let source_stem = resources::stem(source, "nud")?;
+            models.insert(model_stem.clone(), (*hash, *origin, source_stem.clone()));
+            referenced.insert(source_stem);
         }
         effects.push(EffectEntry {
             source_hash: hex(*source_hash),
@@ -201,35 +212,50 @@ pub fn port(options: &PortOptions) -> Result<Manifest, String> {
     // referenced by a common effect or not: unit and stage effects reference them by hash.
     let written_origin = if options.role == Role::Shared { Origin::Shared } else { Origin::Own };
     if options.role == Role::Shared {
-        let swaps = resources::common_map()?;
-        for stem in pack.textures.keys().filter(|stem| !swaps.contains_key(*stem)) {
-            textures.entry(stem.clone()).or_insert((crc(stem), Origin::Shared));
+        for source in pack.textures.keys().filter(|stem| !resolver.is_swapped(stem)) {
+            let stem = resolver.shared_stem(source)?;
+            textures.entry(stem.clone()).or_insert((crc(&stem), Origin::Shared, source.clone()));
         }
-        for stem in pack.models.keys() {
-            models.entry(stem.clone()).or_insert((crc(stem), Origin::Shared));
+        for source in pack.models.keys() {
+            let stem = resolver.shared_stem(source)?;
+            models.entry(stem.clone()).or_insert((crc(&stem), Origin::Shared, source.clone()));
         }
     }
     let mut texture_entries = Vec::new();
-    for (stem, (hash, origin)) in &textures {
+    for (stem, (hash, origin, source)) in &textures {
         let file = if *origin == written_origin {
-            let bytes = pack.textures.get(stem).ok_or_else(|| format!("texture {stem} is not in the pack"))?;
+            let bytes = pack.textures.get(source).ok_or_else(|| format!("texture {source} is not in the pack"))?;
             resources::write_texture(&texture_dir, stem, bytes)?;
             Some(format!("{TEXTURE_DIR}/{stem}.nutexb"))
         } else {
             None
         };
-        texture_entries.push(ResourceEntry { stem: stem.clone(), hash: hex(*hash), origin: origin_name(*origin).into(), file, model: None });
+        texture_entries.push(ResourceEntry {
+            stem: stem.clone(),
+            source: source.clone(),
+            hash: hex(*hash),
+            origin: origin_name(*origin).into(),
+            file,
+            model: None,
+        });
     }
     let mut model_entries = Vec::new();
-    for (stem, (hash, origin)) in &models {
+    for (stem, (hash, origin, source)) in &models {
         let (file, report) = if *origin == written_origin {
-            let bytes = pack.models.get(stem).ok_or_else(|| format!("model {stem} is not in the pack"))?;
+            let bytes = pack.models.get(source).ok_or_else(|| format!("model {source} is not in the pack"))?;
             let report = resources::write_model(&model_dir, stem, bytes)?;
             (Some(format!("{MODEL_DIR}/{stem}")), Some(report))
         } else {
             (None, None)
         };
-        model_entries.push(ResourceEntry { stem: stem.clone(), hash: hex(*hash), origin: origin_name(*origin).into(), file, model: report });
+        model_entries.push(ResourceEntry {
+            stem: stem.clone(),
+            source: source.clone(),
+            hash: hex(*hash),
+            origin: origin_name(*origin).into(),
+            file,
+            model: report,
+        });
     }
     let unreferenced = pack.textures.keys().chain(pack.models.keys()).filter(|stem| !referenced.contains(*stem)).cloned().collect();
     let manifest = Manifest {

@@ -862,8 +862,8 @@ function ValidationResultPanel({ validation }: { validation: EffectFolderValidat
       ) : null}
       {validation.warnings.length > 0 ? (
         <ul className="mt-2 max-h-32 space-y-1 overflow-y-auto text-[11px] text-amber-700 dark:text-amber-300">
-          {validation.warnings.map((warning) => (
-            <li key={warning}>{warning}</li>
+          {validation.warnings.map((warning, index) => (
+            <li key={`${warning.code}-${index}`}>{warning.message}</li>
           ))}
         </ul>
       ) : null}

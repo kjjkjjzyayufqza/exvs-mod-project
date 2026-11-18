@@ -33,10 +33,13 @@ Copy-Item -LiteralPath $exe -Destination (Join-Path $stage "EXVS Mod Project.exe
 # The compose script is also embedded in the executable; the sidecar is what a
 # copied portable folder runs. Do not ship README_motion_fbx_compose.md.
 $cliDir = Join-Path $RepoRoot "src-tauri"
+$groupedTools = @("fhm2d_tool", "gvs_tool", "mbon_tool", "hkt_tool", "asset_check")
 Push-Location -LiteralPath $cliDir
 try {
-    cargo build --release --bin exvs2_json --bin fhm2d_extract
-    if ($LASTEXITCODE -ne 0) { throw "failed to build exvs2_json and fhm2d_extract" }
+    $cliBuildArgs = @("build", "--release", "--bin", "exvs2_json")
+    foreach ($tool in $groupedTools) { $cliBuildArgs += @("--bin", $tool) }
+    & cargo @cliBuildArgs
+    if ($LASTEXITCODE -ne 0) { throw "failed to build the portable CLI tools" }
 }
 finally {
     Pop-Location
@@ -45,7 +48,9 @@ finally {
 $stageTools = Join-Path $stage "tools"
 New-Item -ItemType Directory -Force -Path $stageTools | Out-Null
 Copy-Item -LiteralPath (Join-Path $releaseDir "exvs2_json.exe") -Destination (Join-Path $stageTools "exvs2-json.exe")
-Copy-Item -LiteralPath (Join-Path $releaseDir "fhm2d_extract.exe") -Destination (Join-Path $stageTools "fhm2d_extract.exe")
+foreach ($tool in $groupedTools) {
+    Copy-Item -LiteralPath (Join-Path $releaseDir "$tool.exe") -Destination (Join-Path $stageTools "$tool.exe")
+}
 $composeScript = Join-Path $RepoRoot "tools\motion_fbx_compose.py"
 if (-not (Test-Path -LiteralPath $composeScript)) {
     throw "Missing $composeScript"
@@ -76,7 +81,11 @@ try {
     foreach ($required in @(
             "EXVS Mod Project.exe",
             "tools/exvs2-json.exe",
-            "tools/fhm2d_extract.exe",
+            "tools/fhm2d_tool.exe",
+            "tools/gvs_tool.exe",
+            "tools/mbon_tool.exe",
+            "tools/hkt_tool.exe",
+            "tools/asset_check.exe",
             "tools/motion_fbx_compose.py"
         )) {
         if ($entryNames -notcontains $required) {
@@ -91,7 +100,8 @@ try {
         }
     }
     $toolEntries = @($entryNames | Where-Object { $_ -like "tools/*" -and $_ -ne "tools/" })
-    $allowedTools = @("tools/exvs2-json.exe", "tools/fhm2d_extract.exe", "tools/motion_fbx_compose.py")
+    $allowedTools = @("tools/exvs2-json.exe", "tools/motion_fbx_compose.py") +
+        @($groupedTools | ForEach-Object { "tools/$_.exe" })
     foreach ($entry in $toolEntries) {
         if ($allowedTools -notcontains $entry) {
             throw "Portable ZIP tools folder has unexpected entry $entry"

@@ -45,6 +45,7 @@ type ShlEditorModalWindowProps = {
   viewportSuspend?: ModalViewportSuspendInteraction;
   modelFolderNames?: string[];
   bodySlotRequired?: boolean;
+  structureLocked?: boolean;
 };
 
 export function ShlEditorModalWindow({
@@ -60,6 +61,7 @@ export function ShlEditorModalWindow({
   viewportSuspend,
   modelFolderNames,
   bodySlotRequired = true,
+  structureLocked = false,
 }: ShlEditorModalWindowProps) {
   const { t } = useTranslation("ssbh-root-b");
   const dirty = isShlDraftDirty(session.baseData, session.draftData);
@@ -214,6 +216,7 @@ export function ShlEditorModalWindow({
             disabled={session.saving}
             modelFolderNames={modelFolderNames}
             bodySlotRequired={bodySlotRequired}
+            structureLocked={structureLocked}
           />
         </div>
       ) : (

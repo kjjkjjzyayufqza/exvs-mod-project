@@ -122,7 +122,7 @@ app_lib::format::fhm2d::extract_fhm2d_to_folder_impl(...)
 当前复用的本地 CLI：
 
 ```text
-src-tauri/src/bin/fhm2d_extract_folder.rs
+src-tauri/src/bin/fhm2d_tool.rs
 ```
 
 用途：直接调用现有 Rust extract 函数，避免通过 UI 手动点击。
@@ -149,7 +149,7 @@ python tools\msclang.py "<script.c>" -o "<script.mscsb>" -i
 
 ## 首批实际产物
 
-当前持续使用 `src-tauri/src/bin/fhm2d_extract_folder.rs` 调用现有 Rust FHM2D 解包函数；
+当前持续使用 `src-tauri/src/bin/fhm2d_tool.rs` 调用现有 Rust FHM2D 解包函数；
 十四个真实源样本均已完成 `0/1/2` 解包、反编译和源码快照记录。
 
 解包与反编译输出：

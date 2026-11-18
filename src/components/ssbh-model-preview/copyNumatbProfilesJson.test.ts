@@ -5,7 +5,9 @@ import { createEmptyNumatbFile } from "./daeSsbhTypes";
 import {
   buildNumatbClipboardExportPayload,
   copyNumatbProfilesJsonToClipboard,
+  mergeImportedNumdlbRows,
   parseNumatbProfilesJsonText,
+  siblingNumdlbPath,
 } from "./copyNumatbProfilesJson";
 
 vi.mock("@tauri-apps/plugin-clipboard-manager", () => ({
@@ -96,5 +98,56 @@ describe("copyNumatbProfilesJson", () => {
     expect(payload.mayaProfile.entries[0]?.material_label).toBe("export_00_hull_color");
     expect(payload.nustProfile.entries[0]?.textures?.[0]?.data).toBe("color_palette");
     expect(payload.mirrorTexturePathsAcrossProfiles).toBe(true);
+  });
+
+  it("parseNumatbProfilesJsonText reads one numdlb document", () => {
+    const payload = parseNumatbProfilesJsonText(
+      JSON.stringify({
+        mayaProfile: createEmptyNumatbFile(),
+        nustProfile: createEmptyNumatbFile(),
+        numdlb: {
+          entries: [
+            { mesh_object_name: "SARM_UP", mesh_object_subindex: 0, material_label: "pbr1Mtl" },
+          ],
+        },
+      }),
+    );
+
+    expect(payload.numdlbMaterialMappings).toEqual([
+      { meshObjectName: "SARM_UP", meshObjectSubindex: 0, materialLabel: "pbr1Mtl" },
+    ]);
+  });
+
+  it("parseNumatbProfilesJsonText rejects two numdlb sections", () => {
+    expect(() =>
+      parseNumatbProfilesJsonText(
+        JSON.stringify({
+          mayaProfile: createEmptyNumatbFile(),
+          nustProfile: createEmptyNumatbFile(),
+          numdlb: { entries: [] },
+          numdlbMaterialMappings: [],
+        }),
+      ),
+    ).toThrow(/only one of numdlb or numdlbMaterialMappings/);
+  });
+
+  it("siblingNumdlbPath strips the maya and nust profile suffix", () => {
+    expect(siblingNumdlbPath("D:\\model\\body__nust__.numatb")).toBe("D:\\model\\body.numdlb");
+    expect(siblingNumdlbPath("D:/model/body_m001__maya__.numatb")).toBe("D:/model/body.numdlb");
+  });
+
+  it("mergeImportedNumdlbRows applies one material label onto existing meshes", () => {
+    const merged = mergeImportedNumdlbRows(
+      [
+        { meshObjectName: "part1", meshObjectSubindex: 0, materialLabel: "old" },
+        { meshObjectName: "SARM_UP", meshObjectSubindex: 0, materialLabel: "old" },
+      ],
+      [{ meshObjectName: "SARM_UP", meshObjectSubindex: 0, materialLabel: "pbr1Mtl" }],
+    );
+
+    expect(merged).toEqual([
+      { meshObjectName: "part1", meshObjectSubindex: 0, materialLabel: "pbr1Mtl" },
+      { meshObjectName: "SARM_UP", meshObjectSubindex: 0, materialLabel: "pbr1Mtl" },
+    ]);
   });
 });

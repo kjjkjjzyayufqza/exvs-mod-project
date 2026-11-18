@@ -88,6 +88,7 @@ builders:
 - `vernier-table`
 - `armsparam`
 - `bulletparam`
+- `characterparam`
 - `speedparam`
 - `projectile-depiction-table`
 - `hitgroupiddef`
@@ -126,11 +127,35 @@ Supported operations:
 - `chrsysparam`: `setChrSysField`, `appendChrSysRow`, `deleteChrSysRow`,
   `replaceChrSysDocument`
 
+Kind-7 label fields (`speedparam`, `armsparam`, `characterparam`) are absolute
+offsets into the trailing obfuscated string pool. `inspect` publishes the decoded
+labels as `actionLabel` / `resourceLabel`; `characterparam` also keeps the raw
+offsets under `actionLabelOffset` / `resourceLabelOffset`. `setParamField` with a
+string value sets the label (for `characterparam` use the `*Offset` field name);
+a changed label rebuilds the pool and every label offset, an unchanged file is
+written byte-identically.
+
 For typed param tables, `copyParamEntry` and newly inserted `upsertParamEntry`
 rows are inserted by unsigned `entryId` order. Official Param samples keep the
 entry-id table sorted, and native lookup may assume that order. Do not append a
 new CRC row after larger IDs merely because the rebuilt file parses or passes a
 tool-side round-trip.
+
+### `add-motion`
+
+Adds standalone `.nuanmb` clips to an extracted motion folder and updates its
+sibling `*_structure.json`. Supports single-file actions and folder bundles.
+
+```powershell
+exvs2-json add-motion --request "<motion.json>" --dry-run --pretty
+exvs2-json add-motion --request "<motion.json>" --output "<new-motion-folder>" --pretty
+exvs2-json add-motion --request "<motion.json>" --in-place --pretty
+```
+
+`--request-json` accepts the same JSON inline. Runtime action/model IDs are
+converted to the structure's little-endian bytes. Input clips stay byte-identical.
+Conflicts are rejected before writing; the structure JSON is committed last.
+Full schema and examples: [Motion add](exvs2-json-motion-add.md).
 
 ## Supported Inspect Types
 
@@ -183,6 +208,9 @@ Format and editing rules: `docs/msc-research/chrsysparam-action-table-native-con
 - `nusktb` full output includes bone transforms; `--summary` keeps names and
   parent indices only.
 - `numdlb` links sibling `.nusktb`, `.numshb`, and `.numatb` filenames.
+- `.numatb` itself is not an inspect or edit type. A JSON request cannot add
+  the numatb entries from a source model folder into a target model folder.
+  That gap is recorded in `docs/exvs2-json-numatb-folder-merge-gap.md`.
 
 ## JSON Envelope
 
@@ -234,11 +262,25 @@ Use `rawLeBytes` for IDA byte search. Use `hex` for human-readable correlation.
 
 ### `vernier_table`
 
-- Full parse uses `vernier_table.rs` schema.
-- `--summary` emits `enabledFollowBoneRows` (`isEnabled` + `isFollowBone`).
+- Full parse uses `vernier_table.rs`. Each entry keeps the historical JSON names
+  and adds `vernierGroups`: the group indexes whose field is greater than 0.
+  `isEnabled` is group 1. A row with `isEnabled=0` can still belong to other groups.
+- `hitgroupRef` is the owning model ID. `boneHash` is that model's joint key.
+  `effectId` is slot 0. `effectModelHash` is slot 1.
+  `particleSize2` scales slot 0. `effectScale` scales slot 1.
+  Slot 0 offset is `particleSize1`, `zDistance`, `spawnOffsetY`.
+- `--summary` emits `header` and `vernierRows`. Each row has `entryId`,
+  `entryIdHex`, `hitgroupRef`, `boneHash`, `effectId`, `effectModelHash`,
+  and `vernierGroups`. Full inspect also emits `vernierRows`.
+- Group order is `VERNIER_GROUP_FIELD_HASHES` in `vernier_table.rs`.
+  See the [native vernier/dust reference](../.cursor/skills/msc-research-index/references/vernier-dust.md).
+- `tools/check_vernier_bindings.py` combines this inspector with shell/joint and
+  loaded effect-pack checks. It detects a replacement body with no table rows,
+  unsigned ordering errors, missing joints and unresolved effect references;
+  it does not prove MSC controller startup or visible gameplay.
 - Verified sample:
   `E:\XB\解包\com\file\002chara\0x46DE9B9C\vernier_table_001gundam_005gyan00_001.bin`
-  → `14` entries, `6` enabled follow-bone rows including `0xF7070A81`.
+  → `14` entries. Group membership is `vernierGroups` on each row.
 
 ### `armsparam`
 

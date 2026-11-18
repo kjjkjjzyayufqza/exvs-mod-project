@@ -149,7 +149,7 @@ Expected: PASS. (Other crates will not compile yet — that is fixed in Task 4/5
 
 - [ ] **Step 5: Fix the explicit struct literal in the dev tool**
 
-`src-tauri/src/bin/gen_hkt_variants.rs:199` constructs `CollisionSimplifyOptions { ... }` without `..Default::default()`, so it now misses two fields. Update that literal (the `V2_low` block) to include the new fields:
+`src-tauri/src/bin/hkt_tool.rs:199` constructs `CollisionSimplifyOptions { ... }` without `..Default::default()`, so it now misses two fields. Update that literal (the `V2_low` block) to include the new fields:
 
 ```rust
         &CollisionSimplifyOptions {
@@ -167,7 +167,7 @@ Expected: PASS. (Other crates will not compile yet — that is fixed in Task 4/5
 - [ ] **Step 6: Commit**
 
 ```bash
-git add src-tauri/src/collision_mesh/types.rs src-tauri/src/bin/gen_hkt_variants.rs
+git add src-tauri/src/collision_mesh/types.rs src-tauri/src/bin/hkt_tool.rs
 git commit -m "feat(collision): add CollisionSimplifyMode and hull options to core type"
 ```
 
@@ -562,8 +562,8 @@ So the tests in Step 3 can run before dispatch wiring (Task 4), `convex_hull_col
 - Modify: `src-tauri/src/havok_collision_encode.rs`
 - Modify: `src-tauri/src/havok_mesh_encode.rs`
 - Modify: `src-tauri/src/scene_session_commands.rs`
-- Modify: `src-tauri/src/bin/debug_hkt_to_obj.rs`
-- Modify: `src-tauri/src/bin/gen_hkt_variants.rs`
+- Modify: `src-tauri/src/bin/hkt_tool.rs`
+- Modify: `src-tauri/src/bin/hkt_tool.rs`
 
 - [ ] **Step 1: Convert the entry point to dispatch + `Result`**
 
@@ -680,13 +680,13 @@ and for the two `::default()` ones:
         let mesh = crate::collision_mesh::simplify_collision_mesh(&mesh, &simplify_opts)?;
 ```
 
-`src-tauri/src/bin/debug_hkt_to_obj.rs` line ~133 (`process_file` returns `Result`):
+`src-tauri/src/bin/hkt_tool.rs` line ~133 (`process_file` returns `Result`):
 
 ```rust
     let simplified = simplify_collision_mesh(&merged, &options.simplify)?;
 ```
 
-`src-tauri/src/bin/gen_hkt_variants.rs` lines ~197 and ~211 (diagnostic dev binary — use `.expect`, these are not shipped):
+`src-tauri/src/bin/hkt_tool.rs` lines ~197 and ~211 (diagnostic dev binary — use `.expect`, these are not shipped):
 
 ```rust
     let low = simplify_collision_mesh(
@@ -721,7 +721,7 @@ Expected: build succeeds.
 - [ ] **Step 5: Commit**
 
 ```bash
-git add src-tauri/src/collision_mesh/ src-tauri/src/havok_collision_encode.rs src-tauri/src/havok_mesh_encode.rs src-tauri/src/scene_session_commands.rs src-tauri/src/bin/debug_hkt_to_obj.rs src-tauri/src/bin/gen_hkt_variants.rs
+git add src-tauri/src/collision_mesh/ src-tauri/src/havok_collision_encode.rs src-tauri/src/havok_mesh_encode.rs src-tauri/src/scene_session_commands.rs src-tauri/src/bin/hkt_tool.rs src-tauri/src/bin/hkt_tool.rs
 git commit -m "feat(collision): add convex-hull outline mode with budget collapse"
 ```
 

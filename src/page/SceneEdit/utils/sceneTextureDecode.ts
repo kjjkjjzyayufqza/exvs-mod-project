@@ -11,6 +11,8 @@ export interface SceneTextureDecodeContext {
   sessionId: string | null;
   sourceKind: SceneTextureSourceKind;
   maxDimension: number | null;
+  /** A format-owned preview reader; absent for the existing EXVS2 codec. */
+  resolvePreviewDataUrl?: (path: string, maxDimension: number | null) => Promise<string>;
 }
 
 export async function resolveSceneNutexbVersionId(

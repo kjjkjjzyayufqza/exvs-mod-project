@@ -21,7 +21,7 @@ Blender FBX stores UVs and split normals per polygon corner/index. Current impor
 
 ## Commands / Results
 
-- `cargo run --manifest-path src-tauri\Cargo.toml --bin debug_hkt_to_obj -- d:\output\minecraft\test.fbx`
+- `cargo run --manifest-path src-tauri\Cargo.toml --bin hkt_tool -- to-obj d:\output\minecraft\test.fbx`
   - PASS.
   - Parsed scene: 17 meshes, 0 bones, 0 materials, up_axis `NoConversion`.
   - Meshes are rigid; no skin influences were found by the current path.
@@ -77,7 +77,7 @@ Recommended fix:
   - The generated `.numdlb`, `.numshb`, and `.nusktb` files were parsed back with `ssbh_data` successfully.
 - `cargo check --manifest-path src-tauri\Cargo.toml`
   - PASS.
-  - Existing warnings remain in unrelated code: unused `parse_numatb_texture_refs`, unused `collect_u64_integers`, and warnings in `debug_hkt_to_obj`.
+  - Existing warnings remain in unrelated code: unused `parse_numatb_texture_refs`, unused `collect_u64_integers`, and warnings in `hkt_tool to-obj`.
 - `git diff --check -- src-tauri\src\ssbh_dae\fbx_import.rs docs\agent-sessions\scene-fbx-blender-diagnosis\todo.md docs\agent-sessions\scene-fbx-blender-diagnosis\process.md`
   - PASS, with a line-ending warning for `fbx_import.rs`.
 

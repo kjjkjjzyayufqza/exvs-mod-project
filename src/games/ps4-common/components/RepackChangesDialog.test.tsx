@@ -22,7 +22,7 @@ import { createFakeAdapter, installBrowserStubs } from "../testHarness";
 import type { PackageStatus } from "../types";
 import { RepackChangesDialog } from "./RepackChangesDialog";
 
-vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn(async () => null), save: vi.fn(async () => null) }));
+vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn(async () => null), save: vi.fn(async () => null), confirm: vi.fn(async () => true) }));
 vi.mock("@tauri-apps/plugin-opener", () => ({ openPath: vi.fn(async () => undefined), openUrl: vi.fn(async () => undefined) }));
 
 const WORKSPACE = "C:/mods/ws";

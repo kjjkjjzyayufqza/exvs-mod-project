@@ -41,6 +41,13 @@ describe("unitModelModelService", () => {
     mocks.channels.length = 0;
   });
 
+  it.each([undefined, "exvs2", "gvs"] as const)("preserves the requested staging model type (%s)", async (modelType) => {
+    await stageUnitModelStaticMesh({ modelRoot: "E:/unit", outputDir: "E:/temp", sourcePath: "E:/source.fbx", config: {} as never, includeGeometryNames: ["body"], ...(modelType ? { modelType } : {}) }, vi.fn());
+    const options = mocks.invokeMock.mock.calls[0][1].options;
+    if (modelType) expect(options.modelType).toBe(modelType);
+    else expect(options).not.toHaveProperty("modelType");
+  });
+
   it("validates prepared SSBH folders through the dedicated preflight command", async () => {
     mocks.invokeMock.mockResolvedValue({
       sourceDir: "E:\\source",
