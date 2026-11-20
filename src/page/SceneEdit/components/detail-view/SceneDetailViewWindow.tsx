@@ -77,7 +77,7 @@ export function SceneDetailViewWindow({
         mirrorTexturePathsAcrossProfiles: numatbDraft.mirrorTexturePathsAcrossProfiles,
         mayaProfile: numatbDraft.mayaFile,
         nustProfile: numatbDraft.nustFile,
-        numdlbMaterialMappings: data?.numdlb.draft?.entries ?? null,
+        numdlbMaterialMappings: data?.numdlb.draft?.entries,
       }),
     );
   }, [data?.numdlb.draft?.entries, numatbDraft, numatbPaths, session.nodeLabel]);

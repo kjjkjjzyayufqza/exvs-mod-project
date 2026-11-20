@@ -27,10 +27,11 @@ function normalizeTemplateLibrary(input: unknown): NumatbTemplateLibrary {
   }
   const library = input as NumatbTemplateLibrary;
   const templates = library.templates
-    .map((template, index) => {
+    .map((template, index): NumatbTemplateDefinition | null => {
       const name = typeof template.name === "string" ? template.name.trim() : "";
       if (!name) return null;
       const id = typeof template.id === "string" && template.id.trim() ? template.id : `template-${index}`;
+      const numdlbEntries = readStoredNumdlbEntries(template.numdlbEntries);
       return {
         id,
         name,
@@ -39,7 +40,7 @@ function normalizeTemplateLibrary(input: unknown): NumatbTemplateLibrary {
         updatedAt: typeof template.updatedAt === "string" ? template.updatedAt : new Date(0).toISOString(),
         mayaFile: normalizeMatlDataJson(template.mayaFile ?? createEmptyNumatbFile()),
         nustFile: normalizeMatlDataJson(template.nustFile ?? createEmptyNumatbFile()),
-        numdlbEntries: readStoredNumdlbEntries(template.numdlbEntries),
+        ...(numdlbEntries !== undefined ? { numdlbEntries } : {}),
       };
     })
     .filter((template): template is NumatbTemplateDefinition => template !== null)
