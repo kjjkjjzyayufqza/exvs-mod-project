@@ -330,7 +330,7 @@ def cmd_hotkey(args: argparse.Namespace) -> None:
 
 
 def cmd_lab_setup(args: argparse.Namespace) -> None:
-    print_lines(gt_lab.setup(args.clients, args.reset, args.controller))
+    print_lines(gt_lab.setup(args.clients, args.reset, args.controller, args.render_scale))
 
 
 def cmd_lab_server(args: argparse.Namespace) -> None:
@@ -475,6 +475,8 @@ def build_parser() -> argparse.ArgumentParser:
     lab_setup.add_argument("--clients", type=int, default=gt_lab.MAX_CLIENTS, help="how many (1..4)")
     lab_setup.add_argument("--reset", action="store_true", help="delete the folders first (new cards, empty saves)")
     lab_setup.add_argument("--controller", type=int, help="the one lab client that reads the controllers")
+    lab_setup.add_argument("--render-scale", type=int, choices=range(25, 101), default=gt_lab.DEFAULT_RENDER_SCALE,
+                           metavar="25..100", help="3D render size in percent (UI stays 1080p); 100 = full quality")
     command("lab-server", cmd_lab_server, "start or stop the local HomeHost server").add_argument(
         "action", choices=["start", "stop"])
     lab_up = command("lab-up", cmd_lab_up, "start HomeHost and lab clients, press each to the mode select")

@@ -75,7 +75,11 @@ def parse_clients(spec: str) -> list[int]:
     return clients
 
 
-def client_overrides(n: int) -> dict[str, dict[str, str | None]]:
+# Lab clients render 3D at half size by default (the UI stays sharp): `lab-setup --render-scale 100` for full quality.
+DEFAULT_RENDER_SCALE = 50
+
+
+def client_overrides(n: int, render_scale: int) -> dict[str, dict[str, str | None]]:
     """The keys a lab client changes in the user's config.ini (None removes the key)."""
     return {
         "config": {
@@ -92,7 +96,9 @@ def client_overrides(n: int) -> dict[str, dict[str, str | None]]:
         "gamedebuginfo": {"PublishSharedMemory": "false"},
         # Tests run at 1080p: the present resolution and the window client size (user 2026-11-16).
         "display": {"Resolution": "1080p"},
-        "graphics": {"Resolution": "auto", "WindowSize": "1920x1080"},
+        # The 3D render size in percent of 1080p; the UI keeps the full 1080p. 50 halves a client's GPU time in
+        # battle and saves ~0.3 GB of memory (AI-measured 2026-11-20), so four clients fit one machine.
+        "graphics": {"Resolution": "auto", "WindowSize": "1920x1080", "ResolutionScale": str(render_scale)},
     }
 
 
@@ -175,7 +181,7 @@ def copy_plugin(folder: Path) -> None:
         shutil.copy2(PLUGIN_FILE, target)
 
 
-def setup(count: int, reset: bool, controller: int | None) -> list[str]:
+def setup(count: int, reset: bool, controller: int | None, render_scale: int) -> list[str]:
     clients = list(range(1, count + 1))
     for n in clients:
         client_dir(n)
@@ -195,7 +201,7 @@ def setup(count: int, reset: bool, controller: int | None) -> list[str]:
         if reset and folder.exists():
             shutil.rmtree(folder)
         folder.mkdir(parents=True, exist_ok=True)
-        (folder / "config.ini").write_bytes(rewrite_ini(source, client_overrides(n), controllers_off=n != controller))
+        (folder / "config.ini").write_bytes(rewrite_ini(source, client_overrides(n, render_scale), controllers_off=n != controller))
         if not (folder / "27").exists():
             shutil.copytree(SAVE_TEMPLATE, folder / "27")
         copy_plugin(folder)
