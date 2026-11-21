@@ -8,7 +8,9 @@ no copy of the game, no public server, the user's own client and `config.ini` un
 ```
 E:\OBHK0.3_v27\
   vsac27_Release.exe, data\, bngrw.dll     shared by every client (read-only for the lab)
-  lab\homehost\                            HomeHost = Server-Over + the home patch, published once (below)
+  lab\homehost-v2\                         HomeHost = Server-Over + the home patch v2 (rooms), published once (below)
+  lab\homehost\                            the older v1 build (no rooms: answers V1 room requests with HTTP 405)
+  lab\bin\                                 optional: hard links of the exe + DLLs and a new bngrw.dll (EXVS2_LAB_BIN)
   lab\homehost.log                         HomeHost output
   lab\p1 .. lab\p4\                        instance folders, ~3 MB each
       config.ini    the user's config.ini + the lab overrides (rewritten by every lab-setup)
@@ -52,6 +54,55 @@ too (`lab-press`, `lab-down` find them by their command line). For a controller 
 | `lab-log N [--last 30] [--grep RE]` | events of client N's run |
 | `lab-status` | clients, pids, logs, cards, HomeHost |
 | `lab-down [--keep-server]` | stop every lab client (never the user's client) and HomeHost |
+| `lab-walk NAME [--clients 1,2]` | a scripted home flow on clients that sit on HOME (`gt_walks.py`, below) |
+
+## Scripted walks (`lab-walk`)
+
+`gt_walks.py` chains key scripts on the lab clients and proves every step with its log line (each client has its own
+read cursor; a dead client, `[critical]` (fatal) or `[CrashReport] access` fails the walk at once). It saves
+screenshots and a step report to `tmp/ai-game-test/shots/walks/` and measures fps from the `[CpuGovernor]` samples.
+Every walk starts and ends with its clients on HOME (any card).
+
+| Walk | Clients | Flow |
+|---|---|---|
+| `menus` | 1 | OPTION open / back, PLAYER DATA tabs / back, fps on HOME |
+| `training` | 1 | TRAINING SETTING, PLAYER card pick, START button, battle, end -> HOME |
+| `training-random` | 1 | the grid's RANDOM bar: open at a column end, D closes it (the list stays), 2500 -> a random machine -> burst -> the battle places that machine |
+| `triad` | 1 | CPU BATTLE, Triad, machine / burst, course, stage, pause, メニューに戻る, back to HOME |
+| `tutorial` | 1 | CPU BATTLE -> tutorial, pause in SAMPLE PLAY, quit, back to HOME |
+| `solo` | 1 | the four above in order |
+| `custom` / `lan` | 2 | create a room, the other joins from the list, both pick from the room page, ready, はじめる, a battle to its time limit, both back in the room, both leave (`lan`: `lab-up --no-server`) |
+| `custom-fes` | 2 | `custom` with a fes rule set on ROOM SETTING (the third rule, SCORE BATTLE): the battle logs mode title kind 9 |
+| `custom-burst` | 2 | `custom` with +BURST X! ON (a flag on the normal rule, not a rule of the list): the room logs `rule 0 (native 0), flags 0x1` |
+| `custom-1on1` | 2 | `custom` in the 1on1 format (rule ONE, all costs, 120 s): the room logs `rule 7 (native 4), flags 0x0, 7200 frames`, the battle has the two players and no CPU (battle shot); after the battle both are back in the room as `waiting` (S-27) |
+| `custom-1on1-ueb` / `custom-ascore` / `custom-aboost` / `custom-unlimited` / `custom-mugen` | 2 | the same with the room rule 8 / 3 / 4 / 5 / 6 (native 9 / 5 / 6 / 7 / 8), 120 s; `custom-rules` runs the six in order. DUAL SELECT has no walk (it picks two machines) |
+| `coop` | 2 | CO-OP TRIAD room by number, both pick on the pair's page, 出撃する, course, one stage to its end |
+| `coop-training` | 2 | PARTNER = 2P room, the 2P joins by number without a machine and picks on its card, host START, end |
+| `room-drop` / `room-host-drop` | 2 | CUSTOM room, p2 joins, then the member's (host's) process is killed: the other logs `event drop` (`event host`, its plate turns HOST) after HomeHost's ~12 s timeout and leaves the room; the killed client stays gone (`lab-up` again) |
+| `shuffle` / `team` | 4 | RANDOM MATCH (SINGLE) with four humans / two RANDOM MATCH (TEAM) rooms, one battle, NEXT BATTLE -> menu |
+| `search-cancel` | 4 | the stop-search race: p1..p3 wait, p4 joins the wait and p1 stops at once; 30 s without a battle on p2..p4 (no match around p1), then p1 searches again and the four play one battle |
+| `punch-cancel` | 4 | the four wait; p1 stops once its hole punch starts (`[Home] multiplayer: hole punch starts`): the others' punch fails and their search goes on, 30 s without a battle, then p1 searches again and the four play one battle. A punch between four ready clients takes ~4 s, so the stop lands only when the walk sees the line in time |
+| `team-split` | 4 | two TEAM rooms play one battle; on NEXT BATTLE p1 takes 次の対戦, the other three go to the menu: p1's team forms again in a new room (`the partner left`), 30 s without a battle, p1 stops |
+
+Frame rate matters: the walks were tuned at 55-60 fps; with the display at 1024x768 (2026-11-21) the lab runs at ~24 fps
+and fixed waits lose presses. That cap is the environment, not the DLL: a DLL from before the drop runs at the same
+24 fps (A/B 2026-11-21), so fps comparisons need the normal display. A battle's 12600 frames take ~9 min at 24 fps. Squad card picks now wait for the screens' own lines (`[MachineSelectRing] training
+opened|refreshed`, `[EXBRST_MSG]`) and retry the decides (`training_pick`); after a co-op link both pages are awaited
+again and the host starts with START (its cursor rests on the PLAYER card, where D would leave the page). A ported
+machine (900000001) takes ~27 s from its grid decide to the burst popup.
+
+Test mode: hold the test key on HOME (`test:1500`) to open the TEST MENU (a tap, or a press in a battle / COURSE SELECT,
+does nothing); its cursor needs held keys with long gaps (`down:200,wait:1200`), BUTTON1 = `shoot:200`, SOUND TEST
+leaves with `start:200`; EXIT & SAVE restarts the standalone cycle at the title. `audio_meter.ps1 -ProcessId <pid>`
+gives a client's audio peak (HOME's BGM at 100 %: mean peak about 0.45).
+
+Room events log one line each (`[Home] room N: event join|leave|drop|kick|host|..., node M`). Walk helpers beyond
+press / expect / step: `quiet` (a pattern must not appear for a while) and `kill` (end a client without a goodbye).
+
+Screen facts the walks rely on: the mode select's intro after a play's end takes no key for about 5 s (D is pressed
+again until the page line shows); TRAINING SETTING's START key only moves the cursor to the START button; NEXT BATTLE's
+D points at メニューに戻る; a team pick has a stage vote, a CUSTOM / LAN pick has none. Room battles end at their time
+limit (210 s by default; `lose` only ends CPU course stages).
 
 Key scripts per screen: `game-flow.md`. Example, random match between p1 and p2 (HOME -> ONLINE BATTLE -> RANDOM ->
 unit -> burst -> stage -> MATCHING):
@@ -71,20 +122,27 @@ two teams match each other.
 
 ```bash
 ST=<scratch folder>; git -C E:/research/EXVS2-POC archive HEAD Server-Over WebUIOver | tar -x -C "$ST"
-cd "$ST" && git apply E:/research/EXVS2-POC/xDocs/HomeVersion_research/server-patch/server-over-home-matching.patch
+cd "$ST" && git apply E:/research/EXVS2-POC/xDocs/HomeVersion_research/server-patch/server-over-home-matching-v2.patch
 printf '{ "sdk": { "version": "9.0.200", "rollForward": "latestFeature" } }\n' > global.json
-dotnet publish Server-Over/Server-Over.csproj -c Release -o E:/OBHK0.3_v27/lab/homehost
+dotnet publish Server-Over/Server-Over.csproj -c Release -o E:/OBHK0.3_v27/lab/homehost-v2
 ```
 
 The committed upstream source plus the one patch is the tested baseline (the POC working tree's Server-Over does not
 build). HomeHost listens on `0.0.0.0:28080` (Configurations/kestrel.json) and keeps its database in
-`lab\homehost\ServerOver.db`.
+`lab\homehost-v2\ServerOver.db`. `EXVS2_LAB_HOMEHOST` points the lab at another build (one at a time: same port).
 
 ## Limits
 
 - AI run 2026-11-16: four windowed clients at the mode select, 60 fps each; p1 + p2 random match -> online battle at
   58 fps each (match found 23 s after the second ENTRY_MATCHING).
-- Not run yet: TEAM MATCH with four clients, rooms, co-op Triad pairing.
+- 2026-11-21 (Home UI V1 release check): every walk above passed; four clients in one battle 55-60 fps at the 50 %
+  render scale.
 - `fatal` shows a message box on the user's desktop: avoid starting a clashing client on purpose.
+- `lab-down --keep-server` while a room battle runs leaves that room in HomeHost's list for up to `BattleDropSeconds`
+  (900 s): the next `room_open` walk's p2 joins the stale first room and gets ルームが見つかりません. Use plain `lab-down`
+  (HomeHost restarts) before room walks.
+- Four 1.8 GB clients can leave the PC with ~2.5 GB free; Claude Code reaps an idle session's background walk at that
+  point (2026-11-21, `team-split`). Two clients are safe. A four-client walk passed with the session kept busy
+  (foreground waits on the log) and a guard that stops the walk and the lab below 1 GB free (lowest 1.9 GB).
 - Two PCs on a LAN: same HomeHost on one PC, `[config] Server = <its LAN IP>:28080`, each client `IpAddress` /
   `BindAddress` = its own LAN address, StunConfig `Host` = the HomeHost PC's LAN address (xDocs 10 in EXVS2-POC).

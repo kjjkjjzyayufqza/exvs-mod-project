@@ -16,7 +16,7 @@ from dataclasses import dataclass
 import psutil
 from PIL import Image
 
-from gt_deploy import read_key, set_config, snapshot_config
+from gt_deploy import read_key, set_config, snapshot_config, zero_state_unit
 from gt_logs import MACHINE_SELECT_MARK, PLAYER_PLACED, LogCursor, wait_for_first, wait_for_line, wait_for_regex
 from gt_mode import BACKGROUND, FocusGuard, current_mode, send_behind
 from gt_paths import CLIENT_LAUNCHER, GAME_EXE, GAME_ROOT, LM_EXE, LM_LAUNCHER, SHOTS
@@ -58,9 +58,15 @@ MODE_SELECT_INTRO_SECONDS = 2.0
 MODE_SELECT_TO_TRAINING = "wait:2000,right,wait:500,right,wait:500,shoot"
 # `up --card`: the card reader key on the game data page instead of START (guest): the card in card.ini is read from
 # the server, then the player data page asks to use the data (cursor on yes, 15 s timer, its end returns to the title).
-GAME_DATA_PAGE_TO_CARD = "wait:4500,card,wait:9000,shoot"
-# [home] keys that open the machine grid on one unit (a set favourite, the unit decided last); `up` zeroes
-# them so --ring paths count from the default start.
+# The server's answer took 12 s on the lab (2026-11-21), so yes waits for the game's load-card line, not a fixed time
+# (the game's text has a 0x10 byte after [GAME-LOG], so only its label is matched). A new card's second play asks
+# プレイヤー登録 (the extra tutorial) before that page: answer it once by hand (decide on its default いいえ).
+GAME_DATA_PAGE_TO_CARD = "wait:4500,card"
+CARD_DATA_SHOWN_MARK = "[LOAD_CARD_W-MISSION"
+CARD_DATA_CONFIRM = "wait:2500,shoot"
+# config.ini [home] keys that open the machine grid on one unit (a set favourite; LastUnit only in configs written
+# before the DLL kept it in home_state.ini, which it migrates); `up` zeroes them, and home_state.ini's LastUnit, so
+# --ring paths count from the default start.
 GRID_START_KEYS = ("FavoriteUnit", "LastUnit")
 # The stage grid opens on Side 7; the GVS tutorial stage (flat floor, nothing in the way of a test)
 # is two rows up and one column right of it.
@@ -183,7 +189,12 @@ def press_through_title(card: bool, remote: RemoteInput, wait_first: Callable[[t
             raise RuntimeError("the title start went on without the game data page, so no card was read: run "
                                "`up --card` again")
         return
-    remote.play(GAME_DATA_PAGE_TO_CARD if card else GAME_DATA_PAGE_TO_MODE_SELECT)
+    if not card:
+        remote.play(GAME_DATA_PAGE_TO_MODE_SELECT)
+        return
+    remote.play(GAME_DATA_PAGE_TO_CARD)
+    wait_first((CARD_DATA_SHOWN_MARK,))
+    remote.play(CARD_DATA_CONFIRM)
 
 
 def home_flag(key: str) -> bool:
@@ -206,9 +217,13 @@ def pin_grid_start() -> str:
     """[home] FavoriteUnit and LastUnit (the game saves the unit decided last) open the machine grid on that
     unit; --ring paths count from the default start, so both are zeroed (config-restore puts them back)."""
     moved = [f"home.{key}=0" for key in GRID_START_KEYS if read_key("home", key) not in (None, "0")]
-    if not moved:
+    done = set_config(moved) if moved else []
+    state = zero_state_unit()
+    if state:
+        done.append(state)
+    if not done:
         return "machine grid opens on its default unit"
-    return f"for --ring paths: {', '.join(set_config(moved))} (config-restore puts them back)"
+    return f"for --ring paths: {', '.join(done)} (config-restore puts them back)"
 
 
 def boot(card: bool = False, mode_select: bool = False) -> list[str]:

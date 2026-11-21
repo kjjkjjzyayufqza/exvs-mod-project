@@ -112,24 +112,28 @@ The mode select opens straight on the deck (log `[Home] deck: HOME, card N`; `up
 walks on into TRAINING). A new mode select starts on the page and card the player left (after `up` HOME card 0).
 Cards run left to right; `switch` (D) goes back one page; every page change logs `[Home] deck: <PAGE>, card N`.
 
-| Page | Cards (left to right) | Verified key scripts (2026-11-15) |
+Home UI V1 (2026-11-21): the scripted walks of `gametest.py lab-walk` (`references/lab.md`, `scripts/gt_walks.py`) hold
+the verified key scripts of every page; the table is the map.
+
+| Page | Cards | Notes |
 |---|---|---|
-| HOME | CPU BATTLE, ONLINE BATTLE (grey offline), TRAINING, PLAYER DATA, OPTION | from card 0: `wait:1500,shoot` = CPU BATTLE; `right,right,right,shoot` = PLAYER DATA |
-| CPU BATTLE | トライアド, CO-OP TRIAD (grey offline), チュートリアル | `wait:2500,shoot` = Triad: then `wait:8000,shoot` (unit), `wait:3000,shoot` (burst), COURSE SELECT about 11 s later, `shoot` (course), battle about 15 s later |
-| ONLINE BATTLE | RANDOM, TEAM | RANDOM `shoot`, then unit / burst / stage `shoot` each (`wait:8000,shoot,wait:3000,shoot,wait:5000,shoot`): MATCHING page (log `waiting for the opponent (no CPU course)`) |
-| TEAM MATCH / CO-OP | パートナー急募, ルームを作る, ルームに入る | room pages below; パートナー急募 = TEAM MATCHING with the spinner |
+| HOME | CPU BATTLE, ONLINE BATTLE, TRAINING, PLAYER DATA, OPTION | TRAINING opens TRAINING SETTING directly (the PLAYER card picks the machine); PLAYER DATA and OPTION log nothing on close |
+| CPU BATTLE | トライアド, CO-OP TRIAD, チュートリアル | Triad: machine, burst, COURSE SELECT, course; pause rows 再開 / やり直す / 機体変更 / ゲーム設定 / メニューに戻る |
+| CO-OP TRIAD | パートナー急募, ルームを作る, ルームに入る | the pair's waiting page: 機体を選ぶ, 出撃する (host), ルームを出る |
+| ONLINE BATTLE | 3 x 2: RANDOM, RANK (off), CUSTOM / RANDOM (TEAM), RANK (TEAM) (off), LAN | RANDOM: machine, burst, stage, then the waiting page |
+| RANDOM MATCH team | ルームを作る, ルームに入る | the waiting page first; its pick = machine, burst, stage |
+| CUSTOM / LAN MATCH | ルームを作る, ルームを探す, ルームに入る | ROOM SETTING: START moves to the button, START creates; room page buttons from the top: 機体を選ぶ / 出撃する, はじめる (host), ..., ルームメニュー, ルームを出る (D jumps there) |
 
 Art pages on the training menu HUD (the menu's rows are hidden but take the input):
 
-- NEXT BATTLE after a lost course stage (`lose` in battle): three cards; `left` / `right` move; `switch` / `start` only
-  point at メニューに戻る; `shoot` on 再挑戦する logs `course retry: the stage starts again`, on メニューに戻る
-  `course retry: declined, the play ends`.
-- ROOM ルームを作る: `down` moves to 番号を変える (`shoot` draws a new number), `switch` back to the deck; はじめる starts.
-- ROOM ルームに入る: `up` / `down` change the digit, `left` / `right` pick it, `shoot` enters (a number under 100000 asks
-  again).
-- MATCHING: `switch` or `shoot` (検索をやめる) stops the search (`the player stopped searching`).
-- PLAYER DATA: one button 記録をリセット (`shoot`, then `left,shoot` = はい clears `home_records.ini`: back the file
-  up first and restore it after `down`).
+- NEXT BATTLE after a lost course stage (`lose` in battle) or an online battle: three cards; `left` / `right` move;
+  `switch` / `start` only point at メニューに戻る (decide takes it); course: `shoot` on 再挑戦する logs `course retry: the
+  stage starts again`; online: 続けて対戦する logs `multiplayer: the next opponent`.
+- Room number pages (ルームに入る): `up` counts the box up, `right` moves to the next box, `shoot` enters. TRAINING
+  SETTING's 2P number page: `up` counts, `shoot` moves on, a last `shoot` enters.
+- Waiting pages: D puts the cursor on the last button (ルームを出る / 検索をやめる); leaving a room asks first (cursor
+  on いいえ: `left,shoot`).
+- PLAYER DATA: tabs only (モード別 / 機体別 / 最近の対戦; クラスマッチ disabled); no reset (removed in V1).
 
 The bottom-left cabinet strip (FREE PLAY, card / network icons) is hidden by the pack `0xE1FA3F8C` in `data\x64\mod`.
 

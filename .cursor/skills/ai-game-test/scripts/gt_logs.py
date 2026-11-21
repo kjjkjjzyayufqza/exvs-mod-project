@@ -1,10 +1,13 @@
 """The game's run log and fault log: finding the current run, following it, crash reports."""
 from __future__ import annotations
 
+import math
 import re
 import time
 from collections.abc import Callable
 from pathlib import Path
+
+import psutil
 
 from gt_paths import FAULT_LOG, GAME_ROOT, IDA_IMAGE_BASE, LAB_BIN, LAB_ROOT, LOG_PATTERN
 
@@ -29,6 +32,7 @@ UNIT_TASK = re.compile(r"\[gizmo\]\[discovery\] slot=(\d+) class=(\S+) task=(0x[
 POLL_SECONDS = 0.25
 # EXVS2-debug-YYYYMMDD-HHMMSS-<pid>.log (logs from before the process id was added end at the time).
 LOG_PID = re.compile(r"-debug-\d{8}-\d{6}-(\d+)\.log$")
+LOG_STAMP = re.compile(r"-debug-(\d{8}-\d{6})-\d+\.log$")
 # EXVS2-POC InstanceGuard: "[Instance] folder e:\obhk0.3_v27\lab\p1, serial ..., bind ...", within the boot lines.
 LAB_INSTANCE_MARK = f"[Instance] folder {str(LAB_ROOT.resolve()).lower()}\\".encode()
 LAB_MARK_WINDOW = 256 * 1024
@@ -55,11 +59,28 @@ def newest_log() -> Path:
     raise LookupError(f"no {LOG_PATTERN} of the user's client in {GAME_ROOT}")
 
 
+def log_started(path: Path) -> int:
+    """The start of a run (epoch seconds) from its log name, written by the DLL in local time."""
+    match = LOG_STAMP.search(path.name)
+    if match is None:
+        raise ValueError(f"{path.name} carries no start time")
+    return int(time.mktime(time.strptime(match.group(1), "%Y%m%d-%H%M%S")))
+
+
 def log_for_pid(pid: int) -> Path | None:
     """The run log of one client process, or None before the DLL created it."""
     # A lab client started from LAB_BIN writes its log next to that executable.
     folders = [GAME_ROOT] + ([LAB_BIN] if LAB_BIN else [])
     matches = [path for folder in folders for path in folder.glob(f"EXVS2-debug-*-{pid}.log") if log_pid(path) == pid]
+    # Windows reuses process ids: a live process owns only the logs started after it was (2026-11-21, a new client
+    # took an old run's log as its own and was pressed before its DLL loaded). A gone process cannot be told from an
+    # older one of the same id; more than one match is refused below.
+    try:
+        created = math.floor(psutil.Process(pid).create_time())
+    except psutil.NoSuchProcess:
+        created = None
+    if created is not None:
+        matches = [path for path in matches if log_started(path) >= created]
     if len(matches) > 1:
         raise LookupError(f"{len(matches)} logs end with process id {pid}")
     return matches[0] if matches else None

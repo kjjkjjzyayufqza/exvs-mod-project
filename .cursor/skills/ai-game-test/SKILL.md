@@ -61,7 +61,9 @@ python gametest.py config-restore
 
 A boot takes about 50 s: the client runs alone (`[home] Standalone`, the default) and `up` presses
 through the title and the game data page itself (as a guest; `up --card` enters with the card in `card.ini`, whose
-data comes from the configured server). With `[home] Standalone = false` the LM starts first
+data comes from the configured server: yes waits for the game's `[LOAD_CARD_W-MISSION` line; a new card's second play
+asks プレイヤー登録 first, answer it once by hand with decide on いいえ; one card per running client, the hook DLL
+stops a second client with the same card). With `[home] Standalone = false` the LM starts first
 (about 30 s more) and `battle --restart` keeps it running. The walk into a battle takes about 40 s;
 `end-training` ends the battle and waits for the mode select.
 
@@ -147,8 +149,9 @@ On 2026-11-14 `left,left,down` reached 900000007 (NZ-999 Neo Zeong (Force)): che
 before relying on it.
 
 Paths count from the default grid start. The hook DLL opens the grid on `[home] FavoriteUnit` or on the unit
-decided last (`[home] LastUnit`, saved by the game while `RememberLastUnit` is on), so `up` sets both to 0
-for the test session; `config-restore` puts the user's values back.
+decided last (`LastUnit` of `home_state.ini` beside config.ini, saved by the game while `RememberLastUnit` is on;
+builds before 2026-11-21 kept it in config.ini and the DLL migrates it), so `up` sets both to 0 for the test
+session; `config-restore` puts the user's config.ini and home_state.ini back.
 
 ## 6. Exercising moves
 
@@ -228,8 +231,9 @@ python gametest.py config-restore
 python gametest.py mode background
 ```
 
-`up` snapshots `config.ini` before it boots: the hook DLL writes it during a run (`[home] LastUnit` on every
-decided machine, settings page saves), so `config-restore` is needed after every run, not only after `config-set`.
+`up` snapshots `config.ini` and `home_state.ini` before it boots: the hook DLL writes them during a run (LastUnit to
+home_state.ini on every decided machine, settings page saves to config.ini), so `config-restore` is needed after every
+run, not only after `config-set`.
 
 Report what was run: unit, stage, log file name, moves, what was seen, what was not tested. An AI run
 is real in-game evidence for "it loads, fires, does not crash, this is on screen". Feel, balance
@@ -241,7 +245,9 @@ For MSC claims follow `.cursor/skills/msc-ingame-audit/SKILL.md` (H / P / F befo
 `references/lab.md`: up to four lab clients `lab\p1..p4` of the same install (no game copy) plus the local HomeHost
 server, each driven by its own pid: `lab-setup`, `lab-up --clients 4`, `lab-press N KEYS`, `lab-shot N`,
 `lab-log N`, `lab-status`, `lab-down`. Lab clients never touch the user's client or `config.ini`, and the
-single-client commands (`up`, `press`, `log`, `down`, ...) never pick a lab client.
+single-client commands (`up`, `press`, `log`, `down`, ...) never pick a lab client. `lab-walk <name>` runs a scripted
+home flow (menus, training, triad, tutorial, solo, custom, lan, coop, coop-training, shuffle, team) with a log line
+proving every step: use it for regressions instead of hand-made key scripts.
 
 ## 10. When something goes wrong
 

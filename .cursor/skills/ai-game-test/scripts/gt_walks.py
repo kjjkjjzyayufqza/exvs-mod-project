@@ -1,0 +1,825 @@
+"""Scripted lab walks: the home flows of the EXVS2-POC Home UI V1 release check, run on lab clients (gt_lab).
+
+A walk is a chain of steps on one to four lab clients that sit on HOME (`lab-up`): key scripts through each client's
+remote input buffer, and after each one the log line that proves the step. Every client has its own read cursor, so
+an expectation only matches a line written after the previous expectation of that client. A step fails at once when a
+client is gone, logs a crash report or a fatal (`[critical]`), and the walk stops there with the step's name.
+
+Menu lines can reach the log file seconds after the screen changed (the log is buffered), so expectations wait with a
+timeout instead of a fixed sleep; key scripts carry their own waits for the screens' fades.
+"""
+from __future__ import annotations
+
+import re
+import statistics
+import time
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import psutil
+
+import gt_lab
+from gt_logs import MACHINE_SELECT_MARK, log_for_pid, read_text
+from gt_paths import SHOTS as SHOT_ROOT
+from gt_remote import GameMemory, RemoteInput
+from gt_session import END_TRAINING
+
+HOLD_MS = 120
+EXPECT_TIMEOUT = 45.0
+POLL_SECONDS = 0.25
+SHOTS = SHOT_ROOT / "walks"
+# Width of a walk screenshot (a 1080p client frame scaled down).
+SHOT_TILE = 960
+FAILURE_LINE = re.compile(r"\[critical\]|\[CrashReport\] access")
+FPS_LINE = re.compile(r"^\[(\d{8}-\d{6})\] .*\[CpuGovernor\] ([\d.]+) fps over")
+ROOM_CREATED = re.compile(r"\[Home\] room (\d{6}): created")
+# A digit on the 6-digit entry page: `up` counts it up from 0, `right` moves to the next box. Quick presses in a row
+# lost one press (2026-11-19), so every press has its own pause.
+DIGIT_GAP_MS = 160
+
+
+def digits(number: str) -> str:
+    """The key script that types a room number on the digit page (cursor on the first box, every box 0)."""
+    if not number.isdigit():
+        raise ValueError(f"room number {number!r} is not all digits")
+    boxes = [f",wait:{DIGIT_GAP_MS},".join(["up"] * int(d)) if d != "0" else f"wait:{DIGIT_GAP_MS}" for d in number]
+    return f",wait:{DIGIT_GAP_MS},right,wait:{DIGIT_GAP_MS},".join(boxes)
+
+
+@dataclass
+class Client:
+    n: int
+    pid: int
+    log: Path
+    position: int
+
+
+@dataclass
+class Walk:
+    """One run of a walk: its clients, the steps done, the evidence kept."""
+
+    name: str
+    clients: dict[int, Client] = field(default_factory=dict)
+    report: list[str] = field(default_factory=list)
+    started: float = field(default_factory=time.time)
+
+    @classmethod
+    def on(cls, name: str, numbers: list[int]) -> Walk:
+        walk = cls(name)
+        for n in numbers:
+            pid = gt_lab.client_pid(n)
+            log = log_for_pid(pid)
+            if log is None:
+                raise LookupError(f"p{n} ({pid}) has no log yet")
+            walk.clients[n] = Client(n, pid, log, log.stat().st_size)
+        return walk
+
+    def note(self, line: str) -> None:
+        stamp = f"{time.time() - self.started:6.1f}s"
+        self.report.append(f"{stamp} {line}")
+        print(f"{stamp} {line}", flush=True)
+
+    def client(self, n: int) -> Client:
+        if n not in self.clients:
+            raise LookupError(f"walk {self.name} has no client p{n}")
+        return self.clients[n]
+
+    def alive(self, n: int) -> None:
+        client = self.client(n)
+        if not psutil.pid_exists(client.pid):
+            raise RuntimeError(f"p{n} ({client.pid}) is gone")
+
+    def press(self, n: int, keys: str, what: str) -> None:
+        self.alive(n)
+        RemoteInput(GameMemory(self.client(n).pid)).play(keys, hold_ms=HOLD_MS)
+        self.note(f"p{n} pressed: {what}")
+
+    def kill(self, n: int, what: str) -> None:
+        """The client process ends without a goodbye (a crash or a pulled cable, as the others see it)."""
+        self.alive(n)
+        psutil.Process(self.client(n).pid).kill()
+        self.note(f"p{n} killed: {what}")
+
+    def expect(self, n: int, pattern: str, what: str, timeout: float = EXPECT_TIMEOUT) -> re.Match[str]:
+        """The first line after the client's cursor that matches `pattern`; the cursor moves past it."""
+        client = self.client(n)
+        wanted = re.compile(pattern)
+        deadline = time.time() + timeout
+        while True:
+            self.alive(n)
+            text = read_text(client.log, client.position)
+            offset = 0
+            for line in text.splitlines(keepends=True):
+                offset += len(line.encode("utf-8", "replace"))
+                if FAILURE_LINE.search(line):
+                    raise RuntimeError(f"p{n} while waiting for {what}: {line.strip()[:220]}")
+                if match := wanted.search(line):
+                    client.position += offset
+                    self.note(f"p{n} ok: {what}")
+                    return match
+            if time.time() >= deadline:
+                raise TimeoutError(f"p{n}: {what} ({pattern}) did not appear in {timeout:.0f} s")
+            time.sleep(POLL_SECONDS)
+
+    def quiet(self, n: int, pattern: str, what: str, seconds: float) -> None:
+        """No line after the client's cursor matches `pattern` for `seconds` (the cursor stays, later expects still
+        see those lines)."""
+        client = self.client(n)
+        unwanted = re.compile(pattern)
+        deadline = time.time() + seconds
+        while time.time() < deadline:
+            self.alive(n)
+            for line in read_text(client.log, client.position).splitlines():
+                if FAILURE_LINE.search(line):
+                    raise RuntimeError(f"p{n} while checking {what}: {line.strip()[:220]}")
+                if unwanted.search(line):
+                    raise RuntimeError(f"p{n}: {what} broken by: {line.strip()[:220]}")
+            time.sleep(POLL_SECONDS)
+        self.note(f"p{n} ok: {what} ({seconds:.0f} s)")
+
+    def step(self, n: int, keys: str, pattern: str, what: str, timeout: float = EXPECT_TIMEOUT) -> re.Match[str]:
+        self.press(n, keys, what)
+        return self.expect(n, pattern, what, timeout)
+
+    def step_until(self, n: int, keys: str, pattern: str, what: str, attempts: int, each: float) -> re.Match[str]:
+        """Press `keys` again every `each` seconds until `pattern` shows: for screens that ignore input during their
+        intro (the mode select after a play's end takes no key for about 5 s)."""
+        for attempt in range(1, attempts + 1):
+            self.press(n, keys, f"{what} (try {attempt})")
+            try:
+                return self.expect(n, pattern, what, each)
+            except TimeoutError:
+                if attempt == attempts:
+                    raise
+        raise AssertionError("unreachable")
+
+    def shot(self, n: int, name: str) -> Path:
+        SHOTS.mkdir(parents=True, exist_ok=True)
+        path = SHOTS / f"{self.name}_{name}_p{n}.jpg"
+        gt_lab.shot(n, path, SHOT_TILE)
+        self.note(f"p{n} shot {path.name}")
+        return path
+
+    def fps(self, n: int, seconds: float, what: str) -> tuple[float, float]:
+        """Minimum and median of the client's 5 s fps samples written while `seconds` pass."""
+        client = self.client(n)
+        start = time.strftime("%Y%m%d-%H%M%S")
+        time.sleep(seconds)
+        self.alive(n)
+        samples = []
+        for line in read_text(client.log, client.position).splitlines():
+            match = FPS_LINE.search(line)
+            if match and match[1] >= start:
+                samples.append(float(match[2]))
+        if not samples:
+            raise RuntimeError(f"p{n}: no fps sample in {seconds:.0f} s ({what})")
+        low, middle = min(samples), statistics.median(samples)
+        self.note(f"p{n} fps {what}: min {low:.1f}, median {middle:.1f} ({len(samples)} samples)")
+        return low, middle
+
+    def save(self) -> Path:
+        SHOTS.mkdir(parents=True, exist_ok=True)
+        path = SHOTS / f"{self.name}.txt"
+        path.write_text("\n".join(self.report) + "\n", encoding="utf-8")
+        return path
+
+
+# HOME deck: CPU BATTLE, ONLINE BATTLE, TRAINING, PLAYER DATA, OPTION (left to right). A page change logs
+# "[Home] deck: <PAGE>, card N"; D goes back one page; a new mode select opens on the page and card left last.
+DECK = r"\[Home\] deck: {page}, card"
+PLAYER_PLACED = r"\[TrainingBattleRules\] player placed"
+# Every battle's HUD adds one pilot plate per unit (training, course and online battles alike).
+BATTLE_HUD = r"\[GAME-LOG\]add_pilot_mc"
+# A placed unit takes input (the pause included) about 9 s after `player placed`.
+BATTLE_INPUT_DELAY_MS = 10000
+# A machine select opened, or rebuilt from the last one's state (the ring logs "refreshed" then, 2026-11-21).
+MACHINE_SELECT = re.escape(MACHINE_SELECT_MARK) + "|" + re.escape(MACHINE_SELECT_MARK.replace("opened", "refreshed"))
+PLAY_ENDED = r"\[Home\] play \d+ ended"
+TO_ONLINE = "wait:800,right,wait:700,shoot,wait:2500"
+# ONLINE BATTLE 3 x 2: RANDOM, RANK, CUSTOM / RANDOM (TEAM), RANK (TEAM), LAN.
+TO_CUSTOM = "right,wait:500,right,wait:500,shoot,wait:2500"
+TO_LAN = "right,wait:500,right,wait:500,down,wait:500,shoot,wait:2500"
+# CUSTOM / LAN MATCH: ルームを作る, ルームを探す, ルームに入る.
+ROOM_CREATE = "shoot,wait:2500"
+ROOM_JOIN = "right,wait:500,right,wait:500,shoot,wait:2500"
+# ROOM SETTING: START moves to the create button, START again creates.
+SETTING_CREATE = "start,wait:500,start,wait:2500"
+# The native machine select from a room page: machine, burst (a room pick has no stage).
+PICK = "shoot,wait:8000,shoot,wait:3000,shoot,wait:6000"
+
+
+# The deck cursor stops at the row's ends: four presses reach either end of HOME from any card.
+HOME_FIRST = "wait:600,left,wait:400,left,wait:400,left,wait:400,left,wait:400"
+HOME_LAST = "wait:600,right,wait:400,right,wait:400,right,wait:400,right,wait:400"
+
+
+def menus(walk: Walk) -> None:
+    """HOME (any card): OPTION and PLAYER DATA open and close; ends on HOME, PLAYER DATA card."""
+    walk.step(1, HOME_LAST + ",shoot,wait:2500", DECK.format(page="OPTION"), "HOME -> OPTION")
+    walk.shot(1, "option")
+    walk.step(1, "switch,wait:2500", DECK.format(page="HOME"), "OPTION -> D -> HOME")
+    # PLAYER DATA logs nothing on open and close: its screenshot shows it, the next HOME step proves the way back.
+    walk.press(1, "left,wait:500,shoot,wait:3500,right,wait:800,right,wait:800,right,wait:800", "HOME -> PLAYER DATA tabs")
+    walk.shot(1, "player_data")
+    walk.press(1, "switch,wait:2500", "PLAYER DATA -> D -> HOME")
+    walk.fps(1, 12, "HOME")
+
+
+def training(walk: Walk) -> None:
+    """HOME (any card) -> TRAINING SETTING -> PLAYER card pick -> training battle -> end -> HOME, TRAINING card."""
+    walk.step(1, HOME_FIRST + ",right,wait:400,right,wait:400,shoot,wait:4000",
+              r"\[Home\] training setting: the squad cards page", "HOME -> TRAINING SETTING")
+    # PLAYER card -> machine row -> machine -> burst, back on the card; D leaves the card. The page takes input about
+    # 2 s after its log line (a press before that is lost).
+    training_pick(walk, 1, "PLAYER card machine pick")
+    walk.step(1, "switch,wait:1000,start,wait:600,shoot,wait:2000", PLAYER_PLACED, "START button -> training battle",
+              timeout=90)
+    walk.fps(1, 20, "training battle")
+    walk.shot(1, "training_battle")
+    walk.step(1, END_TRAINING, PLAY_ENDED, "training menu -> end the training")
+    walk.expect(1, DECK.format(page="HOME") + " 2", "back on HOME, TRAINING card")
+
+
+RANDOM_OPENS = r"\[Home\] training random: the RANDOM bar opens \((\d+) machines\)"
+RANDOM_PICKED = r"\[Home\] training random: 2500 -> machine (\d+)"
+
+
+def training_random(walk: Walk) -> None:
+    """HOME (any card) -> TRAINING SETTING -> PLAYER card's grid: down past the column's last machine opens the RANDOM
+    bar (C-41); D closes it without switching the grid's list; 2500 -> a random machine -> burst -> START: the battle
+    places the machine the bar picked; end -> HOME."""
+    walk.step(1, HOME_FIRST + ",right,wait:400,right,wait:400,shoot,wait:4000", TRAINING_PAGE, "HOME -> TRAINING SETTING")
+    walk.press(1, "wait:2500,shoot,wait:1500,shoot,wait:7000", "PLAYER card -> machine grid")
+    full = walk.step(1, "down,wait:400,down,wait:400,down,wait:900", RANDOM_OPENS, "down at the column end opens the bar")[1]
+    walk.step(1, "switch,wait:1500", r"\[Home\] training random: the RANDOM bar closes", "D closes the bar")
+    again = walk.step(1, "down,wait:900", RANDOM_OPENS, "the bar opens again")[1]
+    if again != full:
+        raise RuntimeError(f"D switched the grid's list: {full} machines before, {again} after")
+    walk.shot(1, "random_bar")
+    machine = walk.step(1, "left,wait:400,left,wait:500,shoot,wait:3000", RANDOM_PICKED, "2500 -> a random machine")[1]
+    walk.step(1, "shoot,wait:4000", rf"\[Home\] training setting: the player picked machine {machine}", "burst -> card")
+    walk.step(1, "switch,wait:1000,start,wait:800,shoot,wait:2000",
+              rf"\[TrainingBattleRules\] player placed \(record 0 with machine {machine}", "START -> the random machine",
+              timeout=90)
+    # The unit takes the pause about 9 s after it is placed.
+    walk.step(1, f"wait:{BATTLE_INPUT_DELAY_MS}," + END_TRAINING, PLAY_ENDED, "end the training")
+    walk.expect(1, DECK.format(page="HOME"), "back on HOME")
+
+
+def triad(walk: Walk) -> None:
+    """HOME (any card) -> CPU BATTLE -> Triad -> machine, burst -> COURSE SELECT -> the first course -> stage 1 ->
+    pause -> メニューに戻る -> CPU BATTLE, Triad card."""
+    walk.step(1, HOME_FIRST + ",shoot,wait:2500", DECK.format(page="CPU BATTLE"), "HOME -> CPU BATTLE")
+    walk.step(1, "shoot", MACHINE_SELECT, "Triad -> machine select", timeout=30)
+    # Without a server the course select comes after the register request's 10 s timeout: wait for the game's line of
+    # its WANTED panel (logged on every course select; the menu timer's own line comes once per process).
+    walk.step(1, "wait:3000,shoot,wait:3000,shoot", r"\[TRIAD_WANTED\]", "machine, burst -> COURSE SELECT", timeout=60)
+    walk.step(1, "wait:1500,shoot", BATTLE_HUD, "the first course -> stage", timeout=90)
+    walk.fps(1, 20, "Triad battle")
+    walk.step(1, "wait:9000,start", r"\[Home\] pause: the game is paused", "START pauses the stage")
+    walk.shot(1, "pause")
+    # Rows 再開 / やり直す / 機体変更 / ゲーム設定 / メニューに戻る; メニューに戻る asks nothing.
+    walk.step(1, "down,wait:300,down,wait:300,down,wait:300,down,wait:300,shoot",
+              r"\[Home\] pause: the play ends, the mode select follows", "pause -> メニューに戻る")
+    walk.expect(1, PLAY_ENDED, "the Triad play ended")
+    walk.expect(1, DECK.format(page="CPU BATTLE") + " 0", "back on CPU BATTLE, Triad card")
+    back_home(walk, 1, "CPU BATTLE")
+
+
+def tutorial(walk: Walk) -> None:
+    """HOME (any card) -> CPU BATTLE -> tutorial -> pause -> quit -> CPU BATTLE -> HOME."""
+    walk.step(1, HOME_FIRST + ",shoot,wait:2500", DECK.format(page="CPU BATTLE"), "HOME -> CPU BATTLE")
+    walk.step(1, "wait:1500,right,wait:500,right,wait:500,shoot", r"\[Home\] single: the tutorial starts",
+              "CPU BATTLE -> tutorial")
+    walk.step(1, "wait:25000,start", r"\[Home\] pause: the game is paused", "START pauses the tutorial", timeout=60)
+    walk.shot(1, "tutorial_pause")
+    # Rows 再開 / ゲーム設定 / チュートリアルをやめる (it asks nothing).
+    walk.step(1, "down,wait:300,down,wait:300,shoot", r"\[Home\] pause: the tutorial ends", "pause -> quit the tutorial")
+    walk.expect(1, DECK.format(page="CPU BATTLE"), "back on CPU BATTLE")
+    back_home(walk, 1, "CPU BATTLE")
+
+
+ROOM_PAGE = r"\[Home\] room (\d{6}): the room page"
+# Battle time limits count frames (12600 = 210 s at 60 fps): the waits allow for a machine down to 24 fps.
+ROOM_BATTLE_END = 12600 // 24 + 60
+
+
+def room_pick(walk: Walk, n: int) -> None:
+    """On a room page with no machine: 機体を選ぶ -> machine, burst -> the room page -> 出撃する (ready)."""
+    walk.step(n, "wait:1500,shoot", r"\[Home\] room \d{6}: machine select, then the room again", "機体を選ぶ")
+    walk.step(n, PICK, r"\[Home\] room \d{6}: member state waiting \(machine [1-9]", "machine, burst -> room page",
+              timeout=60)
+    walk.step(n, "wait:2500,shoot", r"\[Home\] room \d{6}: member state ready", "出撃する (ready)")
+
+
+def custom(walk: Walk) -> None:
+    """CUSTOM MATCH on HomeHost (PRIVATE MATCH)."""
+    room_walk(walk, "CUSTOM MATCH", TO_CUSTOM)
+
+
+# ROOM SETTING: right = the rule panel (対戦形式 first), down = ルール, decide edits it, right twice = the third rule
+# (past デュアルセレクト), decide keeps it.
+SETTING_SCORE_RULE = "right,wait:500,down,wait:400,shoot,wait:400,right,wait:400,right,wait:400,shoot,wait:500,"
+
+
+# ROOM SETTING: down twice on the rule panel = +BURST X! (OFF / ON, a flag on the rule, not a rule of the list: the
+# list is ノーマル..無限射撃 and wraps), decide edits it, right = ON, decide keeps it.
+SETTING_BURST_ON = "right,wait:500,down,wait:400,down,wait:400,shoot,wait:400,right,wait:400,shoot,wait:500,"
+BURST_RULES = r"\[Home\] room rules: rule 0 \(native 0\), flags 0x1,"
+
+
+def custom_fes(walk: Walk) -> None:
+    """A CUSTOM room with a fes rule: its battle shows the エクバフェス title (kind 9, U-13)."""
+    room_walk(walk, "CUSTOM MATCH", TO_CUSTOM, SETTING_SCORE_RULE, r"battle kind 9 \(native \d+, rule [1-9]\)")
+
+
+def custom_burst(walk: Walk) -> None:
+    """A CUSTOM room with +BURST X! on (the normal rule with flag kRuleFlagBurstX, xDocs 14 M-5): the room's rules and
+    its battle's rules carry the flag; the battle runs to its time limit."""
+    room = room_open(walk, "CUSTOM MATCH", TO_CUSTOM, SETTING_BURST_ON)
+    walk.expect(1, BURST_RULES, "p1 room rules with +BURST X!")
+    room_play(walk, room, "CUSTOM MATCH", r"battle kind \d+ \(native \d+, rule 0\)")
+
+
+# ROOM SETTING rule walks (xDocs 14 M-2 / M-5). The RULE panel opens on the format row; the rule row is one down; the
+# time row goes from 210 s three steps back to 120 s (a shorter battle at the lab's ~24 fps). Rows that do not apply
+# are skipped: the tier row outside 1on1.
+TIME_120 = "shoot,wait:400,left,wait:400,left,wait:400,left,wait:400,shoot,wait:500,"
+# The format from SHUFFLE two steps on to 1on1; the rule becomes the first 1on1 rule (7, ONE).
+FORMAT_ONE_ON_ONE = "right,wait:500,shoot,wait:400,right,wait:400,right,wait:400,shoot,wait:500,"
+
+
+def setting_team_rule(steps: int) -> str:
+    """A team-format rule `steps` on from ノーマル (kTeamRules), the time two rows further down (+BURST X!, time)."""
+    return ("right,wait:500,down,wait:400,shoot,wait:400," + "right,wait:400," * steps +
+            "shoot,wait:500,down,wait:400,down,wait:400," + TIME_120)
+
+
+def setting_one_on_one_rule(steps: int) -> str:
+    """1on1 and its rule `steps` on from ONE (kOneOnOneRules), all costs (a tier blacks the cursor's machine out), the
+    time three rows further down (+BURST X!, tier, time)."""
+    rule = "down,wait:400,shoot,wait:400," + "right,wait:400," * steps + "shoot,wait:500," if steps else "down,wait:400,"
+    return FORMAT_ONE_ON_ONE + rule + "down,wait:400,down,wait:400,down,wait:400," + TIME_120
+
+
+def rule_walk(setting: str, rule: int, native: int) -> Callable[[Walk], None]:
+    """A CUSTOM room with one room rule (HomeRoomRules::Rule `rule`, the native rule `native`), 120 s: the room logs
+    the rule, the battle's mode title carries the native rule, the battle runs to its end and both leave. In the
+    1on1 rules (native 4 / 9) the battle has the two players and no CPU (the battle shot shows it)."""
+    def run(walk: Walk) -> None:
+        room = room_open(walk, "CUSTOM MATCH", TO_CUSTOM, setting)
+        walk.expect(1, rf"\[Home\] room rules: rule {rule} \(native {native}\), flags 0x0, 7200 frames",
+                    f"p1 room rules {rule} (native {native})")
+        room_play(walk, room, "CUSTOM MATCH", rf"battle kind \d+ \(native \d+, rule {native}\)")
+    return run
+
+
+# DUAL SELECT (rule 1) picks two machines, which the room pick (PICK) does not press: no walk.
+RULE_WALKS: dict[str, Callable[[Walk], None]] = {
+    "custom-1on1": rule_walk(setting_one_on_one_rule(0), 7, 4),
+    "custom-1on1-ueb": rule_walk(setting_one_on_one_rule(1), 8, 9),
+    "custom-ascore": rule_walk(setting_team_rule(3), 3, 5),
+    "custom-aboost": rule_walk(setting_team_rule(4), 4, 6),
+    "custom-unlimited": rule_walk(setting_team_rule(5), 5, 7),
+    "custom-mugen": rule_walk(setting_team_rule(6), 6, 8),
+}
+
+
+def custom_rules(walk: Walk) -> None:
+    """Every rule walk above in order, each in its own room."""
+    for run in RULE_WALKS.values():
+        run(walk)
+
+
+def lan(walk: Walk) -> None:
+    """LAN MATCH with no server at all (`lab-up --no-server`): the creator hosts the room itself (OFFLINE MATCH)."""
+    room_walk(walk, "LAN MATCH", TO_LAN)
+
+
+def room_walk(walk: Walk, menu: str, to_menu: str, setting: str = "", kind: str = "") -> None:
+    """p1 creates a room (`setting`: keys on ROOM SETTING first; default settings without), p2 finds it in the room
+    list and joins; both pick from the room page and get ready; the host starts (`kind`: the mode title line it must
+    log); one battle with CPUs to its time limit; both back on the room page, then both leave the room (member first)
+    back to HOME."""
+    room_play(walk, room_open(walk, menu, to_menu, setting), menu, kind)
+
+
+def room_open(walk: Walk, menu: str, to_menu: str, setting: str = "") -> str:
+    """p1 creates a room from HOME (`setting`: keys on ROOM SETTING first) and waits on its page; p2 opens the room
+    list from HOME. The room's number."""
+    page = DECK.format(page=re.escape(menu))
+    walk.step(1, HOME_FIRST + ",right,wait:400,shoot,wait:2500", DECK.format(page="ONLINE BATTLE"), "p1 HOME -> ONLINE")
+    walk.step(1, to_menu, page, f"p1 ONLINE -> {menu}")
+    walk.press(1, ROOM_CREATE, "p1 ルームを作る -> ROOM SETTING")
+    walk.shot(1, "room_setting")
+    walk.step(1, setting + SETTING_CREATE, r"\[Home\] room entry: create \(", "p1 ROOM SETTING -> create")
+    room = walk.expect(1, ROOM_PAGE, "p1 on its room page")[1]
+    walk.note(f"room {room}")
+    walk.step(2, HOME_FIRST + ",right,wait:400,shoot,wait:2500", DECK.format(page="ONLINE BATTLE"), "p2 HOME -> ONLINE")
+    walk.step(2, to_menu, page, f"p2 ONLINE -> {menu}")
+    walk.press(2, "right,wait:500,shoot,wait:4000", "p2 ルームを探す -> room list")
+    walk.shot(2, "room_list")
+    return room
+
+
+# HomeHost drops a member that stopped polling after its timeout (the host hand-over took 12 s in the v2 suite).
+ROOM_DROP_TIMEOUT = 60.0
+
+
+def room_drop(walk: Walk) -> None:
+    """CUSTOM room on HomeHost: p2 joins, then p2's process is killed; the host sees the member dropped and leaves the
+    room back to HOME. p2 stays gone (`lab-up` again)."""
+    room = room_open(walk, "CUSTOM MATCH", TO_CUSTOM)
+    walk.step(2, "shoot", rf"\[Home\] room entry: join room {room}", "p2 joins the listed room")
+    walk.expect(2, rf"\[Home\] room {room}: the room page", "p2 on the room page")
+    walk.expect(1, rf"\[Home\] room {room}: event join, node \d+", "p1 sees p2 join")
+    walk.kill(2, "the member's client")
+    walk.expect(1, rf"\[Home\] room {room}: event (drop|leave), node \d+", "p1 sees the member dropped",
+                timeout=ROOM_DROP_TIMEOUT)
+    walk.shot(1, "room_member_dropped")
+    leave_room(walk, 1, room, "CUSTOM MATCH")
+
+
+def room_host_drop(walk: Walk) -> None:
+    """CUSTOM room on HomeHost: p2 joins, then the host p1's process is killed; p2 becomes the host and leaves the
+    room back to HOME. p1 stays gone (`lab-up` again)."""
+    room = room_open(walk, "CUSTOM MATCH", TO_CUSTOM)
+    walk.step(2, "shoot", rf"\[Home\] room entry: join room {room}", "p2 joins the listed room")
+    walk.expect(2, rf"\[Home\] room {room}: the room page", "p2 on the room page")
+    walk.kill(1, "the host's client")
+    walk.expect(2, rf"\[Home\] room {room}: event host, node \d+", "p2 sees the host hand-over",
+                timeout=ROOM_DROP_TIMEOUT)
+    walk.shot(2, "room_host_dropped")
+    leave_room(walk, 2, room, "CUSTOM MATCH")
+
+
+def room_play(walk: Walk, room: str, menu: str, kind: str = "") -> None:
+    """From p2 on the room list (the room first in the list) and p1 alone on its room page to both back on HOME."""
+    walk.step(2, "shoot", rf"\[Home\] room entry: join room {room}", "p2 joins the listed room")
+    walk.expect(2, rf"\[Home\] room {room}: the room page", "p2 on the room page")
+    walk.shot(2, "room_page_member")
+    room_pick(walk, 1)
+    room_pick(walk, 2)
+    walk.shot(1, "room_page_ready")
+    # The host's はじめる sits under 出撃する once every member is ready.
+    walk.step(1, "wait:2000,down,wait:500,shoot", rf"\[Home\] room {room}: battle \d+ starts", "p1 はじめる",
+              timeout=60)
+    walk.expect(2, rf"\[Home\] room {room}: battle \d+ starts", "p2 in the same battle")
+    if kind:
+        # The line names the battle's matching room, not the HomeHost room number.
+        walk.expect(1, rf"\[Home\] mode title: room \d+ {kind}", "p1 mode title", timeout=90)
+        walk.shot(1, "vs_title")
+    walk.expect(1, BATTLE_HUD, "p1 battle HUD", timeout=90)
+    walk.fps(1, 30, f"{menu} battle (two clients)")
+    walk.shot(1, "room_battle")
+    # The result pose comes between the battle result and the way back; its action window (the winner's OPTION menu,
+    # the loser's rematch prompt) stays hidden at home, so both sides are shot.
+    walk.expect(1, r"\[Home\] battle result: ", "p1 battle result", timeout=ROOM_BATTLE_END)
+    walk.press(1, "wait:2500", "the result pose")
+    walk.shot(1, "room_result_pose")
+    walk.shot(2, "room_result_pose")
+    for n in (1, 2):
+        walk.expect(n, r"\[Home\] multiplayer: the room battle is over, back to the room", f"p{n} battle over",
+                    timeout=ROOM_BATTLE_END)
+        walk.expect(n, rf"\[Home\] room {room}: the room page", f"p{n} back on the room page")
+    walk.press(1, "wait:2500", "the room page fades in")
+    walk.shot(1, "room_page_after")
+    leave_room(walk, 2, room, menu)
+    leave_room(walk, 1, room, menu)
+
+
+# D puts the room page's cursor on ルームを出る; its question's cursor starts on いいえ.
+LEAVE_ROOM = "wait:1500,switch,wait:600,shoot,wait:1500,left,wait:600,shoot"
+# The parent page of each deck page that a room or a pair leads back to.
+PARENT = {"CUSTOM MATCH": "ONLINE BATTLE", "LAN MATCH": "ONLINE BATTLE", "RANDOM MATCH team": "ONLINE BATTLE",
+          "ONLINE BATTLE": "HOME", "CO-OP TRIAD": "CPU BATTLE", "CPU BATTLE": "HOME"}
+
+
+def back_home(walk: Walk, n: int, page: str) -> None:
+    """D page by page from a deck page to HOME; a D during the mode select's intro is ignored, so it is pressed again
+    until the parent page's line shows."""
+    while page != "HOME":
+        parent = PARENT[page]
+        walk.step_until(n, "wait:1000,switch", DECK.format(page=re.escape(parent)), f"p{n} D: {page} -> {parent}",
+                        attempts=4, each=4.0)
+        page = parent
+
+
+def leave_room(walk: Walk, n: int, room: str, menu: str) -> None:
+    """Leave the room page (ルームを出る -> はい) back to its deck page, then to HOME."""
+    walk.step(n, LEAVE_ROOM, rf"\[Home\] room {room}: the player left the room", f"p{n} ルームを出る")
+    walk.expect(n, DECK.format(page=re.escape(menu)), f"p{n} back on {menu}")
+    back_home(walk, n, menu)
+
+
+COOP_ROOM = r"\[Home\] multiplayer: co-op Triad pair, room (\d+)"
+COOP_PICKED = r"\[Home\] multiplayer: the pick from the pair's page ends without the wait for the partner"
+COURSE_STAGE_END = 180 * 60 // 24
+
+
+def coop(walk: Walk) -> None:
+    """CO-OP TRIAD room first (C-02): p1 creates a room, p2 enters its number; both pick from the pair's page; the
+    host's 出撃する takes both to COURSE SELECT; the host picks; one stage on both to its time limit; both back on
+    the CO-OP TRIAD page."""
+    for n in (1, 2):
+        walk.step(n, HOME_FIRST + ",shoot,wait:2500", DECK.format(page="CPU BATTLE"), f"p{n} HOME -> CPU BATTLE")
+        walk.step(n, "right,wait:600,shoot,wait:2500", DECK.format(page="CO-OP TRIAD"), f"p{n} -> CO-OP TRIAD")
+    walk.press(1, "right,wait:600,shoot", "p1 ルームを作る")
+    room = walk.expect(1, COOP_ROOM, "p1 on the pair's page")[1]
+    walk.note(f"room {room}")
+    walk.press(2, "right,wait:500,right,wait:500,shoot,wait:2500," + digits(room) + ",wait:400,shoot", "p2 ルームに入る")
+    walk.expect(2, COOP_ROOM.replace(r"(\d+)", room), "p2 on the pair's page")
+    for n in (1, 2):
+        walk.expect(n, r"\[Home\] multiplayer: partner found", f"p{n} partner linked", timeout=60)
+    walk.shot(2, "coop_page")
+    for n in (1, 2):
+        walk.step(n, "wait:1500,shoot,wait:8000,shoot,wait:3000,shoot", COOP_PICKED, f"p{n} picks from the page",
+                  timeout=60)
+    walk.shot(1, "coop_page_ready")
+    walk.step(1, "wait:2500,shoot", r"\[Home\] multiplayer: the co-op pair's course starts", "p1 出撃する")
+    walk.expect(2, r"\[Home\] multiplayer: the co-op pair's course starts", "p2 follows to the course")
+    walk.press(1, "wait:12000,shoot", "p1 picks the course")
+    for n in (1, 2):
+        walk.expect(n, BATTLE_HUD, f"p{n} in the stage", timeout=90)
+    walk.fps(1, 25, "co-op Triad stage (two clients)")
+    walk.shot(1, "coop_stage")
+    for n in (1, 2):
+        walk.expect(n, PLAY_ENDED, f"p{n} play ended", timeout=COURSE_STAGE_END)
+        walk.expect(n, DECK.format(page="CO-OP TRIAD"), f"p{n} back on CO-OP TRIAD")
+
+
+TRAINING_PAGE = r"\[Home\] training setting: the squad cards page"
+TRAINING_PICKED = r"\[Home\] training setting: the player picked machine"
+# A card's pick at ~24 fps (2026-11-21): fixed waits lost presses, so each step waits for the screen's own line and the
+# decides are pressed again until they land. The grid logs its opening; the game logs the burst popup when its intro
+# starts (a ported machine took 27 s to get there).
+TRAINING_GRID = r"\[MachineSelectRing\] training (opened|refreshed)"
+BURST_POPUP = r"\[EXBRST_MSG\]"
+
+
+def training_pick(walk: Walk, n: int, what: str, settle: bool = True) -> None:
+    """A squad card's machine pick: card and machine row, the machine once the grid is up, then the burst."""
+    walk.step(n, ("wait:2500," if settle else "") + "shoot,wait:1500,shoot", TRAINING_GRID, f"{what}: grid", timeout=60)
+    # A retry must wait out the screen's answer: an extra decide after a landed one acts on the next screen.
+    walk.step_until(n, "wait:1500,shoot", BURST_POPUP, f"{what}: machine", attempts=6, each=7.0)
+    walk.step_until(n, "wait:1500,shoot", TRAINING_PICKED, f"{what}: burst", attempts=4, each=7.0)
+COOP_TRAINING_ROOM = r"\[Home\] single: co-op training, the training searches its second player online \(room (\d+), create"
+
+
+def training_digits(number: str) -> str:
+    """The 2P room number page of TRAINING SETTING: `up` counts a box up, decide moves to the next box."""
+    if not number.isdigit():
+        raise ValueError(f"room number {number!r} is not all digits")
+    boxes = [",".join(["up,wait:250"] * int(d) + ["shoot,wait:400"]) for d in number]
+    return ",".join(boxes)
+
+
+def coop_training_join(walk: Walk) -> str:
+    """p1 picks its machine and opens a room on its PARTNER card (ENTRY 2P); p2 opens TRAINING SETTING without a
+    machine and enters the room number on ルームに入る（2P）. Returns the room number."""
+    for n in (1, 2):
+        walk.step(n, HOME_FIRST + ",right,wait:400,right,wait:400,shoot,wait:4000", TRAINING_PAGE,
+                  f"p{n} HOME -> TRAINING SETTING")
+    training_pick(walk, 1, "p1 PLAYER card pick")
+    walk.press(1, "switch,wait:600,right,wait:600,shoot,wait:800,left,wait:2500", "p1 PARTNER card ENTRY -> 2P")
+    room = walk.expect(1, COOP_TRAINING_ROOM, "p1 opens the co-op training room")[1]
+    walk.note(f"room {room}")
+    # The PARTNER card shows the room's number with the spinner over its machine box while it waits (U-14).
+    walk.press(1, "wait:1500", "the room's card settles")
+    walk.shot(1, "coop_training_room_card")
+    # The strip under the cards: down, right, right, down = ルームに入る（2P）.
+    walk.step(2, "wait:2500,down,wait:500,right,wait:500,right,wait:500,down,wait:500,shoot,wait:1500",
+              r"\[Home\] training setting: the 2P room number page", "p2 ルームに入る（2P）")
+    walk.press(2, training_digits(room) + ",shoot", "p2 enters the room number")
+    for n in (1, 2):
+        walk.expect(n, rf"\[Home\] co-op training: the partner is linked \(room {room}\)", f"p{n} partner linked",
+                    timeout=60)
+    walk.shot(1, "coop_training_linked")
+    walk.shot(2, "coop_training_linked")
+    return room
+
+
+def coop_training(walk: Walk) -> None:
+    """Co-op training (C-24 / C-37): the 2P joins without a machine, picks on its own card; the host (its cursor on the
+    PLAYER card after the section is rebuilt) starts; one TAG battle on both; the host ends the training and both return
+    to HOME."""
+    coop_training_join(walk)
+    # The section is built again with the partner: the 2P's page comes back (about 3 s after the link), its cursor on
+    # its own card (機体を選ぶ): card -> machine row -> machine -> burst.
+    walk.expect(2, TRAINING_PAGE, "p2 TRAINING SETTING built again with the partner")
+    walk.expect(1, TRAINING_PAGE, "p1 TRAINING SETTING built again with the partner")
+    training_pick(walk, 2, "p2 picks on its own card")
+    # The host's cursor rests on its PLAYER card (not inside it, where D would leave the page): START moves it to the
+    # START button.
+    walk.step(1, "wait:1500,start,wait:1000,shoot", BATTLE_HUD, "p1 START", timeout=90)
+    walk.expect(2, BATTLE_HUD, "p2 in the same battle", timeout=60)
+    walk.fps(1, 20, "co-op training (two clients)")
+    walk.shot(2, "coop_training_battle")
+    walk.step(1, END_TRAINING, r"\[Home\] multiplayer: the co-op training ends, its room is closed", "p1 ends the training")
+    for n in (1, 2):
+        walk.expect(n, PLAY_ENDED, f"p{n} play ended")
+        walk.expect(n, DECK.format(page="HOME"), f"p{n} back on HOME")
+
+
+ONLINE_BATTLE_END = 12600 // 24 + 90
+NEXT_BATTLE = r"\[Home\] multiplayer: the battle is over, next battle page"
+WAITING = r"\[Home\] multiplayer: waiting for the opponent \(no CPU course\)"
+
+
+def online_battle_and_menu(walk: Walk, clients: tuple[int, ...], what: str, page: str = "ONLINE BATTLE") -> None:
+    """Every client in one online battle, to its end, NEXT BATTLE, D (menu), back on the deck page the play began
+    on, then HOME."""
+    for n in clients:
+        walk.expect(n, BATTLE_HUD, f"p{n} in the {what} battle", timeout=150)
+    walk.fps(1, 30, f"{what} battle ({len(clients)} clients)")
+    walk.shot(1, f"{what}_battle")
+    for n in clients:
+        walk.expect(n, NEXT_BATTLE, f"p{n} NEXT BATTLE", timeout=ONLINE_BATTLE_END)
+    walk.shot(1, f"{what}_next_battle")
+    for n in clients:
+        # D points at メニューに戻る (the last card); decide takes it.
+        walk.step(n, "wait:1500,switch,wait:600,shoot", r"\[Home\] multiplayer: the play ends after the battle",
+                  f"p{n} D, メニューに戻る")
+        walk.expect(n, DECK.format(page=re.escape(page)), f"p{n} back on {page}")
+        back_home(walk, n, page)
+
+
+def shuffle(walk: Walk) -> None:
+    """RANDOM MATCH (SINGLE) with four humans: machine, burst and stage first, then the waiting page; the match
+    starts once four are in (D-9); one battle; NEXT BATTLE -> menu."""
+    for n in (1, 2, 3, 4):
+        shuffle_wait(walk, n)
+    walk.shot(4, "shuffle_waiting")
+    online_battle_and_menu(walk, (1, 2, 3, 4), "shuffle")
+
+
+STOPPED = r"\[Home\] multiplayer: the player stopped searching"
+# The waiting page: D puts the cursor on 検索をやめる, decide takes it. Both keys are held: the page reads them once a
+# frame, and a tap during the hole punch's start (a long frame at ~23 fps) went unseen (D lost, decide on the card).
+STOP_SEARCH = "switch:200,wait:800,shoot:200"
+# After a stop, how long the three left waiting must stay out of a battle (a match formed around the stopped player).
+GHOST_WATCH_SECONDS = 30.0
+
+
+def shuffle_wait(walk: Walk, n: int) -> None:
+    """HOME -> RANDOM MATCH (SINGLE) -> machine, burst, stage -> the waiting page."""
+    walk.step(n, HOME_FIRST + ",right,wait:400,shoot,wait:2500", DECK.format(page="ONLINE BATTLE"), f"p{n} HOME -> ONLINE")
+    walk.step(n, "wait:1000,shoot", MACHINE_SELECT, f"p{n} RANDOM (SINGLE) -> machine select", timeout=30)
+    walk.step(n, "wait:3000,shoot,wait:3000,shoot,wait:5000,shoot", WAITING, f"p{n} machine, burst, stage -> wait",
+              timeout=60)
+
+
+def search_cancel(walk: Walk) -> None:
+    """The stop-search race (xDocs 09 H4 / S9): p1..p3 wait in RANDOM MATCH (SINGLE), p4 joins the wait and p1 stops
+    searching while the four are being matched. No battle may form around p1; p1 searches again and the four meet in
+    one battle (the next round still sends its entry); NEXT BATTLE -> menu."""
+    for n in (1, 2, 3):
+        shuffle_wait(walk, n)
+    shuffle_wait(walk, 4)
+    walk.step(1, STOP_SEARCH, STOPPED, "p1 stops searching while the four are matched")
+    walk.expect(1, DECK.format(page="ONLINE BATTLE"), "p1 back on ONLINE BATTLE")
+    for n in (2, 3, 4):
+        walk.quiet(n, BATTLE_HUD, f"p{n} no battle without p1", GHOST_WATCH_SECONDS)
+    walk.shot(2, "search_cancel_left_waiting")
+    back_home(walk, 1, "ONLINE BATTLE")
+    shuffle_wait(walk, 1)
+    online_battle_and_menu(walk, (1, 2, 3, 4), "search-cancel")
+
+
+PUNCH_STARTS = r"\[Home\] multiplayer: hole punch starts"
+
+
+def punch_cancel(walk: Walk) -> None:
+    """The stop-during-punch race (xDocs 09 H4 / S9, 14 S-9 / S-19): the four wait in RANDOM MATCH (SINGLE); once
+    p1's hole punch starts p1 stops searching. No battle may form without p1 (the others' punch fails and their
+    search goes on); p1 searches again and the four meet in one battle (p1 still sends its entry); NEXT BATTLE ->
+    menu."""
+    for n in (1, 2, 3, 4):
+        shuffle_wait(walk, n)
+    walk.expect(1, PUNCH_STARTS, "p1's hole punch starts", timeout=90)
+    walk.step(1, STOP_SEARCH, STOPPED, "p1 stops searching during its hole punch")
+    walk.expect(1, DECK.format(page="ONLINE BATTLE"), "p1 back on ONLINE BATTLE")
+    for n in (2, 3, 4):
+        walk.quiet(n, BATTLE_HUD, f"p{n} no battle without p1", GHOST_WATCH_SECONDS)
+    walk.shot(2, "punch_cancel_left_waiting")
+    back_home(walk, 1, "ONLINE BATTLE")
+    shuffle_wait(walk, 1)
+    online_battle_and_menu(walk, (1, 2, 3, 4), "punch-cancel")
+
+
+TEAM_ROOM = r"\[Home\] multiplayer: the .* uses room (\d+) \(create\)"
+TEAM_SEARCH = r"\[Home\] multiplayer: the team searches its opponents together"
+
+
+def team_pair(walk: Walk, host: int, guest: int) -> None:
+    """RANDOM MATCH (TEAM): the host creates the room, the guest enters its number; both pick from the waiting page;
+    the team searches once both picked."""
+    for n in (host, guest):
+        walk.step(n, HOME_FIRST + ",right,wait:400,shoot,wait:2500", DECK.format(page="ONLINE BATTLE"),
+                  f"p{n} HOME -> ONLINE")
+        walk.step(n, "wait:800,down,wait:500,shoot,wait:2500", DECK.format(page="RANDOM MATCH team"),
+                  f"p{n} -> RANDOM MATCH (TEAM)")
+    walk.press(host, "wait:800,shoot", f"p{host} ルームを作る")
+    room = walk.expect(host, TEAM_ROOM, f"p{host} team room")[1]
+    walk.note(f"team room {room}")
+    walk.press(guest, "wait:800,right,wait:500,shoot,wait:2500," + digits(room) + ",wait:500,shoot",
+               f"p{guest} ルームに入る {room}")
+    for n in (host, guest):
+        walk.step(n, "wait:3000,shoot", r"\[Home\] multiplayer: the machine select from the page", f"p{n} 機体を選ぶ")
+        # A team pick votes a stage too (the native team matching draws the battle's stage from the four picks).
+        walk.press(n, "wait:7000,shoot,wait:3000,shoot,wait:5000,shoot,wait:3000", f"p{n} machine, burst, stage")
+    for n in (host, guest):
+        walk.expect(n, TEAM_SEARCH, f"p{n} team searches", timeout=60)
+
+
+def team(walk: Walk) -> None:
+    """Two RANDOM MATCH (TEAM) rooms (p1 + p2, p3 + p4) match each other; one battle; NEXT BATTLE -> menu."""
+    team_pair(walk, 1, 2)
+    team_pair(walk, 3, 4)
+    walk.shot(1, "team_waiting")
+    online_battle_and_menu(walk, (1, 2, 3, 4), "team", "RANDOM MATCH team")
+
+
+REMATCH = r"\[Home\] multiplayer: the next opponent"
+PARTNER_LEFT = r"\[Home\] multiplayer: the partner left, the team forms again in the new room"
+PLAY_ENDS = r"\[Home\] multiplayer: the play ends after the battle"
+
+
+def team_split(walk: Walk) -> None:
+    """The split after a team battle (xDocs 09 H5, 14 S-10): p1 + p2 against p3 + p4; on NEXT BATTLE p1 takes the
+    next opponent (the first card) while its partner p2 and the other team go to the menu. p1's team forms again in a
+    new room (no ghost partner) and no battle starts for it; p1 stops searching and every client is back on HOME."""
+    team_pair(walk, 1, 2)
+    team_pair(walk, 3, 4)
+    clients = (1, 2, 3, 4)
+    for n in clients:
+        walk.expect(n, BATTLE_HUD, f"p{n} in the team battle", timeout=150)
+    for n in clients:
+        walk.expect(n, NEXT_BATTLE, f"p{n} NEXT BATTLE", timeout=ONLINE_BATTLE_END)
+    walk.shot(1, "team_split_next_battle")
+    walk.step(1, "wait:1500,shoot:200", REMATCH, "p1 次の対戦")
+    for n in (2, 3, 4):
+        walk.step(n, "wait:1500,switch:200,wait:800,shoot:200", PLAY_ENDS, f"p{n} D, メニューに戻る")
+    walk.expect(1, PARTNER_LEFT, "p1's team forms again without p2", timeout=60)
+    walk.quiet(1, BATTLE_HUD, "p1 no battle with a ghost partner", GHOST_WATCH_SECONDS)
+    walk.shot(1, "team_split_alone")
+    walk.step(1, STOP_SEARCH, STOPPED, "p1 stops searching")
+    walk.expect(1, DECK.format(page="RANDOM MATCH team"), "p1 back on RANDOM MATCH team")
+    back_home(walk, 1, "RANDOM MATCH team")
+    for n in (2, 3, 4):
+        walk.expect(n, DECK.format(page="RANDOM MATCH team"), f"p{n} back on RANDOM MATCH team")
+        back_home(walk, n, "RANDOM MATCH team")
+
+
+def solo(walk: Walk) -> None:
+    """Every single-client part in order, from HOME."""
+    for part in (menus, training, triad, tutorial):
+        part(walk)
+
+
+WALKS: dict[str, tuple[int, Callable[[Walk], None]]] = {
+    "menus": (1, menus),
+    "training": (1, training),
+    "training-random": (1, training_random),
+    "triad": (1, triad),
+    "tutorial": (1, tutorial),
+    "solo": (1, solo),
+    "custom": (2, custom),
+    "custom-fes": (2, custom_fes),
+    "custom-burst": (2, custom_burst),
+    **{name: (2, run) for name, run in RULE_WALKS.items()},
+    "custom-rules": (2, custom_rules),
+    "room-drop": (2, room_drop),
+    "room-host-drop": (2, room_host_drop),
+    "lan": (2, lan),
+    "coop": (2, coop),
+    "coop-training": (2, coop_training),
+    "shuffle": (4, shuffle),
+    "search-cancel": (4, search_cancel),
+    "punch-cancel": (4, punch_cancel),
+    "team": (4, team),
+    "team-split": (4, team_split),
+}
+
+
+def run(name: str, numbers: list[int] | None) -> list[str]:
+    if name not in WALKS:
+        raise ValueError(f"no walk {name!r}: {', '.join(sorted(WALKS))}")
+    needed, body = WALKS[name]
+    clients = numbers or list(range(1, needed + 1))
+    if len(clients) != needed:
+        raise ValueError(f"walk {name} needs {needed} clients, got {clients}")
+    walk = Walk.on(name, clients)
+    try:
+        body(walk)
+        walk.note(f"walk {name}: passed")
+    except (RuntimeError, TimeoutError, LookupError) as error:
+        walk.note(f"walk {name}: FAILED: {error}")
+        for n in clients:
+            if psutil.pid_exists(walk.client(n).pid):
+                walk.shot(n, "failed")
+        raise
+    finally:
+        walk.note(f"report {walk.save()}")
+    return walk.report

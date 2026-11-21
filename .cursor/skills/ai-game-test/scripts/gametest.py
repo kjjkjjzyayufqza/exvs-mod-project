@@ -19,6 +19,7 @@ from pathlib import Path
 import gt_deploy
 import gt_ida
 import gt_lab
+import gt_walks
 import gt_logs
 import gt_mode
 import gt_moves
@@ -361,6 +362,10 @@ def cmd_lab_log(args: argparse.Namespace) -> None:
     print_lines(gt_lab.log_lines(args.client, args.last, args.grep))
 
 
+def cmd_lab_walk(args: argparse.Namespace) -> None:
+    gt_walks.run(args.walk, gt_lab.parse_clients(args.clients) if args.clients else None)
+
+
 def cmd_ida(_: argparse.Namespace) -> None:
     print_lines(gt_ida.bring_up())
 
@@ -500,6 +505,9 @@ def build_parser() -> argparse.ArgumentParser:
     lab_log.add_argument("client", type=int)
     lab_log.add_argument("--last", type=int, default=30)
     lab_log.add_argument("--grep", help="extra regex of log lines to report")
+    lab_walk = command("lab-walk", cmd_lab_walk, "run a scripted home flow on lab clients that sit on HOME")
+    lab_walk.add_argument("walk", choices=sorted(gt_walks.WALKS))
+    lab_walk.add_argument("--clients", help="the lab clients to use, in the walk's order (default p1..pN)")
 
     mode = command("mode", cmd_mode, "show or switch background / foreground operation")
     mode.add_argument("mode", nargs="?", choices=[gt_mode.BACKGROUND, gt_mode.FOREGROUND])

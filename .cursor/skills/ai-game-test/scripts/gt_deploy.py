@@ -7,7 +7,8 @@ import shutil
 import time
 from pathlib import Path
 
-from gt_paths import BACKUPS, CONFIG_FILE, CONFIG_SNAPSHOT, DATA_FOLDER, MOD_FOLDER, PLUGIN_FILE
+from gt_paths import (BACKUPS, CONFIG_FILE, CONFIG_SNAPSHOT, DATA_FOLDER, MOD_FOLDER, PLUGIN_FILE, STATE_ABSENT,
+                      STATE_FILE, STATE_SNAPSHOT)
 
 PACK_GLOB = "*.fhm2d"
 LOOSE_DATA_FOLDER = "game_data_x64"
@@ -24,10 +25,15 @@ def backup_folder() -> Path:
 
 
 def snapshot_config() -> None:
-    """The first config change of a session keeps the original file for restore_config."""
+    """The first config change of a session keeps the original config.ini and home_state.ini (or that there was no
+    state file) for restore_config."""
     if not CONFIG_SNAPSHOT.exists():
         CONFIG_SNAPSHOT.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(CONFIG_FILE, CONFIG_SNAPSHOT)
+        if STATE_FILE.exists():
+            shutil.copy2(STATE_FILE, STATE_SNAPSHOT)
+        else:
+            STATE_ABSENT.write_text("", encoding="utf-8")
 
 
 def set_section(section: str, values: dict[str, str]) -> list[str]:
@@ -100,7 +106,28 @@ def restore_config() -> str:
         return "no config snapshot: config.ini was not changed by this tool"
     shutil.copy2(CONFIG_SNAPSHOT, CONFIG_FILE)
     CONFIG_SNAPSHOT.unlink()
+    if STATE_SNAPSHOT.exists():
+        shutil.copy2(STATE_SNAPSHOT, STATE_FILE)
+        STATE_SNAPSHOT.unlink()
+        return "config.ini and home_state.ini restored"
+    if STATE_ABSENT.exists():
+        STATE_FILE.unlink(missing_ok=True)
+        STATE_ABSENT.unlink()
+        return "config.ini restored, home_state.ini removed (there was none)"
     return "config.ini restored"
+
+
+def zero_state_unit() -> str | None:
+    """[home] LastUnit of home_state.ini to 0 (the snapshot taken first puts it back); None when it is absent or 0."""
+    if not STATE_FILE.exists():
+        return None
+    text = STATE_FILE.read_bytes().decode("utf-8", "surrogateescape")
+    current = re.search(r"^LastUnit[ \t]*=[ \t]*([^\r\n]*)", text, re.M | re.I)
+    if current is None or current.group(1).strip() == "0":
+        return None
+    snapshot_config()
+    STATE_FILE.write_bytes(replace_key(text, "home", "LastUnit", "0").encode("utf-8", "surrogateescape"))
+    return "home_state.ini [home] LastUnit = 0"
 
 
 def changed_files(source: Path, target: Path, pattern: str) -> list[Path]:

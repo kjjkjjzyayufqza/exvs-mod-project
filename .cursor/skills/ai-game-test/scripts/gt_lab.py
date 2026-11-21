@@ -202,6 +202,8 @@ def setup(count: int, reset: bool, controller: int | None, render_scale: int) ->
             shutil.rmtree(folder)
         folder.mkdir(parents=True, exist_ok=True)
         (folder / "config.ini").write_bytes(rewrite_ini(source, client_overrides(n, render_scale), controllers_off=n != controller))
+        # The unit memory starts empty: the game keeps the machine decided last in home_state.ini (EXVS2-POC).
+        (folder / "home_state.ini").unlink(missing_ok=True)
         if not (folder / "27").exists():
             shutil.copytree(SAVE_TEMPLATE, folder / "27")
         copy_plugin(folder)
