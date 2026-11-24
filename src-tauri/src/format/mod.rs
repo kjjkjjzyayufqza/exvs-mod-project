@@ -93,6 +93,7 @@ pub mod mission_preview;
 pub mod mission_script_config;
 pub mod navilist;
 pub mod numatb_format;
+pub mod nuf_font;
 pub mod nutexb_json;
 pub mod nus3audio_json;
 pub mod nus3bank_json;

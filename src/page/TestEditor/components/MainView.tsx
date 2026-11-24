@@ -14,6 +14,7 @@ import StageListView from "./StageListView";
 import HudIdTableView from "./gui-packs/HudIdTableView";
 import GuiFieldTableView from "./gui-packs/GuiFieldTableView";
 import GuiImagesView from "./gui-packs/GuiImagesView";
+import GuiFontsView from "./gui-packs/GuiFontsView";
 import { TriadRouteView } from "./triad-route/TriadRouteView";
 import MscWorkspaceView from "./msc-editor/MscWorkspaceView";
 import ParamEditorView from "./param-editor/ParamEditorView";
@@ -322,6 +323,19 @@ const tabs: StageTab[] = [
       <GuiImagesView
         folderPath={props.folderPath ?? ""}
         isActive={false}
+        onPackMutated={props.onPackMutated}
+        onRequestFhm2dRepack={props.onRequestFhm2dRepack}
+      />
+    ),
+  },
+  {
+    name: "GUI Fonts",
+    value: "gui-fonts",
+    render: (props: MainViewProps) => (
+      <GuiFontsView
+        folderPath={props.folderPath ?? ""}
+        isActive={false}
+        workspaceDocument={props.workspaceDocument}
         onPackMutated={props.onPackMutated}
         onRequestFhm2dRepack={props.onRequestFhm2dRepack}
       />
@@ -1100,6 +1114,21 @@ const MainView = ({
             <GuiImagesView
               folderPath={props.folderPath ?? ""}
               isActive={activeTab === "gui-images"}
+              onPackMutated={props.onPackMutated}
+              onRequestFhm2dRepack={props.onRequestFhm2dRepack}
+            />
+          ),
+        };
+      }
+
+      if (tab.value === "gui-fonts") {
+        return {
+          ...tab,
+          render: (props: MainViewProps) => (
+            <GuiFontsView
+              folderPath={props.folderPath ?? ""}
+              isActive={activeTab === "gui-fonts"}
+              workspaceDocument={props.workspaceDocument}
               onPackMutated={props.onPackMutated}
               onRequestFhm2dRepack={props.onRequestFhm2dRepack}
             />

@@ -216,6 +216,9 @@ CLUSTERS: tuple[Cluster, ...] = (
             "sys_54",
             "sys_55",
             "sys_58",
+            "sys_52",
+            "burst attack cut-in",
+            "EX attack cut-in",
             "syscall",
             "sys_0",
             "pilot voice",
@@ -230,6 +233,7 @@ CLUSTERS: tuple[Cluster, ...] = (
             "docs/exvs-msc-syscall-4f-notes.md",
             R("sys46-script-parameter-atlas.md"),
             R("sys58-pilot-voice-vs-se.md"),
+            R("sys52-ex-attack-cutin.md"),
         ),
         related=(
             "docs/exvs-msc-syscall-47-notes.md",
@@ -246,6 +250,7 @@ CLUSTERS: tuple[Cluster, ...] = (
         settled=(
             "Homemade NUANMB folders may not honor sys_47(0xf) / sys_47(0x7) the way stock clips do. Phase length then uses global244 -= func_274(), not func_309. See homemade-motion-clock-vs-game-frame.md.",
             "sys_58(0x9, situationId) is pilot speech. sys_58(0/1/3/4/6, seHash) is character SE. situationId is the global .vot key (292 ids across 199 pilot vot files), not CRC32 of a cue name. See sys58-pilot-voice-vs-se.md.",
+            "The EX attack (burst attack) pilot cut-in comes only from sys_52(0x7, flag, a, b, c), usually sys_52(0x7, 0x1, 0, 0x2ee, 0) as the finishing stage starts; action hash, func_95 arguments and the EX voice do not show it. See sys52-ex-attack-cutin.md.",
             "Pilot .kpkp is lipsync at about 20 visemes per second for the cues that have a row. Playback length is nus3audio offsets plus the TONE n_samples clock. The .vot cue entry does not store duration.",
         ),
         do_not=(
@@ -1577,6 +1582,7 @@ CLUSTERS: tuple[Cluster, ...] = (
               R("units/33002001-age-2/phoenix-weapons/special-melee.md"),
               R("units/33002001-age-2/phoenix-weapons/phoenix-entry.md"),
               R("units/33002001-age-2/phoenix-weapons/awakening-back.md"),
+              R("units/33002001-age-2/phoenix-mode-change-voice.md"),
               R("units/33002001-age-2/phoenix-weapons/implementation-plan.md")),
         related=(R("units/33004001-age-fx/README.md"),
                  "docs/agent-sessions/2026-11-02-age2-phoenix-weapons.md",

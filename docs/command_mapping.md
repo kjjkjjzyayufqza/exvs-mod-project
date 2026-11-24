@@ -164,7 +164,7 @@ transform/orientation logic rather than as collider extents, and custom id
 | 0x9C9D876E | 0x0C8 | float | offset_angle_horizontal | [-20,110] horizontal offset |
 | 0xA12E3B5F | 0x0CC | u32 | is_beam | {0,1} beam-type projectile |
 | 0xA25B8B11 | 0x0D0 | float | target_distance | [-56,250] target distance |
-| 0xA36593AD | 0x0D4 | u32 | behavior_type | 8 unique; behavior enum |
+| 0xA36593AD | 0x0D4 | u32 | behavior_type | SE cue id (CRC32): a native funnel plays it when it is back on its mount (OB v27 `140DFB7D0`, `CCmdAction_PlaySE_OnParentVisible`). The name is historical |
 | 0xA5364F08 | 0x0D8 | float | aim_correction_angle | [-60,90] aim correction |
 | 0xA8987774 | 0x0DC | u32 | ammo_type_hash | 16 unique; ammo type ref |
 | 0xAB606D9E | 0x0E0 | float | bullet_size | [0,640] bullet size; `initial_speed` is a legacy alias |
@@ -174,7 +174,7 @@ transform/orientation logic rather than as collider extents, and custom id
 | 0xBA9B8F5D | 0x0F0 | float | turn_acceleration | [0,15] turn accel rate |
 | 0xD188329F | 0x0F4 | float | reserved_f4 | always 0 |
 | 0xD32D39ED | 0x0F8 | u32 | hitgroup_hash | legacy label; inspected spawn path passes it into transform/model resolver, not direct local hitgroup entry id |
-| 0xD462A33B | 0x0FC | u32 | spawn_pattern_hash | 14 unique; spawn pattern ref |
+| 0xD462A33B | 0x0FC | u32 | spawn_pattern_hash | SE cue id (CRC32): a native funnel plays it at the start of its tree (OB v27 `140DFB7D0`, `CCmdAction_PlaySE`). The name is historical |
 | 0xD55CBB87 | 0x100 | float | aim_limit_angle | [-120,140] aim limit arc |
 | 0xD6290BC9 | 0x104 | u32 | is_penetrating | {0,1} penetration flag |
 | 0xD8F283FB | 0x108 | u32 | secondary_effect_hash | 123 unique; secondary VFX |

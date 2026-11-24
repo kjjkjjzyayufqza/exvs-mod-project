@@ -2790,6 +2790,28 @@ pub async fn replace_gui_texture_from_png(
     .map_err(|e| e.to_string())?
 }
 
+#[tauri::command]
+pub async fn inspect_gui_font_pack(
+    structure_json_path: String,
+) -> Result<crate::gui_font::FontPackInfo, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::gui_font::inspect_font_pack(std::path::Path::new(&structure_json_path))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn extend_gui_fonts(
+    spec_path: String,
+) -> Result<crate::gui_font::FontExtensionReport, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::gui_font::extend_font_packs(std::path::Path::new(&spec_path))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 #[cfg(test)]
 mod file_copy_command_tests {
     use super::*;

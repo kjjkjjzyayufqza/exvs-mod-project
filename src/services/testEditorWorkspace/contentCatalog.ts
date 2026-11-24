@@ -237,6 +237,32 @@ export const WORKSPACE_CONTENT_CATALOG = Object.freeze({
     defaultPackName: "ob_1e21646b",
     label: "Number Image List",
   },
+  // GUI fonts (FHM2D type 40): one BC7 atlas, a NUF glyph table and a KERN
+  // table. The backend finds the members by extension and magic.
+  "font-ac-common": {
+    id: "font-ac-common",
+    routeId: "gui.font",
+    hashHex: "0x8A1C3423",
+    relativeFilePath: null,
+    defaultPackName: "ac_common",
+    label: "Font ac_common",
+  },
+  "font-ac-tag": {
+    id: "font-ac-tag",
+    routeId: "gui.font",
+    hashHex: "0xA2BA960C",
+    relativeFilePath: null,
+    defaultPackName: "ac_tag",
+    label: "Font ac_tag",
+  },
+  "font-eu-head": {
+    id: "font-eu-head",
+    routeId: "gui.font",
+    hashHex: "0x4299E057",
+    relativeFilePath: null,
+    defaultPackName: "eu_head",
+    label: "Font eu_head",
+  },
 } as const);
 
 export type WorkspaceContentId = keyof typeof WORKSPACE_CONTENT_CATALOG;

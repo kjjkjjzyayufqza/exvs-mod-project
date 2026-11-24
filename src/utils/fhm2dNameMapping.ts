@@ -59,6 +59,7 @@ const ROUTE_PREFIX_BY_ROUTE_ID: Record<string, string> = {
   "gui.card-icons": "009gui",
   "gui.series-icons": "009gui",
   "gui.stage-icons": "009gui",
+  "gui.font": "009gui",
   "param.for-outgame": "041cpm",
   "msc.workspace": "040msc",
 };

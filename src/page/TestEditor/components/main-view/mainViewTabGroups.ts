@@ -73,6 +73,7 @@ export const MAIN_VIEW_TAB_META: MainViewTabMeta[] = [
   { value: "gui-hud-skins", name: "Battle HUD Skins", shortName: "HUD skins", group: "gui" },
   { value: "gui-collections", name: "GUI Collections", shortName: "Collections", group: "gui" },
   { value: "gui-images", name: "GUI Images", shortName: "Images", group: "gui" },
+  { value: "gui-fonts", name: "GUI Fonts", shortName: "Fonts", group: "gui" },
   { value: "triad-route", name: "Triad Route Editor", shortName: "Triad", group: "mission" },
   { value: "msc-workspace", name: "MSC Workspace", shortName: "MSC", group: "msc" },
   { value: "param-editor", name: "Param Editor", shortName: "Param", group: "param" },

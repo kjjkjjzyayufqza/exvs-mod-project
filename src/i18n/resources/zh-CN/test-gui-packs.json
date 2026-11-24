@@ -178,5 +178,27 @@
     "title": "GUI 图片",
     "setupTitle": "包查找未开启",
     "hint": "列出工作区和名称表中的所有 009gui 包。打开一个包即可用 PNG 替换或导出贴图；输入 8 位十六进制 ID 可打开没有名称的包。贴图窗口里的“重打包此包”只把当前这一个包写入 OB mod 文件夹。"
+  },
+  "fonts": {
+    "title": "GUI 字体",
+    "hint": "OB 的三个文字字体（009gui/font）。每个字体包含一张 BC7 图集、一个字形表和一个字距表。扩字会把缺的字画在图集下方，原有字形逐字节保留。",
+    "em": "字号",
+    "emValue": "em {{em}} · 行高 {{line}} · ascent {{ascent}} / descent {{descent}}",
+    "glyphs": "字形数",
+    "glyphsExtended": "原版 {{original}} → {{count}}",
+    "atlas": "图集",
+    "kerning": "字距对",
+    "busy": "请等扩字完成。",
+    "specLabel": "扩字配置",
+    "specHint": "放在字体包旁边的 JSON（例如 009gui/font/font_extension.json）：要扩哪些字体包、字形样式，以及由哪个源字体画哪些字集或文本文件。每次运行都从保留的 .orig 原版重建，所以改完配置再运行会替换上一次的结果。",
+    "specPickTitle": "选择扩字配置",
+    "specMissing": "请先选择扩字配置。",
+    "extend": "扩字",
+    "extending": "扩字中……",
+    "extended": "已扩充 {{count}} 个字体包。重打包后游戏里才会生效。",
+    "extendFailed": "扩字失败",
+    "requested": "配置共请求 {{count}} 个码位",
+    "resultGlyphs": "字形 {{original}} → {{count}}",
+    "resultAtlas": "图集高度 {{original}} → {{height}}"
   }
 }

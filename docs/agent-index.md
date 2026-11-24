@@ -295,6 +295,10 @@ Use `docs/` as the first source of project truth:
   critical shot fix**; also CompScale/Visibility shell + hygiene (no ATH /
   residual / wrong source); **full Translate on every bone** (omit-limb-T not
   required). Import FBX write path. Code: `ssbh_motion_interchange/nuanmb.rs`.
+- `docs/gui-font-extension.md` — OB GUI font packs (`009gui/font`, FHM2D type
+  40): BC7 atlas, `NUF` glyph table, `KERN`; `fhm2d_tool font-inspect` /
+  `font-extend`, the extension spec, and the **GUI → Fonts** tab. Code:
+  `format/nuf_font.rs`, `gui_font/`.
 - `docs/fhm2d-extract-cli.md` — `fhm2d_tool extract` CLI for unpacking OB `.fhm2d`
   with required `--type` / `--layout`; agent outputs must stay under `tmp/`
   (see `.cursor/rules/fhm2d-extract-artifacts.mdc`).

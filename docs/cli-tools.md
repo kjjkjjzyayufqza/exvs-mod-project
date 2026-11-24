@@ -9,7 +9,7 @@ Normal builds use Debug and the shared `src-tauri/target/` directory.
 
 | Executable | Commands / purpose | Feature |
 | --- | --- | --- |
-| `fhm2d_tool.exe` | `extract`, `folder`, `tree`, `pack` | Default |
+| `fhm2d_tool.exe` | `extract`, `folder`, `tree`, `pack`, `font-inspect`, `font-extend` | Default |
 | `gvs_tool.exe` | GVS archive/model/table commands; `voice-port plan\|stage\|convert\|build\|deploy` | Default |
 | `mbon_tool.exe` | MBON archive/model/table commands; `stage-port` inspection/conversion/registration commands | Default |
 | `hkt_tool.exe` | `from-import`, `variants`, `simple`, `compress-compare`, `xml-to-obj`, `to-obj` | Default |
@@ -35,6 +35,8 @@ cargo build --bin fhm2d_tool --bin gvs_tool --bin mbon_tool --bin hkt_tool --bin
 .\target\debug\fhm2d_tool.exe folder "<source.fhm2d>" "..\tmp\extract\legacy" fhm2d_motion
 .\target\debug\fhm2d_tool.exe tree "<source.fhm2d>"
 .\target\debug\fhm2d_tool.exe pack "..\tmp\extract\pack_structure.json" --output "..\tmp\extract\repacked\out.fhm2d"
+.\target\debug\fhm2d_tool.exe font-inspect "<workspace>\009gui\font\ac_common_structure.json"
+.\target\debug\fhm2d_tool.exe font-extend "<workspace>\009gui\font\font_extension.json"
 
 .\target\debug\gvs_tool.exe inspect "<archive.bin>"
 .\target\debug\gvs_tool.exe voice-port --help
@@ -58,6 +60,10 @@ HKT generation and roundtrip checks require explicit output paths. The two
 roundtrip checks refuse an existing work directory rather than recursively
 clearing it. `hkt-preview` measures model-to-collision preview generation; its
 input is a model file and its optional number is the hull face target.
+
+`font-inspect` prints a font pack's glyph table, atlas size and charset coverage.
+`font-extend` draws the characters a spec asks for into the GUI font packs.
+See [GUI font packs and glyph extension](gui-font-extension.md).
 
 `fhm2d_tool extract` is the normal agent unpack path and still requires explicit
 `--type` and `--layout`. All persisted agent artifacts remain under repository

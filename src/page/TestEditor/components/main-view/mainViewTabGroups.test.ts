@@ -98,7 +98,7 @@ describe("gui group", () => {
     expect(MAIN_VIEW_TAB_GROUP_LABELS.gui).toBe("GUI");
     expect(MAIN_VIEW_TAB_GROUP_ORDER.indexOf("gui")).toBe(MAIN_VIEW_TAB_GROUP_ORDER.indexOf("stage") + 1);
     const guiTabs = MAIN_VIEW_TAB_META.filter((entry) => entry.group === "gui").map((entry) => entry.value);
-    expect(guiTabs).toEqual(["gui-hud-index", "gui-hud-skins", "gui-collections", "gui-images"]);
+    expect(guiTabs).toEqual(["gui-hud-index", "gui-hud-skins", "gui-collections", "gui-images", "gui-fonts"]);
   });
 
   it("keeps a GUI table editor mounted only while it holds unsaved edits", () => {

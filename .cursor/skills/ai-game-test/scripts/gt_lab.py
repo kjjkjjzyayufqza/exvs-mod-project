@@ -90,7 +90,8 @@ def client_overrides(n: int, render_scale: int) -> dict[str, dict[str, str | Non
             "Serial": str(SERIAL_BASE + n),
             "CardFileBasePath": None,
         },
-        # Retired online keys removed (they stop the game), server requests logged; the unit memory starts empty.
+        # Retired keys removed (they stop the game: the online ones, FavoriteUnit), server requests logged; the unit
+        # memory starts empty.
         "home": {"OnlineMatching": None, "LanHost": None, "ServerLog": "true", "LastUnit": None, "FavoriteUnit": None},
         # The debug snapshot section is machine-wide: only the user's client may publish it.
         "gamedebuginfo": {"PublishSharedMemory": "false"},
@@ -232,10 +233,14 @@ def rooms_answer() -> str | None:
 
 
 def configure_stun() -> None:
-    """The PCBs check their NAT with HomeHost's STUN responder before matching; on loopback it answers on 127.0.0.1."""
+    """The PCBs check their NAT with HomeHost's STUN responder before matching.
+
+    The responder listens on every address and each PCB gets the host it reached HomeHost on (lab clients 127.0.0.1).
+    Never a fixed loopback Host / BindAddress: the user starts this same folder by hand for friends on other PCs
+    (2026-11-23: a friend got STUN host 127.0.0.1, its NAT check never answered and its room battle never entered).
+    """
     config = json.loads(SERVER_CONFIG.read_text(encoding="utf-8-sig"))
-    config["StunConfig"] = {"Enabled": True, "Host": SERVER_HOST, "BindAddress": SERVER_HOST,
-                            "Port": 3478, "AlternatePort": 3479}
+    config["StunConfig"] = {"Enabled": True, "Host": "", "BindAddress": "", "Port": 3478, "AlternatePort": 3479}
     SERVER_CONFIG.write_text(json.dumps(config, indent=2, ensure_ascii=False) + "\n", encoding="utf-8-sig")
 
 

@@ -22,6 +22,7 @@ pub mod fhm2d_extract_cli;
 mod fhm2d_memory_preview;
 pub mod format;
 mod github_release;
+pub mod gui_font;
 pub mod gvs;
 pub mod havok_cli;
 pub mod havok_collision_encode;
@@ -250,6 +251,8 @@ pub fn run() {
             commands::plan_gui_pack_folder,
             commands::clone_gui_pack_for_consumer,
             commands::list_gui_pack_members,
+            commands::inspect_gui_font_pack,
+            commands::extend_gui_fonts,
             commands::replace_gui_texture_from_png,
             stage_commands::stage_apply_rename,
             stage_commands::load_stage_bundle,

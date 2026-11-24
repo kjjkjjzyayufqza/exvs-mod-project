@@ -397,8 +397,10 @@ def build_parser() -> argparse.ArgumentParser:
     battle.add_argument("--ring", default="", help="key script on the unit ring, e.g. left,left,down")
     battle.add_argument("--burst", default="", help="key script on the burst screen")
     battle.add_argument("--stage", default=gt_session.STAGE_GVS_TUTORIAL,
-                        help="key script on the stage grid, which opens on Side 7 (default: to GVS tutorial)")
-    battle.add_argument("--settings", default="", help="key script on Training Setting, from the PARTNER card")
+                        help="key script on the stage grid Training Setting's STAGE box opens on Side 7 (default: to "
+                             "GVS tutorial; empty: stay on Side 7)")
+    battle.add_argument("--settings", default="",
+                        help="key script on Training Setting, from the PLAYER card (from the STAGE box after --stage)")
     battle.add_argument("--expect-unit", type=int, help="stop with an error if the battle runs another unit id")
 
     reload = command("reload", cmd_reload, "rebuild the running battle, which re-reads the packs; no client restart")

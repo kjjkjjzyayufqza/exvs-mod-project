@@ -108,6 +108,11 @@ export const DEFAULT_TEST_EDITOR_WORKSPACE: TestEditorWorkspaceDocument = Object
       kind: "fhm2d-pack",
       label: "HUD Index",
     }),
+    "gui.font": freezeRoute({
+      prefix: "009gui/font",
+      kind: "fhm2d-pack",
+      label: "GUI Fonts",
+    }),
     "list.hud": freezeRoute({
       prefix: "012list",
       kind: "fhm2d-pack",

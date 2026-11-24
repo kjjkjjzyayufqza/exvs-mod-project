@@ -54,7 +54,10 @@
     "stamp_list": "stamps (left and right image packs) → 012list/stamp_list",
     "skill_list": "skills and their icon packs → 012list/skill_list",
     "reward_image_list": "reward items and their image packs → 012list/ob_89407144",
-    "number_image_list": "numbered image packs → 012list/ob_1e21646b"
+    "number_image_list": "numbered image packs → 012list/ob_1e21646b",
+    "font_ac_common": "UI text font, em 24 (atlas, NUF glyph table, KERN) → 009gui/font/ac_common",
+    "font_ac_tag": "large UI text font, em 48 (atlas, NUF glyph table, KERN) → 009gui/font/ac_tag",
+    "font_eu_head": "Latin heading font, em 100 → 009gui/font/eu_head"
   },
   "labels": {
     "sourceFolder": "Source Folder",

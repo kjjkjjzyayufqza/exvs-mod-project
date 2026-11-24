@@ -178,5 +178,27 @@
     "title": "GUI Images",
     "setupTitle": "Pack lookup is off",
     "hint": "Every 009gui pack in the workspace or the name map. Open one to replace its textures from PNG or export them; type an 8-digit hex id to open a pack without a name. Repack this pack, in the texture window, writes that one pack to the OB mod folder."
+  },
+  "fonts": {
+    "title": "GUI Fonts",
+    "hint": "The three OB text fonts (009gui/font). Each holds one BC7 atlas, a glyph table and a kerning table. Extension draws missing characters below the atlas; existing glyphs stay byte for byte.",
+    "em": "Size",
+    "emValue": "em {{em}} · line {{line}} · ascent {{ascent}} / descent {{descent}}",
+    "glyphs": "Glyphs",
+    "glyphsExtended": "{{original}} original → {{count}}",
+    "atlas": "Atlas",
+    "kerning": "Kerning pairs",
+    "busy": "Wait for the extension to finish.",
+    "specLabel": "Font extension spec",
+    "specHint": "A JSON file next to the font packs (for example 009gui/font/font_extension.json): which packs, their glyph style, and which source fonts draw which charsets or text files. Every run rebuilds the packs from their kept .orig copies, so editing the spec and running again replaces the earlier result.",
+    "specPickTitle": "Select the font extension spec",
+    "specMissing": "Choose a font extension spec first.",
+    "extend": "Extend fonts",
+    "extending": "Extending…",
+    "extended": "Extended {{count}} font packs. Repack them to use them in game.",
+    "extendFailed": "Font extension failed",
+    "requested": "{{count}} code points requested by the spec",
+    "resultGlyphs": "glyphs {{original}} → {{count}}",
+    "resultAtlas": "atlas height {{original}} → {{height}}"
   }
 }

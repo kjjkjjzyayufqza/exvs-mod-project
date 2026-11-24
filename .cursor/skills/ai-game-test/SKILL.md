@@ -246,7 +246,7 @@ For MSC claims follow `.cursor/skills/msc-ingame-audit/SKILL.md` (H / P / F befo
 server, each driven by its own pid: `lab-setup`, `lab-up --clients 4`, `lab-press N KEYS`, `lab-shot N`,
 `lab-log N`, `lab-status`, `lab-down`. Lab clients never touch the user's client or `config.ini`, and the
 single-client commands (`up`, `press`, `log`, `down`, ...) never pick a lab client. `lab-walk <name>` runs a scripted
-home flow (menus, training, triad, tutorial, solo, custom, lan, coop, coop-training, shuffle, team) with a log line
+home flow (menus, training, training-format, triad, tutorial, solo, custom, lan, coop, coop-training, shuffle, team) with a log line
 proving every step: use it for regressions instead of hand-made key scripts.
 
 ## 10. When something goes wrong

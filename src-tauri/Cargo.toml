@@ -289,6 +289,10 @@ name = "gui_pack_ob_disk_test"
 path = "tests/gui_pack_ob_disk_test.rs"
 
 [[test]]
+name = "gui_font_test"
+path = "tests/gui_font_test.rs"
+
+[[test]]
 name = "voice_order_table_format_test"
 path = "tests/voice_order_table_format_test.rs"
 
@@ -461,6 +465,8 @@ image = { version = "0.25.9", default-features = false, features = [
     "tiff",
 ] }
 image_dds = { version = "0.7.2", features = ["ddsfile", "image"] }
+# Glyph outlines (CFF2 / glyf, variable weight axis) for GUI font extension.
+ab_glyph = "0.2"
 encoding_rs = "0.8"
 anyhow = "1.0"
 binrw = "0.15"
@@ -541,6 +547,10 @@ path = "examples/strip_age2_px_kata_skin.rs"
 [[example]]
 name = "pack_phoenix_funnel"
 path = "examples/pack_phoenix_funnel.rs"
+
+[[example]]
+name = "add_age2_phoenix_voice"
+path = "examples/add_age2_phoenix_voice.rs"
 
 [[example]]
 name = "repack_fhm2d"

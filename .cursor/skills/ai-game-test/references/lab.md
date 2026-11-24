@@ -47,7 +47,7 @@ too (`lab-press`, `lab-down` find them by their command line). For a controller 
 | Command | Does |
 |---|---|
 | `lab-setup [--clients 4] [--reset] [--controller N]` | write the instance folders; `--reset` deletes them first (new cards, empty saves) |
-| `lab-server start` / `stop` | HomeHost alone (`lab-up` starts it when needed); start sets its STUN responder to 127.0.0.1 |
+| `lab-server start` / `stop` | HomeHost alone (`lab-up` starts it when needed); start sets its STUN responder to every address with no fixed host (each PCB gets the host it reached HomeHost on: the folder stays usable for remote players) |
 | `lab-up [--clients 2 \| 4 \| 1,3] [--card]` | HomeHost, then the clients, each pressed from the title to the mode select (HOME) in parallel (about 45 s) |
 | `lab-press N KEYS [--grep RE]` | a key script on client N, its new log events |
 | `lab-shot N [--out F]` | a screenshot of client N (background capture in background mode) |
@@ -66,8 +66,10 @@ Every walk starts and ends with its clients on HOME (any card).
 | Walk | Clients | Flow |
 |---|---|---|
 | `menus` | 1 | OPTION open / back, PLAYER DATA tabs / back, fps on HOME |
-| `training` | 1 | TRAINING SETTING, PLAYER card pick, START button, battle, end -> HOME |
-| `training-random` | 1 | the grid's RANDOM bar: open at a column end, D closes it (the list stays), 2500 -> a random machine -> burst -> the battle places that machine |
+| `training` | 1 | HOME -> TRAINING SETTING on Side 7 (C-48), START refused without the player's machine, PLAYER card pick on the training grid, START button, battle, the end row -> TRAINING SETTING with its settings, PLAYER card pick again, D -> はい -> HOME |
+| `training-random` | 1 | the CPU 3 card's grid RANDOM bar: open at a column end, D closes it (the list stays), 2500 -> a random machine -> burst -> the battle places it as CPU 3; back to HOME |
+| `training-format` | 1 | CPU 2 on TEAM B and CPU 4 in = 1 vs 3, one battle; the player's ENTRY on CPU = CPUs only, one battle; the cards put back; HOME |
+| `training-2p-cancel` | 1 | 2Pと遊ぶ -> ルームを作る, given up by the button, then again by D: no ENTRY_MATCHING afterwards (the native search sequence ends). Needs HomeHost |
 | `triad` | 1 | CPU BATTLE, Triad, machine / burst, course, stage, pause, メニューに戻る, back to HOME |
 | `tutorial` | 1 | CPU BATTLE -> tutorial, pause in SAMPLE PLAY, quit, back to HOME |
 | `solo` | 1 | the four above in order |
@@ -77,8 +79,10 @@ Every walk starts and ends with its clients on HOME (any card).
 | `custom-1on1` | 2 | `custom` in the 1on1 format (rule ONE, all costs, 120 s): the room logs `rule 7 (native 4), flags 0x0, 7200 frames`, the battle has the two players and no CPU (battle shot); after the battle both are back in the room as `waiting` (S-27) |
 | `custom-1on1-ueb` / `custom-ascore` / `custom-aboost` / `custom-unlimited` / `custom-mugen` | 2 | the same with the room rule 8 / 3 / 4 / 5 / 6 (native 9 / 5 / 6 / 7 / 8), 120 s; `custom-rules` runs the six in order. DUAL SELECT has no walk (it picks two machines) |
 | `coop` | 2 | CO-OP TRIAD room by number, both pick on the pair's page, 出撃する, course, one stage to its end |
-| `coop-training` | 2 | PARTNER = 2P room, the 2P joins by number without a machine and picks on its card, host START, end |
+| `coop-training` | 2 | p1 2Pと遊ぶ -> ルームを作る, p2 2Pと遊ぶ -> ルームに入る by number without a machine, picks on its card, host START, end |
 | `room-drop` / `room-host-drop` | 2 | CUSTOM room, p2 joins, then the member's (host's) process is killed: the other logs `event drop` (`event host`, its plate turns HOST) after HomeHost's ~12 s timeout and leaves the room; the killed client stays gone (`lab-up` again) |
+| `room-entry-fail` / `room-punch-fail` | 2 | 1on1 CUSTOM room, both ready; p2 is killed at its battle assignment (at p1's `hole punch starts`): p1 logs `battle N given up (...)` or `battle N cancelled by the host: reason ...`, `the search stopped, the room page comes back`, its room page with the reason popup, no battle afterwards; p1 leaves. The punch variant lands only when the walk sees the line in time (a punch takes ~2 s) |
+| `room-battle-kill-rejoin` | 2 | 1on1 CUSTOM room (rule ONE, 120 s), the walk notes ready -> battle start in seconds; p2 is killed in the battle: p1 logs `event drop` (HomeHost BattleDropSeconds 20 s), plays to the end, is back on the room page; p2 boots again (`Walk.restart`) and joins the same room from the list; both leave |
 | `shuffle` / `team` | 4 | RANDOM MATCH (SINGLE) with four humans / two RANDOM MATCH (TEAM) rooms, one battle, NEXT BATTLE -> menu |
 | `search-cancel` | 4 | the stop-search race: p1..p3 wait, p4 joins the wait and p1 stops at once; 30 s without a battle on p2..p4 (no match around p1), then p1 searches again and the four play one battle |
 | `punch-cancel` | 4 | the four wait; p1 stops once its hole punch starts (`[Home] multiplayer: hole punch starts`): the others' punch fails and their search goes on, 30 s without a battle, then p1 searches again and the four play one battle. A punch between four ready clients takes ~4 s, so the stop lands only when the walk sees the line in time |
@@ -139,8 +143,7 @@ build). HomeHost listens on `0.0.0.0:28080` (Configurations/kestrel.json) and ke
   render scale.
 - `fatal` shows a message box on the user's desktop: avoid starting a clashing client on purpose.
 - `lab-down --keep-server` while a room battle runs leaves that room in HomeHost's list for up to `BattleDropSeconds`
-  (900 s): the next `room_open` walk's p2 joins the stale first room and gets ルームが見つかりません. Use plain `lab-down`
-  (HomeHost restarts) before room walks.
+  (20 s since 2026-11-24, was 900 s): wait that long, or use plain `lab-down` (HomeHost restarts), before room walks.
 - Four 1.8 GB clients can leave the PC with ~2.5 GB free; Claude Code reaps an idle session's background walk at that
   point (2026-11-21, `team-split`). Two clients are safe. A four-client walk passed with the session kept busy
   (foreground waits on the log) and a guard that stops the walk and the lab below 1 GB free (lowest 1.9 GB).

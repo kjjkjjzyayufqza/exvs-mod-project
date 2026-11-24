@@ -124,7 +124,7 @@ type FilterOption = "all" | "available" | "list" | "nutexb";
 /**
  * Global bootstrap packs for FHM2D Init.
  * Output layout matches TestEditor workspace + exemplar E:\XB\mod:
- *   012list/*  |  041cpm/for_outgame  |  041cpm/strikertable  |  009gui/*  |  006effect/000common_001
+ *   012list/*  |  041cpm/for_outgame  |  041cpm/strikertable  |  009gui/*  |  009gui/font/*  |  006effect/000common_001
  */
 const FHM2D_ITEMS: InitListItem[] = [
     {
@@ -427,6 +427,39 @@ const FHM2D_ITEMS: InitListItem[] = [
         descriptionKey: "number_image_list",
     },
     {
+        id: "font_ac_common",
+        name: "Font ac_common",
+        hash: "0x8A1C3423",
+        routeId: "gui.font",
+        contentId: "font-ac-common",
+        format: Fhm2d_type_format.fhm2d_all_nutexb,
+        formatLabel: "font",
+        fixedPackName: "ac_common",
+        descriptionKey: "font_ac_common",
+    },
+    {
+        id: "font_ac_tag",
+        name: "Font ac_tag",
+        hash: "0xA2BA960C",
+        routeId: "gui.font",
+        contentId: "font-ac-tag",
+        format: Fhm2d_type_format.fhm2d_all_nutexb,
+        formatLabel: "font",
+        fixedPackName: "ac_tag",
+        descriptionKey: "font_ac_tag",
+    },
+    {
+        id: "font_eu_head",
+        name: "Font eu_head",
+        hash: "0x4299E057",
+        routeId: "gui.font",
+        contentId: "font-eu-head",
+        format: Fhm2d_type_format.fhm2d_all_nutexb,
+        formatLabel: "font",
+        fixedPackName: "eu_head",
+        descriptionKey: "font_eu_head",
+    },
+    {
         id: "exvs_common_camera",
         name: "EXVS Common Camera",
         hash: "0xCB665375",
@@ -553,6 +586,8 @@ function getFormatBadgeColor(formatLabel: string): string {
             return "bg-cyan-500/10 text-cyan-700 border-cyan-500/25 hover:bg-cyan-500/20";
         case "exvs_common":
             return "bg-orange-500/10 text-orange-700 border-orange-500/25 hover:bg-orange-500/20";
+        case "font":
+            return "bg-rose-500/10 text-rose-700 border-rose-500/25 hover:bg-rose-500/20";
         default:
             return "bg-muted text-muted-foreground";
     }
@@ -620,7 +655,7 @@ export default function Fhm2dInitModal({ isOpen, onClose }: Fhm2dInitModalProps)
                 items = items.filter((i) => i.formatLabel === "list");
                 break;
             case "nutexb":
-                items = items.filter((i) => i.formatLabel === "all_nutexb");
+                items = items.filter((i) => i.formatLabel === "all_nutexb" || i.formatLabel === "font");
                 break;
             case "available":
                 items = items.filter((i) => fileStatusMap.get(i.id)?.exists);
@@ -1284,7 +1319,9 @@ export default function Fhm2dInitModal({ isOpen, onClose }: Fhm2dInitModalProps)
                                                                                     ? "bg-amber-500/10 text-amber-700"
                                                                                     : item.formatLabel === "effect"
                                                                                         ? "bg-emerald-500/10 text-emerald-700"
-                                                                                        : "bg-purple-500/10 text-purple-600",
+                                                                                        : item.formatLabel === "font"
+                                                                                            ? "bg-rose-500/10 text-rose-700"
+                                                                                            : "bg-purple-500/10 text-purple-600",
                                                                             isItemExtracting && "bg-primary/20 text-primary",
                                                                             !status?.exists && "grayscale"
                                                                         )}

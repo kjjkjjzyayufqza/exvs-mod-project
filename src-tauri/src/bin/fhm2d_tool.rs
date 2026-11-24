@@ -38,6 +38,20 @@ fn pack(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+/// Glyph table, atlas and charset coverage of an extracted font pack.
+fn font_inspect(args: &[String]) -> Result<(), String> {
+    let info = app_lib::gui_font::inspect_font_pack(std::path::Path::new(&args[0]))?;
+    println!("{}", serde_json::to_string_pretty(&info).map_err(|e| e.to_string())?);
+    Ok(())
+}
+
+/// Draw the missing glyphs a font extension spec asks for into its font packs.
+fn font_extend(args: &[String]) -> Result<(), String> {
+    let report = app_lib::gui_font::extend_font_packs(std::path::Path::new(&args[0]))?;
+    println!("{}", serde_json::to_string_pretty(&report).map_err(|e| e.to_string())?);
+    Ok(())
+}
+
 fn main() {
     let commands = [
         cli_group::Command {
@@ -59,6 +73,16 @@ fn main() {
             name: "pack", description: "Rebuild an .fhm2d from its _structure.json with the project's packer",
             usage: PACK_USAGE,
             required_args: 1, run: pack,
+        },
+        cli_group::Command {
+            name: "font-inspect", description: "Show the glyph table, atlas and charset coverage of an extracted font pack",
+            usage: "Usage: fhm2d_tool font-inspect <font_pack_structure.json>",
+            required_args: 1, run: font_inspect,
+        },
+        cli_group::Command {
+            name: "font-extend", description: "Add the glyphs a font extension spec asks for to its font packs",
+            usage: "Usage: fhm2d_tool font-extend <font_extension.json>",
+            required_args: 1, run: font_extend,
         },
     ];
     if let Err(error) = cli_group::run(

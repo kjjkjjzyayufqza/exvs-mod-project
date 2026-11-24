@@ -17,7 +17,7 @@ import psutil
 from PIL import Image
 
 from gt_deploy import read_key, set_config, snapshot_config, zero_state_unit
-from gt_logs import MACHINE_SELECT_MARK, PLAYER_PLACED, LogCursor, wait_for_first, wait_for_line, wait_for_regex
+from gt_logs import PLAYER_PLACED, LogCursor, wait_for_first, wait_for_line, wait_for_regex
 from gt_mode import BACKGROUND, FocusGuard, current_mode, send_behind
 from gt_paths import CLIENT_LAUNCHER, GAME_EXE, GAME_ROOT, LM_EXE, LM_LAUNCHER, SHOTS
 from gt_remote import RemoteInput, connect, find_pid, is_lab_client
@@ -64,15 +64,21 @@ MODE_SELECT_TO_TRAINING = "wait:2000,right,wait:500,right,wait:500,shoot"
 GAME_DATA_PAGE_TO_CARD = "wait:4500,card"
 CARD_DATA_SHOWN_MARK = "[LOAD_CARD_W-MISSION"
 CARD_DATA_CONFIRM = "wait:2500,shoot"
-# config.ini [home] keys that open the machine grid on one unit (a set favourite; LastUnit only in configs written
-# before the DLL kept it in home_state.ini, which it migrates); `up` zeroes them, and home_state.ini's LastUnit, so
-# --ring paths count from the default start.
-GRID_START_KEYS = ("FavoriteUnit", "LastUnit")
-# The stage grid opens on Side 7; the GVS tutorial stage (flat floor, nothing in the way of a test)
-# is two rows up and one column right of it.
+# config.ini [home] keys that open the machine grid on one unit (LastUnit only in configs written before the DLL kept
+# it in home_state.ini, which it migrates; the favourite machine key FavoriteUnit is retired and stops the game);
+# `up` zeroes them, and home_state.ini's LastUnit, so --ring paths count from the default start.
+GRID_START_KEYS = ("LastUnit",)
+# HOME training goes the CPU battle's way (EXVS2-POC HomeSingle, 2026-11-21): the machine select ends with the EX burst
+# (no stage select) and Training Setting opens on Side 7. Its STAGE box (cards -> strip, right column) opens the stage
+# grid on the current stage; the GVS tutorial stage (flat floor, nothing in the way of a test) is two rows up and one
+# column right of Side 7.
+TRAINING_PAGE_MARK = re.compile(r"\[Home\] training setting: the squad cards page")
+TO_STAGE_BOX = "down,wait:300,right,wait:300,right,wait:300"
+STAGE_GRID_MARK = re.compile(r"\[StageSelectGrid\] training opened")
+STAGE_SET_MARK = re.compile(r"\[Home\] training setting: stage \d+ \(([^)\r\n]*)\)")
 STAGE_GVS_TUTORIAL = "up,up,right"
 # Training Setting is the squad cards page (EXVS2-POC HomeTrainingSetting, 2026-11-15): it opens with the cursor on
-# the PARTNER card; START moves it to the START row under the cards (middle column), whose border turns yellow
+# the PLAYER card; START moves it to the START row under the cards (middle column), whose border turns yellow
 # (share 0.17 in this band, under 0.01 otherwise). A second START would start the battle, so it is pressed once.
 START_ROW_BAND = (0.375, 0.862, 0.69, 0.905)
 START_ROW_YELLOW_SHARE = 0.08
@@ -88,8 +94,18 @@ RELOAD_APPLY = "start,wait:700,shoot"
 # Pause Training Setting: `start` jumps to the 設定反映 button, two `down` reach トレーニングを終了する,
 # confirm opens a はい / いいえ window on いいえ that takes input after about a second.
 END_TRAINING = "start,wait:900,start,wait:600,down,wait:300,down,wait:400,shoot,wait:1300,left,wait:600,shoot"
-PLAY_ENDED_MARK = re.compile(r"\[Home\] play \d+ ended[^\r\n]*")
 PLAY_END_TIMEOUT = 40.0
+# A single player's training ends back on Training Setting (EXVS2-POC HomeTrainingReturn); its back key asks to go back
+# to the mode select (the window opens on いいえ).
+SETTING_TO_MODE_SELECT = "switch,wait:1300,left,wait:400,shoot"
+# The machine select's back key asks to go back to the mode select (the window opens on いいえ).
+MACHINE_SELECT_TO_MODE_SELECT = "wait:2500,switch,wait:1500,left,wait:400,shoot"
+# HOME TRAINING opens Training Setting first (EXVS2-POC C-48): the PLAYER card (the cursor's first card), its MACHINE
+# row (one down from ENTRY) opens the training menu's machine grid; the page takes input about 2 s after its line.
+PLAYER_CARD_MACHINE = "wait:2500,shoot,wait:800,down,wait:400,shoot"
+TRAINING_GRID_MARK = "[MachineSelectRing] training opened"
+PLAYER_PICKED_MARK = re.compile(r"\[Home\] training setting: the player picked machine")
+MODE_SELECT_BACK_MARK = re.compile(r"\[Home\] deck: HOME, card \d+")
 EX_GAUGE_FULL ="down,wait:250,down,wait:250,down,wait:250,down,wait:250,down,wait:250,down,wait:400,right,wait:400,right,wait:400"
 SETTINGS_SHOT = SHOTS / "training_setting.jpg"
 
@@ -171,8 +187,11 @@ def start_client(guard: FocusGuard, card: bool = False, mode_select: bool = Fals
         if current_mode() == BACKGROUND:
             send_behind(process_windows(game_pids()))
         return f"mode select after {time.time() - started:.0f} s, log {log.name}"
+    cursor = LogCursor()
     RemoteInput(connect()).play(MODE_SELECT_TO_TRAINING)
-    log, _ = wait_for_line(MACHINE_SELECT_MARK, started, CLIENT_TIMEOUT, tick)
+    wait_for_regex(cursor, TRAINING_PAGE_MARK, CLIENT_TIMEOUT)
+    RemoteInput(connect()).play(PLAYER_CARD_MACHINE)
+    log, _ = wait_for_line(TRAINING_GRID_MARK, started, CLIENT_TIMEOUT, tick)
     if current_mode() == BACKGROUND:
         send_behind(process_windows(game_pids()))
     return f"machine select after {time.time() - started:.0f} s, log {log.name}"
@@ -214,8 +233,8 @@ def lm_required() -> bool:
 
 
 def pin_grid_start() -> str:
-    """[home] FavoriteUnit and LastUnit (the game saves the unit decided last) open the machine grid on that
-    unit; --ring paths count from the default start, so both are zeroed (config-restore puts them back)."""
+    """LastUnit (the game saves the unit decided last) opens the machine grid on that unit; --ring paths count
+    from the default start, so it is zeroed (config-restore puts it back)."""
     moved = [f"home.{key}=0" for key in GRID_START_KEYS if read_key("home", key) not in (None, "0")]
     done = set_config(moved) if moved else []
     state = zero_state_unit()
@@ -267,7 +286,8 @@ def reach_start_row(remote: RemoteInput, grab: GrabFrame) -> Image.Image:
 
 
 def enter_battle(plan: BattlePlan) -> str:
-    """From the machine select screen into a training battle."""
+    """From the PLAYER card's machine grid into a training battle: machine, EX burst, back on the card (D leaves it),
+    Training Setting's STAGE box when a stage is asked for, START."""
     memory = connect()
     remote = RemoteInput(memory)
     time.sleep(AFTER_MACHINE_SELECT)
@@ -275,11 +295,22 @@ def enter_battle(plan: BattlePlan) -> str:
     remote.play("shoot")
     time.sleep(AFTER_UNIT)
     play_moves(remote, plan.burst, AFTER_RING_MOVE)
+    cursor = LogCursor()
     remote.play("shoot")
+    wait_for_regex(cursor, PLAYER_PICKED_MARK, BATTLE_TIMEOUT)
     time.sleep(AFTER_BURST)
-    play_moves(remote, plan.stage, AFTER_RING_MOVE)
-    remote.play("shoot")
-    time.sleep(AFTER_STAGE)
+    remote.play("switch")
+    time.sleep(AFTER_RING_MOVE)
+    if plan.stage:
+        cursor = LogCursor()
+        remote.play(TO_STAGE_BOX + ",shoot")
+        wait_for_regex(cursor, STAGE_GRID_MARK, BATTLE_TIMEOUT)
+        time.sleep(AFTER_RING_MOVE)
+        play_moves(remote, plan.stage, AFTER_RING_MOVE)
+        cursor = LogCursor()
+        remote.play("shoot")
+        wait_for_regex(cursor, STAGE_SET_MARK, BATTLE_TIMEOUT)
+        time.sleep(AFTER_STAGE)
     play_moves(remote, plan.settings, AFTER_SETTING_MOVES)
     with frame_source(game_window(memory.pid), current_mode() == BACKGROUND) as grab:
         settings = reach_start_row(remote, grab)
@@ -294,11 +325,16 @@ def enter_battle(plan: BattlePlan) -> str:
 
 
 def end_training() -> str:
-    """End the running training battle (pause Training Setting -> トレーニングを終了する -> はい) and wait
-    for the hook DLL to report the play over; with [home] MenuAfterPlay the mode select follows."""
+    """End the running training battle and go back to the mode select the way a player does: the pause's end row
+    (back to Training Setting), then its back key to the mode select, each answered はい."""
+    remote = RemoteInput(connect())
     cursor = LogCursor()
-    RemoteInput(connect()).play(END_TRAINING)
-    return f"training ended: {wait_for_regex(cursor, PLAY_ENDED_MARK, PLAY_END_TIMEOUT)[0]}"
+    remote.play(END_TRAINING)
+    wait_for_regex(cursor, TRAINING_PAGE_MARK, PLAY_END_TIMEOUT)
+    time.sleep(AFTER_BURST)
+    cursor = LogCursor()
+    remote.play(SETTING_TO_MODE_SELECT)
+    return f"training ended: {wait_for_regex(cursor, MODE_SELECT_BACK_MARK, PLAY_END_TIMEOUT)[0]}"
 
 
 def reload_battle(settings: str = "") -> str:

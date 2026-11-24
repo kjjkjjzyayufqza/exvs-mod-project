@@ -15,7 +15,7 @@ Take one `shot` only when a step times out.
 | Fresh client entering with the card (`card.ini`; its data comes from the configured server) | `gametest.py up --card` | `[Home] card entry: the card is registered in the standalone group`, then `machine select after N s` | about 65 s |
 | Into a training battle | `gametest.py battle [--ring ...]` | `in battle as unit <id>` | about 40 s |
 | Rebuild the battle (new packs) | `gametest.py reload` | `battle reloaded as unit <id>` | about 10 s |
-| End training, back to the mode select | `gametest.py end-training` | `training ended: [Home] play N ended: back to the mode select` | about 10 s |
+| End training, back to the mode select | `gametest.py end-training` (the end row back to Training Setting, its D to the machine select, that one's D to HOME, each はい) | `training ended: [Home] deck: HOME, card N` | about 20 s |
 | Both at once | `gametest.py up && gametest.py battle && gametest.py end-training` | the three lines above | about 2 min |
 
 Chain with `&&` (SKILL.md rule 1). Everything after `end-training` is a menu: pass `--menu` to `press`.
@@ -66,11 +66,16 @@ mode select` (logged at every mode select build) and plays `wait:3000,down,wait:
   main menu replaces: either one true stops the boot with a fatal (`game/home/Home.cpp`). Keep both false.
 - `[training] AutoStartBattle = true` (EXVS2-POC `game/home/HomeAutoTraining`): once per boot the client walks
   itself from the title into a training battle (title, notice for 2 s, guest, HOME TRAINING, the machine the grid
-  opens on, first burst and stage, TRAINING SETTING start; about 50 s, logs `[Home] auto training: ...`). Useful for
+  opens on, first burst, TRAINING SETTING start; about 50 s, logs `[Home] auto training: ...`). Useful for
   a person who only wants a battle; `up` and `battle` drive the same screens with keys, so keep it false for them.
 
-Machine select -> burst -> stage -> Training Setting -> battle is the `battle` walk
-(`screens-and-input.md`).
+Training Setting (on Side 7; its STAGE box opens the stage grid) -> PLAYER card -> its MACHINE row -> the training
+menu's machine grid -> burst -> back on the card -> D -> START START -> battle is the `battle` walk
+(`screens-and-input.md`). Since 2026-11-24 (EXVS2-POC C-48, the C-42 machine select first is undone) HOME training
+opens Training Setting first with no machine on the PLAYER card (START is refused until it has one: `[Home] training
+setting: START refused, the player has not picked a machine`); D on the page asks ゲームモード選択に戻りますか？ and はい
+goes to HOME. The pause's end row still goes back to Training Setting with its settings (`[Home] training return:
+...`).
 
 ## 3. In battle: pause Training Setting
 
@@ -81,12 +86,16 @@ under the rows:
 |---|---|---|
 | `設定反映` | `shoot` | rebuilds the battle (`reload`) |
 | `反映せずにゲームに戻る` | `down,shoot` | back to the battle |
-| `トレーニングを終了する` | `down,down,shoot` | window "トレーニングを終了し、ゲームオーバーにします。" on `いいえ`; it takes input after about 1 s: `wait:1300,left,wait:600,shoot` picks `はい` |
+| `トレーニング設定に戻る` (native `トレーニングを終了する`) | `down,down,shoot` | window "…トレーニング設定に戻ります。…" on `いいえ`; it takes input after about 1 s: `wait:1300,left,wait:600,shoot` picks `はい`: Training Setting again with the battle's settings |
 
 A `left` sent sooner than 1 s after the window opens is dropped and `shoot` then answers `いいえ`.
-`end-training` plays the whole sequence. The window has a live 5 s countdown.
+`end-training` plays the whole sequence, then the two D's back to HOME. The YES / NO labels follow the language
+(是 / 否 in Chinese).
 
 ### Game settings page (hook DLL `[home] SettingsPage`)
+
+The target row of the pause menu steps CPU 1 (only when a CPU drives the player) / CPU 2 / CPU 3 / CPU 4 and shows the
+team (`CPU 3  TEAM B`).
 
 From the pause Training Setting (cursor on 1P): `down` x9 + `shoot` = 詳細設定 page; `down` x3 + `shoot` =
 ゲーム設定 page. Rows from the top: 告知表示, 再挑戦, タイトル復帰, CPU僚機, 前回の機体 (ON-OFF), 全体音量,
@@ -117,7 +126,7 @@ the verified key scripts of every page; the table is the map.
 
 | Page | Cards | Notes |
 |---|---|---|
-| HOME | CPU BATTLE, ONLINE BATTLE, TRAINING, PLAYER DATA, OPTION | TRAINING opens TRAINING SETTING directly (the PLAYER card picks the machine); PLAYER DATA and OPTION log nothing on close |
+| HOME | CPU BATTLE, ONLINE BATTLE, TRAINING, PLAYER DATA, OPTION | TRAINING opens the machine select, then TRAINING SETTING after the EX burst (`[Home] single: training: the machine select first, then TRAINING SETTING`); PLAYER DATA and OPTION log nothing on close |
 | CPU BATTLE | トライアド, CO-OP TRIAD, チュートリアル | Triad: machine, burst, COURSE SELECT, course; pause rows 再開 / やり直す / 機体変更 / ゲーム設定 / メニューに戻る |
 | CO-OP TRIAD | パートナー急募, ルームを作る, ルームに入る | the pair's waiting page: 機体を選ぶ, 出撃する (host), ルームを出る |
 | ONLINE BATTLE | 3 x 2: RANDOM, RANK (off), CUSTOM / RANDOM (TEAM), RANK (TEAM) (off), LAN | RANDOM: machine, burst, stage, then the waiting page |

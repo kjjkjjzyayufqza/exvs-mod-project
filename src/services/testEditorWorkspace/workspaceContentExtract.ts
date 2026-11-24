@@ -39,6 +39,10 @@ export const FHM2D_INIT_CONTENT_BY_ITEM_ID: Record<string, WorkspaceContentId> =
   skill_list: "skill-list",
   reward_image_list: "reward-image-list",
   number_image_list: "number-image-list",
+  // GUI fonts.
+  font_ac_common: "font-ac-common",
+  font_ac_tag: "font-ac-tag",
+  font_eu_head: "font-eu-head",
 };
 
 /** Init modal items that extract via initWorkspaceContentPack (no dedicated init*Pack). */
@@ -64,6 +68,9 @@ export const GENERIC_FHM2D_INIT_ITEM_IDS = new Set([
   "skill_list",
   "reward_image_list",
   "number_image_list",
+  "font_ac_common",
+  "font_ac_tag",
+  "font_eu_head",
 ]);
 
 export const CHARACTER_COST_PAYLOAD_NAMES = [
@@ -122,6 +129,10 @@ const WORKSPACE_CONTENT_EXTRACT_FORMAT: Partial<Record<WorkspaceContentId, Fhm2d
   "skill-list": Fhm2d_type_format.fhm2d_list,
   "reward-image-list": Fhm2d_type_format.fhm2d_list,
   "number-image-list": Fhm2d_type_format.fhm2d_list,
+  // Fonts: the atlas takes its texture name, the glyph and kerning tables stay 1.bin / 2.bin.
+  "font-ac-common": Fhm2d_type_format.fhm2d_all_nutexb,
+  "font-ac-tag": Fhm2d_type_format.fhm2d_all_nutexb,
+  "font-eu-head": Fhm2d_type_format.fhm2d_all_nutexb,
 };
 
 export function workspaceContentExtractSpec(

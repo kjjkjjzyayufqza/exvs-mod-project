@@ -54,7 +54,10 @@
     "stamp_list": "stamp（左右两张图片包）→ 012list/stamp_list",
     "skill_list": "技能和图标包 → 012list/skill_list",
     "reward_image_list": "奖励物品和图片包 → 012list/ob_89407144",
-    "number_image_list": "按编号的图片包 → 012list/ob_1e21646b"
+    "number_image_list": "按编号的图片包 → 012list/ob_1e21646b",
+    "font_ac_common": "界面文字字体，em 24（图集、NUF 字形表、KERN）→ 009gui/font/ac_common",
+    "font_ac_tag": "界面大字字体，em 48（图集、NUF 字形表、KERN）→ 009gui/font/ac_tag",
+    "font_eu_head": "拉丁标题字体，em 100 → 009gui/font/eu_head"
   },
   "labels": {
     "sourceFolder": "源文件夹",
