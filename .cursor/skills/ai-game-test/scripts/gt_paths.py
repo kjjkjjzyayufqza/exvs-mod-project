@@ -27,11 +27,14 @@ IDA_EXE = Path(os.environ.get("IDA_EXE", r"C:\Program Files\IDA Professional 9.1
 IDA_DATABASE = GAME_ROOT / "vsac27_Release.exe.i64"
 IDA_BROKER_PORT = 13337
 
-# Local multi-client lab (gt_lab.py): instance folders lab/p1..p4 and the local HomeHost server build lab/homehost-v2
-# (the room service of the Home UI V1 clients; the older lab/homehost build answers their room requests with HTTP 405).
+# Local multi-client lab (gt_lab.py): instance folders lab/p1..p4 and the local HomeHost server folder lab/homehost
+# (the room service of the Home UI V1 clients). `lab-server start|run` and the game folder's "HomeHost (lab server)"
+# shortcut first copy a newer HOMEHOST_BUILD into it; the folder's Configurations and database stay.
 LAB_ROOT = GAME_ROOT / "lab"
-# EXVS2_LAB_HOMEHOST: another HomeHost build for the lab (same port: one at a time).
-HOMEHOST_DIR = Path(os.environ.get("EXVS2_LAB_HOMEHOST", str(LAB_ROOT / "homehost-v2")))
+# EXVS2_LAB_HOMEHOST: another HomeHost folder for the lab (same port: one at a time).
+HOMEHOST_DIR = Path(os.environ.get("EXVS2_LAB_HOMEHOST", str(LAB_ROOT / "homehost")))
+# The newest HomeHost: EXVS2-POC build-server-over.bat publishes Server-Over (HomeHost v2 since 2026-11-25) here.
+HOMEHOST_BUILD = Path(os.environ.get("EXVS2_HOMEHOST_BUILD", r"E:\research\EXVS2-POC\Server-Over\bin\Publish"))
 # EXVS2_LAB_BIN: a folder with hard links of the game executable and its DLLs plus another hook DLL build, so lab
 # clients run a new build while the user's own client keeps the installed bngrw.dll open (working directory stays
 # GAME_ROOT; Windows loads DLLs from the executable's folder first).
@@ -40,7 +43,6 @@ LAB_BIN = Path(os.environ["EXVS2_LAB_BIN"]) if os.environ.get("EXVS2_LAB_BIN") e
 ARTIFACTS = REPO_ROOT / "tmp" / "ai-game-test"
 SHOTS = ARTIFACTS / "shots"
 BACKUPS = ARTIFACTS / "backup"
-CONFIG_SNAPSHOT = ARTIFACTS / "config.ini.original"
-# The state file as it was (or the marker that there was none) when config.ini was snapshotted.
-STATE_SNAPSHOT = ARTIFACTS / "home_state.ini.original"
-STATE_ABSENT = ARTIFACTS / "home_state.ini.absent"
+# One copy of the user's own config.ini and home_state.ini, taken before this tool first changes either and never
+# replaced (user rule 2026-11-25: tests edit config.ini directly and leave it, the old file is backed up once).
+USER_CONFIG_BACKUP = BACKUPS / "user-config"

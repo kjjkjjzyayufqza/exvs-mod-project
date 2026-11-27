@@ -8,8 +8,7 @@ no copy of the game, no public server, the user's own client and `config.ini` un
 ```
 E:\OBHK0.3_v27\
   vsac27_Release.exe, data\, bngrw.dll     shared by every client (read-only for the lab)
-  lab\homehost-v2\                         HomeHost = Server-Over + the home patch v2 (rooms), published once (below)
-  lab\homehost\                            the older v1 build (no rooms: answers V1 room requests with HTTP 405)
+  lab\homehost\                            HomeHost = the EXVS2-POC Server-Over build (rooms), synced on start (below)
   lab\bin\                                 optional: hard links of the exe + DLLs and a new bngrw.dll (EXVS2_LAB_BIN)
   lab\homehost.log                         HomeHost output
   lab\p1 .. lab\p4\                        instance folders, ~3 MB each
@@ -38,8 +37,8 @@ logs `[Instance] folder ..., serial ..., bind ...` once.
 ## Shortcuts in the game folder (by hand)
 
 `vsac27_Release.exe - C2.lnk` / `- C3.lnk` / `- C4.lnk` start lab clients p2 / p3 / p4 (2026-11-16; C2 started the old
-`pcb2` folder before, original kept as `lab\C2-pcb2-original.lnk`). `HomeHost (lab server).lnk` starts the server
-minimized; start it first or the clients stop on 21-01. Clients started from a shortcut are lab clients for the tool
+`pcb2` folder before, original kept as `lab\C2-pcb2-original.lnk`). `HomeHost (lab server).lnk` runs `lab-server run`
+(newest build, then the server in a minimized console; 2026-11-25); start it first or the clients stop on 21-01. Clients started from a shortcut are lab clients for the tool
 too (`lab-press`, `lab-down` find them by their command line). For a controller on one of them: `lab-setup --controller N`.
 
 ## Commands
@@ -47,7 +46,7 @@ too (`lab-press`, `lab-down` find them by their command line). For a controller 
 | Command | Does |
 |---|---|
 | `lab-setup [--clients 4] [--reset] [--controller N]` | write the instance folders; `--reset` deletes them first (new cards, empty saves) |
-| `lab-server start` / `stop` | HomeHost alone (`lab-up` starts it when needed); start sets its STUN responder to every address with no fixed host (each PCB gets the host it reached HomeHost on: the folder stays usable for remote players) |
+| `lab-server start` / `stop` / `run` | HomeHost alone (`lab-up` starts it when needed; `run` = in this console, the shortcut's way); start and run first copy a newer Server-Over build in, then set its STUN responder to every address with no fixed host (each PCB gets the host it reached HomeHost on: the folder stays usable for remote players) |
 | `lab-up [--clients 2 \| 4 \| 1,3] [--card]` | HomeHost, then the clients, each pressed from the title to the mode select (HOME) in parallel (about 45 s) |
 | `lab-press N KEYS [--grep RE]` | a key script on client N, its new log events |
 | `lab-shot N [--out F]` | a screenshot of client N (background capture in background mode) |
@@ -73,7 +72,7 @@ Every walk starts and ends with its clients on HOME (any card).
 | `triad` | 1 | CPU BATTLE, Triad, machine / burst, course, stage, pause, メニューに戻る, back to HOME |
 | `tutorial` | 1 | CPU BATTLE -> tutorial, pause in SAMPLE PLAY, quit, back to HOME |
 | `solo` | 1 | the four above in order |
-| `custom` / `lan` | 2 | create a room, the other joins from the list, both pick from the room page, ready, はじめる, a battle to its time limit, both back in the room, both leave (`lan`: `lab-up --no-server`) |
+| `custom` / `lan` | 2 | create a room, the other joins from the list, both pick from the room page, ready (both warm up), the host's START -> CPU start question -> yes (はじめる), a battle to its time limit, both back in the room, both leave (`lan`: `lab-up --no-server`) |
 | `custom-fes` | 2 | `custom` with a fes rule set on ROOM SETTING (the third rule, SCORE BATTLE): the battle logs mode title kind 9 |
 | `custom-burst` | 2 | `custom` with +BURST X! ON (a flag on the normal rule, not a rule of the list): the room logs `rule 0 (native 0), flags 0x1` |
 | `custom-1on1` | 2 | `custom` in the 1on1 format (rule ONE, all costs, 120 s): the room logs `rule 7 (native 4), flags 0x0, 7200 frames`, the battle has the two players and no CPU (battle shot); after the battle both are back in the room as `waiting` (S-27) |
@@ -87,6 +86,8 @@ Every walk starts and ends with its clients on HOME (any card).
 | `search-cancel` | 4 | the stop-search race: p1..p3 wait, p4 joins the wait and p1 stops at once; 30 s without a battle on p2..p4 (no match around p1), then p1 searches again and the four play one battle |
 | `punch-cancel` | 4 | the four wait; p1 stops once its hole punch starts (`[Home] multiplayer: hole punch starts`): the others' punch fails and their search goes on, 30 s without a battle, then p1 searches again and the four play one battle. A punch between four ready clients takes ~4 s, so the stop lands only when the walk sees the line in time |
 | `team-split` | 4 | two TEAM rooms play one battle; on NEXT BATTLE p1 takes 次の対戦, the other three go to the menu: p1's team forms again in a new room (`the partner left`), 30 s without a battle, p1 stops |
+| `warmup-toast` | 3 | CUSTOM room, p2 ready -> warm-up battle; p3 joins and leaves the room: both room toasts over p2's battle (shots `toast_join` / `toast_leave`), p2 back to the room page by START -> yes, all leave (2026-11-24: passed as a scratch walk; as `warmup-toast` the toasts passed, the leave after the page's fade-in is waited for since) |
+| `next-battle` | 4 | one RANDOM (SINGLE) battle; p2..p4 to the menu, p1 takes 機体変更 on NEXT BATTLE: a frame right after must not be black (F14), p1 picks, its shuffle warm-up, START -> yes = waiting page with the search running, p1 stops (2026-11-24: passed up to the warm-up's START, finished by hand; START timing fixed since) |
 
 Frame rate matters: the walks were tuned at 55-60 fps; with the display at 1024x768 (2026-11-21) the lab runs at ~24 fps
 and fixed waits lose presses. That cap is the environment, not the DLL: a DLL from before the drop runs at the same
@@ -102,6 +103,14 @@ gives a client's audio peak (HOME's BGM at 100 %: mean peak about 0.45).
 
 Room events log one line each (`[Home] room N: event join|leave|drop|kick|host|..., node M`). Walk helpers beyond
 press / expect / step: `quiet` (a pattern must not appear for a while) and `kill` (end a client without a goodbye).
+
+Warm-up (EXVS2-POC HomeWarmup, 2026-11-24): every ready CUSTOM / LAN member (the host too since 2026-11-26: START in
+its warm-up asks `[Home] warmup: START asks the host whether the room's battle starts with CPUs` while the room may
+start with CPUs, else `... asks for the way back to the room page`; cursor on いいえ, `left,shoot` = yes),
+every RANDOM / RANK shuffle and a TEAM pair (one 2P co-op training) train while they match, on the GVS title scene's
+stage (`GVSMENU用ステージ（ルート）`); lines `[Home] warmup: the training is queued|section runs|training ends (...)|
+training is gone N ms after the match`. The `custom`, `shuffle` and `team` walks pass with it; room toasts show over a
+room member's warm-up battle (`[Home] room N: the room's toasts show over the warm-up battle`).
 
 Screen facts the walks rely on: the mode select's intro after a play's end takes no key for about 5 s (D is pressed
 again until the page line shows); TRAINING SETTING's START key only moves the cursor to the START button; NEXT BATTLE's
@@ -122,18 +131,23 @@ python gametest.py lab-log 1 --grep "match found|player placed"
 Team match needs four clients: two pair up as a team first (TEAM MATCH -> パートナー急募 or a room number), then the
 two teams match each other.
 
-## Building HomeHost (once, again after a server patch change)
+## HomeHost: one folder, always the newest build
 
-```bash
-ST=<scratch folder>; git -C E:/research/EXVS2-POC archive HEAD Server-Over WebUIOver | tar -x -C "$ST"
-cd "$ST" && git apply E:/research/EXVS2-POC/xDocs/HomeVersion_research/server-patch/server-over-home-matching-v2.patch
-printf '{ "sdk": { "version": "9.0.200", "rollForward": "latestFeature" } }\n' > global.json
-dotnet publish Server-Over/Server-Over.csproj -c Release -o E:/OBHK0.3_v27/lab/homehost-v2
-```
+HomeHost v2 lives in the POC's own `Server-Over` (merged 2026-11-25; the old scratch tree, `server-patch/*.patch` and
+`lab\homehost-v2` are gone). After a Server-Over change, build it once: `E:\research\EXVS2-POC\build-server-over.bat`
+(publishes to `Server-Over\bin\Publish`, `HOMEHOST_BUILD`; `Server-Over/global.json` selects the .NET 9 SDK, the
+Obfusk8 IL step runs in the build).
 
-The committed upstream source plus the one patch is the tested baseline (the POC working tree's Server-Over does not
-build). HomeHost listens on `0.0.0.0:28080` (Configurations/kestrel.json) and keeps its database in
-`lab\homehost-v2\ServerOver.db`. `EXVS2_LAB_HOMEHOST` points the lab at another build (one at a time: same port).
+`lab-server start`, `lab-up` and `lab-server run` compare `lab\homehost\Server-Over.exe` with the build (SHA-256) and
+copy a newer build in first; `lab\homehost\Configurations`, `ServerOver.db*`, `Logs` and `desync` stay (the repo's
+`server.json` has `StunConfig.Enabled` false; `configure_stun` writes the lab's STUN section on every start). A HomeHost
+that already runs an older build is refused (`lab-server stop`, start again).
+
+The game folder's `HomeHost (lab server).lnk` (by hand, for friends on other PCs too) runs
+`python gametest.py lab-server run`: sync, then HomeHost in that console window (minimized); closing the window stops
+it. Black-box check: `python test_homehost_v2.py --server-dir <publish folder>` in
+`xDocs/HomeVersion_research/server-patch/homehost-v2-tests` (51 tests). HomeHost listens on `0.0.0.0:28080`
+(Configurations/kestrel.json). `EXVS2_LAB_HOMEHOST` points the lab at another folder (one at a time: same port).
 
 ## Limits
 
@@ -144,6 +158,10 @@ build). HomeHost listens on `0.0.0.0:28080` (Configurations/kestrel.json) and ke
 - `fatal` shows a message box on the user's desktop: avoid starting a clashing client on purpose.
 - `lab-down --keep-server` while a room battle runs leaves that room in HomeHost's list for up to `BattleDropSeconds`
   (20 s since 2026-11-24, was 900 s): wait that long, or use plain `lab-down` (HomeHost restarts), before room walks.
+- VRAM (RTX 4070 12 GB, 2026-11-24): a lab client holds 1.5 GB on the menus and 2.4 GB in a battle; four clients ~7 GB.
+  The user games on the same PC (a 4-client walk overflowed the card while another game ran): check
+  `nvidia-smi --query-gpu=memory.used --format=csv` and the user's GPU apps first, run four clients only when the GPU
+  is free, `lab-down` right after.
 - Four 1.8 GB clients can leave the PC with ~2.5 GB free; Claude Code reaps an idle session's background walk at that
   point (2026-11-21, `team-split`). Two clients are safe. A four-client walk passed with the session kept busy
   (foreground waits on the log) and a guard that stops the walk and the lab below 1 GB free (lowest 1.9 GB).

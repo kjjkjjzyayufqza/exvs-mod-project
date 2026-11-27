@@ -71,7 +71,7 @@ A temporary copy was saved after changing only buffer2 to empty:
 - Buffer1 remained 26,496 bytes.
 - Buffer2 became zero length.
 - Temporary output:
-  `C:\Users\kjjkjj\AppData\Local\Temp\anti_L_no_buffer2.numshb`.
+  `%TEMP%\anti_L_no_buffer2.numshb`.
 
 ### Other samples
 

@@ -220,7 +220,7 @@ Startup/context commands:
 
 - Read `AGENTS.md`.
 - Read `.cursor/rules/custom-rules.mdc`.
-- Read `C:\Users\kjjkjj\.agents\skills\brainstorming\SKILL.md`.
+- Read `%USERPROFILE%\.agents\skills\brainstorming\SKILL.md`.
 - Searched `docs/` for MSC workspace, action rename, `0.c`, `2.c`, function-name, and related terms.
 - Re-read:
   - `docs/agent-sessions/msc-workspace-redesign/auto-rename-external-file-analysis.md`

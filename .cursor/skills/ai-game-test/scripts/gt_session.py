@@ -16,7 +16,7 @@ from dataclasses import dataclass
 import psutil
 from PIL import Image
 
-from gt_deploy import read_key, set_config, snapshot_config, zero_state_unit
+from gt_deploy import backup_config_once, read_key, set_config, zero_state_unit
 from gt_logs import PLAYER_PLACED, LogCursor, wait_for_first, wait_for_line, wait_for_regex
 from gt_mode import BACKGROUND, FocusGuard, current_mode, send_behind
 from gt_paths import CLIENT_LAUNCHER, GAME_EXE, GAME_ROOT, LM_EXE, LM_LAUNCHER, SHOTS
@@ -234,7 +234,7 @@ def lm_required() -> bool:
 
 def pin_grid_start() -> str:
     """LastUnit (the game saves the unit decided last) opens the machine grid on that unit; --ring paths count
-    from the default start, so it is zeroed (config-restore puts it back)."""
+    from the default start, so it is zeroed."""
     moved = [f"home.{key}=0" for key in GRID_START_KEYS if read_key("home", key) not in (None, "0")]
     done = set_config(moved) if moved else []
     state = zero_state_unit()
@@ -242,15 +242,15 @@ def pin_grid_start() -> str:
         done.append(state)
     if not done:
         return "machine grid opens on its default unit"
-    return f"for --ring paths: {', '.join(done)} (config-restore puts them back)"
+    return f"for --ring paths: {', '.join(done)}"
 
 
 def boot(card: bool = False, mode_select: bool = False) -> list[str]:
     """The LM if the config needs it, then a fresh client. Background mode keeps both off the user's desktop.
-    config.ini is snapshotted first: the hook DLL writes it during a run ([home] LastUnit on every decided machine,
-    the settings page), and `config-restore` puts the snapshot back."""
+    The user's config.ini and home_state.ini are backed up once before the first boot: the hook DLL writes
+    home_state.ini ([home] LastUnit on every decided machine) and config.ini from the settings page."""
     guard = FocusGuard()
-    snapshot_config()
+    backup_config_once()
     grid = pin_grid_start()
     lm = ensure_lm(guard) if lm_required() else "LM not needed: [home] Standalone"
     return [grid, lm, start_client(guard, card, mode_select)]

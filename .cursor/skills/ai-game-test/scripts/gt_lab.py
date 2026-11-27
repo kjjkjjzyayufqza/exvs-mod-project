@@ -3,7 +3,7 @@
 The game is not copied. Lab client N runs `<game>\\vsac27_Release.exe <game>\\lab\\pN`: the hook DLL reads config.ini,
 card.ini and the 27\\ save folder from that instance folder (it writes a new random card.ini there on the first boot)
 and stops at boot when another client already uses the folder, the Serial or the bind address. Every client sits on the
-loopback interface (bind address 127.0.0.N) and talks to HomeHost, the patched Server-Over published to lab\\homehost,
+loopback interface (bind address 127.0.0.N) and talks to HomeHost, the EXVS2-POC Server-Over build kept in lab\\homehost,
 on 127.0.0.1:28080 (HTTP) and 3478 / 3479 (STUN).
 
 The user's own client and config.ini are never changed: a lab config.ini is the user's config.ini with the overrides of
@@ -12,6 +12,7 @@ one; the keyboard only reaches the focused window; the tool drives them through 
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import shutil
@@ -27,7 +28,7 @@ import psutil
 
 from gt_logs import events, log_for_pid, read_text, wait_in
 from gt_mode import BACKGROUND, FocusGuard, current_mode, send_behind
-from gt_paths import CONFIG_FILE, GAME_EXE, GAME_ROOT, HOMEHOST_DIR, LAB_BIN, LAB_ROOT, PLUGIN_FILE
+from gt_paths import CONFIG_FILE, GAME_EXE, GAME_ROOT, HOMEHOST_BUILD, HOMEHOST_DIR, LAB_BIN, LAB_ROOT, PLUGIN_FILE
 from gt_remote import GameMemory, RemoteInput, lab_client_pids
 from gt_session import CLIENT_TIMEOUT, DETACHED, MODE_SELECT_MARK, STANDALONE_READY_MARK, press_through_title
 from gt_window import frame_source, game_window, process_windows, save_sheet
@@ -40,6 +41,9 @@ SERVER_HOST = "127.0.0.1"
 SERVER_PORT = 28080
 SERVER_CONFIG = HOMEHOST_DIR / "Configurations" / "server.json"
 SERVER_LOG = LAB_ROOT / "homehost.log"
+# The lab folder's own state, never replaced by a build sync (a first install takes the build's Configurations).
+SERVER_CONFIG_DIR = "Configurations"
+HASH_CHUNK = 1 << 20
 # The first start creates and migrates the SQLite database (lab\homehost\ServerOver.db).
 SERVER_TIMEOUT = 60.0
 SERVER_POLL = 0.5
@@ -188,8 +192,8 @@ def setup(count: int, reset: bool, controller: int | None, render_scale: int) ->
         client_dir(n)
     if controller is not None and controller not in clients:
         raise ValueError(f"--controller {controller} is not one of the clients 1..{count}")
-    if not (HOMEHOST_DIR / SERVER_EXE).exists():
-        raise FileNotFoundError(f"{HOMEHOST_DIR / SERVER_EXE} is missing: publish the patched Server-Over there "
+    if not (HOMEHOST_BUILD / SERVER_EXE).exists():
+        raise FileNotFoundError(f"{HOMEHOST_BUILD / SERVER_EXE} is missing: run EXVS2-POC build-server-over.bat "
                                 "(references/lab.md)")
     running = running_clients()
     busy = [f"p{n}" for n in clients if n in running]
@@ -244,14 +248,59 @@ def configure_stun() -> None:
     SERVER_CONFIG.write_text(json.dumps(config, indent=2, ensure_ascii=False) + "\n", encoding="utf-8-sig")
 
 
+def file_hash(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        while chunk := handle.read(HASH_CHUNK):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def build_is_installed() -> bool:
+    built = HOMEHOST_BUILD / SERVER_EXE
+    if not built.exists():
+        raise FileNotFoundError(f"{built} is missing: run EXVS2-POC build-server-over.bat (references/lab.md)")
+    installed = HOMEHOST_DIR / SERVER_EXE
+    return installed.exists() and file_hash(installed) == file_hash(built)
+
+
+def sync_server_build() -> str:
+    """Copies the newest HomeHost build (HOMEHOST_BUILD) into HOMEHOST_DIR; the folder's Configurations, database,
+    logs and desync reports stay (the build has none of the last three)."""
+    if build_is_installed():
+        return f"HomeHost build current ({HOMEHOST_BUILD})"
+    if server_pids():
+        raise RuntimeError(f"HomeHost runs from {HOMEHOST_DIR}: `lab-server stop` before its build is replaced")
+    first_install = not (HOMEHOST_DIR / SERVER_CONFIG_DIR).exists()
+    copied = 0
+    for source in HOMEHOST_BUILD.rglob("*"):
+        relative = source.relative_to(HOMEHOST_BUILD)
+        if source.is_dir() or (relative.parts[0] == SERVER_CONFIG_DIR and not first_install):
+            continue
+        target = HOMEHOST_DIR / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source, target)
+        copied += 1
+    built_at = time.strftime("%Y-%m-%d %H:%M", time.localtime((HOMEHOST_BUILD / SERVER_EXE).stat().st_mtime))
+    return f"HomeHost build {built_at} copied to {HOMEHOST_DIR} ({copied} files)"
+
+
+def running_server_check(pids: list[int]) -> str:
+    answer = rooms_answer()
+    if answer is None or not answer.startswith(ROOMS_ANSWER):
+        raise RuntimeError(f"HomeHost {pids} runs but {ROOMS_URL} does not answer: `lab-server stop`, see "
+                           f"{SERVER_LOG}")
+    if not build_is_installed():
+        raise RuntimeError(f"HomeHost {pids} runs an older build than {HOMEHOST_BUILD}: `lab-server stop`, then start "
+                           "it again")
+    return f"HomeHost already running ({pids[0]})"
+
+
 def server_up() -> str:
     pids = server_pids()
     if pids:
-        answer = rooms_answer()
-        if answer is None or not answer.startswith(ROOMS_ANSWER):
-            raise RuntimeError(f"HomeHost {pids} runs but {ROOMS_URL} does not answer: `lab-server stop`, see "
-                               f"{SERVER_LOG}")
-        return f"HomeHost already running ({pids[0]})"
+        return running_server_check(pids)
+    synced = sync_server_build()
     configure_stun()
     SERVER_LOG.parent.mkdir(parents=True, exist_ok=True)
     with SERVER_LOG.open("ab") as log:
@@ -264,10 +313,21 @@ def server_up() -> str:
         answer = rooms_answer()
         if answer is not None:
             if not answer.startswith(ROOMS_ANSWER):
-                raise RuntimeError(f"{ROOMS_URL} answered {answer[:60]!r}: this HomeHost lacks the home patch")
-            return f"HomeHost started ({process.pid}), {answer.splitlines()[0]}"
+                raise RuntimeError(f"{ROOMS_URL} answered {answer[:60]!r}: this HomeHost has no HomeHost v2 rooms")
+            return f"{synced}; HomeHost started ({process.pid}), {answer.splitlines()[0]}"
         time.sleep(SERVER_POLL)
     raise TimeoutError(f"HomeHost did not answer {ROOMS_URL} in {SERVER_TIMEOUT:.0f} s: see {SERVER_LOG}")
+
+
+def server_run() -> int:
+    """HomeHost in the foreground of this console (the game folder's "HomeHost (lab server)" shortcut): the newest
+    build, its output in the window; closing the window stops it."""
+    pids = server_pids()
+    if pids:
+        raise RuntimeError(f"HomeHost {pids} already runs from {HOMEHOST_DIR}: `lab-server stop` first")
+    print(sync_server_build(), flush=True)
+    configure_stun()
+    return subprocess.call([str(HOMEHOST_DIR / SERVER_EXE)], cwd=HOMEHOST_DIR)
 
 
 def server_down() -> list[str]:

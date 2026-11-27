@@ -421,9 +421,9 @@ resource label，那么单改 `2.c` 不能把 native 身份变成 `026gnbelt_003
 候选参数文件：
 
 ```text
-C:\Users\kjjkjj\AppData\Local\Temp\delta_kai_param_label_candidate\characterparam.bin
-C:\Users\kjjkjj\AppData\Local\Temp\delta_kai_param_label_candidate\armsparam.bin
-C:\Users\kjjkjj\AppData\Local\Temp\delta_kai_param_label_candidate\report.json
+%TEMP%\delta_kai_param_label_candidate\characterparam.bin
+%TEMP%\delta_kai_param_label_candidate\armsparam.bin
+%TEMP%\delta_kai_param_label_candidate\report.json
 ```
 
 这个候选没有改 entry id、ammo、reload、slot 绑定，只改 kind-7 label 指针，

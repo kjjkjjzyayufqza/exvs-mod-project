@@ -271,8 +271,8 @@ setting row saves and closes). Row 10 (`down` x9) is 愛用機: なし / 登録�
 machine decided last, after a play); saving it opens the machine grid on it from then on (log `[Home] favourite
 machine: unique id N`). From the top, `down` x14 reaches タイトルに戻る; `shoot` there asks 「タイトル画面に戻りますか？」
 (はい / いいえ, cursor on いいえ, 15 s countdown): `left,wait:500,shoot` = はい → title (log `[Home] quit to title`),
-`shoot` = いいえ → menu. A saved restart setting asks to restart (cursor いいえ). Saving writes config.ini: run
-`config-restore` afterwards.
+`shoot` = いいえ → menu. A saved restart setting asks to restart (cursor いいえ). Saving writes config.ini, which
+stays that way (tests do not restore config.ini; the user's file is backed up once in `tmp/ai-game-test/backup/user-config/`).
 
 Triad from the mode select (verified): `wait:3000,down,wait:800,shoot` -> machine select; `wait:6000,shoot`
 (unit) -> `wait:3000,shoot` (burst) -> `COURSE SELECT` shows about 10 s later (take a `shot` if unsure)

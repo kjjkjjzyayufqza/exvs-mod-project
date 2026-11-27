@@ -14,7 +14,7 @@
 ### Configuration applied
 - Installed MCP server into Cursor config:
   - Command: `npx -y install-mcp @hypothesi/tauri-mcp-server --client cursor --yes --oauth no`
-  - Updated file: `C:\Users\kjjkjj\.cursor\mcp.json`
+  - Updated file: `%USERPROFILE%\.cursor\mcp.json`
   - Added server entry `@hypothesi/tauri-mcp-server`.
 
 ### Project integration applied

@@ -269,10 +269,6 @@ def cmd_config_set(args: argparse.Namespace) -> None:
     print_lines(gt_deploy.set_config(args.items))
 
 
-def cmd_config_restore(_: argparse.Namespace) -> None:
-    print(gt_deploy.restore_config())
-
-
 # Named views of `camera`, as AzimuthDeg of the plugin's [follow_camera]: degrees around the unit
 # from its facing, 0 = in front of the unit looking at it, 180 = behind it, +90 = its left side
 # (the free camera's left key moves along (cos yaw, 0, -sin yaw); AI run 2026-11-06: walking
@@ -335,6 +331,8 @@ def cmd_lab_setup(args: argparse.Namespace) -> None:
 
 
 def cmd_lab_server(args: argparse.Namespace) -> None:
+    if args.action == "run":
+        sys.exit(gt_lab.server_run())
     print_lines([gt_lab.server_up()] if args.action == "start" else gt_lab.server_down() or ["HomeHost not running"])
 
 
@@ -456,9 +454,8 @@ def build_parser() -> argparse.ArgumentParser:
     audio.add_argument("--seconds", type=float, default=5.0, help="how long to sample (longer than --keys)")
     audio.add_argument("--keys", default="", help="key script played once sampling started")
 
-    config = command("config-set", cmd_config_set, "set config.ini keys, the first call snapshots the file")
+    config = command("config-set", cmd_config_set, "set config.ini keys directly (the user's file is backed up once)")
     config.add_argument("items", nargs="+", help="section.key=value")
-    command("config-restore", cmd_config_restore, "put the snapshotted config.ini back")
 
     camera = command("camera", cmd_camera, "plugin follow camera around a unit: off, front, back, left, right "
                                            "or an azimuth in degrees (live, no focus, input untouched)")
@@ -470,7 +467,7 @@ def build_parser() -> argparse.ArgumentParser:
     camera.add_argument("--slot", type=int, default=0, help="character depot slot (0 = 1P in training, the trace's slot 0)")
     camera.add_argument("--world", action="store_true", help="azimuth from world +Z instead of the unit's facing")
 
-    packs = command("deploy-packs", cmd_deploy_packs, "copy changed packs into the game mod folder, with backup")
+    packs = command("deploy-packs", cmd_deploy_packs, "copy changed packs into mod as plain .fhm2d, with backup")
     packs.add_argument("folder")
     packs.add_argument("--dry-run", action="store_true")
 
@@ -484,8 +481,9 @@ def build_parser() -> argparse.ArgumentParser:
     lab_setup.add_argument("--controller", type=int, help="the one lab client that reads the controllers")
     lab_setup.add_argument("--render-scale", type=int, choices=range(25, 101), default=gt_lab.DEFAULT_RENDER_SCALE,
                            metavar="25..100", help="3D render size in percent (UI stays 1080p); 100 = full quality")
-    command("lab-server", cmd_lab_server, "start or stop the local HomeHost server").add_argument(
-        "action", choices=["start", "stop"])
+    command("lab-server", cmd_lab_server,
+            "start or stop the local HomeHost server (`run` = in this console, newest build)").add_argument(
+        "action", choices=["start", "stop", "run"])
     lab_up = command("lab-up", cmd_lab_up, "start HomeHost and lab clients, press each to the mode select")
     lab_up.add_argument("--clients", default="2", help="`4` = p1..p4, `1,3` = p1 and p3")
     lab_up.add_argument("--card", action="store_true", help="enter with each client's card.ini instead of as guests")

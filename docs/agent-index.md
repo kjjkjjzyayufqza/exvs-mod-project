@@ -580,6 +580,7 @@ Current project rule entry points:
 - `exvs2-json` artifact isolation: `.cursor/rules/exvs2-json-artifacts.mdc`
 - `fhm2d_tool extract` artifact isolation: `.cursor/rules/fhm2d-extract-artifacts.mdc`
 - No release builds: `.cursor/rules/no-release-builds.mdc`
+- Mod packs come from `E:\XB\mod` (edit there, pack from there, deploy that pack): `.cursor/rules/xb-mod-source-of-truth.mdc`
 - Rust warnings: `.cursor/rules/rust-no-warnings.mdc`
 - English-only GitHub release notes: `.cursor/rules/release-notes-english.mdc`
 - MSC research cluster routing: `.cursor/rules/msc-research-index.mdc`
@@ -600,6 +601,9 @@ Project skills (domain):
 - Mission script slots, map, BGM, and win flags: `.cursor/skills/mission-script-msc/SKILL.md`
 - FHM2D stage pack/extract: `.cursor/skills/fhm2d-format/SKILL.md`
 - MBON / MB unit port to OB: `local-note/skills/mbon-unit-port/SKILL.md` (local only)
+- OB unit modding suite (full per-unit resource checklist, registration, model, motion, effects, params, script,
+  sound, images / kie-ai, native hooks, delivery): `local-note/skills/ob-unit-mod/SKILL.md` and its
+  `ob-unit-mod-*` sub-skills (local only)
 - Unit body_px registration, runtime selection and inherited equipment: `.cursor/skills/exvs-unit-body-px-pack/SKILL.md`
 - Coupled motion/body precedents and native vernier/dust: `.cursor/skills/msc-research-index/references/age2-phoenix-integration.md` and `references/vernier-dust.md` in that skill; reusable gates are `tools/check_fhm2d_structure.py` and `tools/check_vernier_bindings.py`.
 - Stage numatb color-only materials: `.cursor/skills/exvs-stage-numatb/SKILL.md`

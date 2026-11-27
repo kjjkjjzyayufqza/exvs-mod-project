@@ -22,12 +22,17 @@ everything below goes through one CLI, `scripts/gametest.py`. Background and des
    and this session did not start it, ask before any `up`, `down` or `battle --restart`.
 5. **Fix the batch, then test.** When the user reports many defects, fix them all first and do the
    full in-game pass last (user decision 2026-10-30); use single moves only to reproduce a crash.
-6. **Clean up** (section 9): stop what you started, restore `config.ini`, leave no test state behind.
+6. **Clean up** (section 9): stop what you started and leave no test process behind. `config.ini` is edited directly
+   and not restored (one backup of the user's file, section 4).
 7. **Privacy.** `config.ini` holds tokens: never print or quote it. Never read or report the title
    of the user's foreground window. Background frames contain the game window only.
 8. **Scope.** Over Boost (`vsac27_Release.exe`, `OBHK0.3_v27`) training mode only. No online play, no
    later revision. `E:\XB\mod` is the user's source tree: this skill only writes the install under
    `E:\OBHK0.3_v27`, always with a backup.
+9. **Debug hook DLL only** (user rule 2026-11-25, `.cursor/rules/game-test-environment.mdc`). Every test, yours or one
+   prepared for the user, runs on the Debug build of `bngrw.dll` and `plugins/`, and the game folder keeps it. The
+   protected Release DLL is only for builds handed to public users and needs the user's permission each time: it
+   denies this tool and kills IDA.
 
 ## 1. Setup (once per machine)
 
@@ -40,7 +45,7 @@ python gametest.py status
 Needs: Python 3.11+, the game in `E:\OBHK0.3_v27` (override with `EXVS2_GAME_ROOT`), the debug hook DLL
 deployed there (it exports the remote input buffer), and the network adapter named by
 `InterfaceName` in `config.ini` connected. Run everything from `scripts/`. Artifacts go to the
-gitignored `tmp/ai-game-test/` (`shots/`, `backup/`, `config.ini.original`, `mode.txt`).
+gitignored `tmp/ai-game-test/` (`shots/`, `backup/`, `backup/user-config/`, `mode.txt`).
 
 ## 2. The whole loop in one screen
 
@@ -56,7 +61,6 @@ python gametest.py reload
 python gametest.py sweep --only melee_n
 python gametest.py end-training
 python gametest.py down --all
-python gametest.py config-restore
 ```
 
 A boot takes about 50 s: the client runs alone (`[home] Standalone`, the default) and `up` presses
@@ -111,7 +115,7 @@ python gametest.py camera off                                                 # 
 
 Views: `front` 0, `back` 180, `left` 90, `right` -90 or any azimuth in degrees from the unit's
 facing (`--world`: from world +Z); `--slot` picks the depot slot (default 0 = 1P). The free camera
-(`hotkey freecam`) wins while it is on. `config-restore` removes the section with the rest.
+(`hotkey freecam`) wins while it is on. `camera off` turns the view off; the section stays in config.ini.
 
 The switch works at any time; a running game keeps running. Go foreground for: slow motion or pause
 to inspect a frame, free camera, or when the user asks to watch. Never minimize the game window in
@@ -122,9 +126,9 @@ background mode: Windows.Graphics.Capture delivers no frames for it. The game ke
 
 | What | Command | Notes |
 |---|---|---|
-| Test packs | `deploy-packs <folder> [--dry-run]` | Copies `*.fhm2d` that differ into `data\x64\mod` and `game_data_x64\` into `data\x64\`, backing up what it replaces |
+| Test packs | `deploy-packs <folder> [--dry-run]` | Copies each `0x<ID>.fhm2d` that differs from `data\x64\mod\0x<ID>.fhm2d` into `mod` as a plain pack, no encryption (user rule 2026-11-25; the Debug hook DLL reads plain packs). An encrypted `0x<ID>.vgsht2` sibling would win over the plain pack, so it is moved into the backup; `game_data_x64\` goes into `data\x64\`; everything replaced is backed up. Development never uses `data\x64\mod-dev` (user rule 2026-11-27; the old folder is `mod-dev-bak`): the loader reads it before `mod`, so `deploy-packs` stops while one exists. The folder holds packs built from `E:\XB\mod` (rule `xb-mod-source-of-truth.mdc`: edit E:\XB\mod, `xbmod_sync.py pack`, then deploy); never a pack built from the game's own copy or a staging folder, whose shared tables (character list, sound tables, raw path ids) are older than E:\XB\mod's |
 | Hook plugin | `deploy-plugin <dll>` | The running game reloads it, but a new build **goes live after the current battle**: run `reload`, check the log for the new generation, `battle --restart` if it does not appear |
-| Config keys | `config-set section.key=value ...` | First call snapshots `config.ini`; undo with `config-restore`. A missing key (the `[home]` keys are often absent = default) or section is added |
+| Config keys | `config-set section.key=value ...` | Edits `config.ini` directly and nothing restores it (user rule 2026-11-25). Before the tool's first change ever, the user's `config.ini` and `home_state.ini` are copied once to `tmp/ai-game-test/backup/user-config/`; that copy is never replaced. A missing key (the `[home]` keys are often absent = default) or section is added |
 
 Useful keys, all optional: `training.InfiniteHealth=true`, `training.InfiniteBoost=true`.
 `Player1UnitId` does **not** choose the 1P unit: use `--ring`. Never set `lmemu.Enabled=true`.
@@ -143,15 +147,21 @@ After it returns, **open `tmp/ai-game-test/shots/training_setting.jpg`** and che
 1P unit and stage. `--expect-unit` also compares the unit id the log reports. Screens, cursors and
 how to find a unit's ring path: `references/screens-and-input.md`.
 
-Paths in use: Extreme Gundam Mk-II 900000006 = `--ring left,left,down` (RESHAPE series).
+Paths in use (2026-11-25, measured with `shot` on a grid that opened on the new-units column, Strike Freedom): Extreme
+Gundam Mk-II 900000006 = `--ring left,left`, NZ-999 Neo Zeong (Force) 900000007 = `--ring left,left,down` (RESHAPE
+series: Mk-II on top, NZ second). The same day `battle --restart --ring left,left,down,down` reached 7003001, so the
+grid of a fresh boot may open elsewhere: take a `shot` after the grid opens before trusting a path.
 Gundam AGE-2 33002001 = `right` ×51 then `down` (AGE series: AGE-3 on top, AGE-2 second).
+Stark Jegan 15013001 (2026-11-28, grid opening on the 新機体 column): `right` ×53 then `down` (last UC column:
+Jesta on top, Stark Jegan below). Ring moves need about 1.25 s each (`right,wait:1250,...`): at 300 ms most
+presses are dropped. `right` from the opening column walks the series in display order (RX first); `left`
+reaches SRW DD, RESHAPE and the NPC pages.
 On 2026-11-14 `left,left,down` reached 900000007 (NZ-999 Neo Zeong (Force)): check the Mk-II path with `shot`
 before relying on it.
 
 Paths count from the default grid start. The hook DLL opens the grid on `[home] FavoriteUnit` or on the unit
 decided last (`LastUnit` of `home_state.ini` beside config.ini, saved by the game while `RememberLastUnit` is on;
-builds before 2026-11-21 kept it in config.ini and the DLL migrates it), so `up` sets both to 0 for the test
-session; `config-restore` puts the user's config.ini and home_state.ini back.
+builds before 2026-11-21 kept it in config.ini and the DLL migrates it), so `up` sets both to 0.
 
 ## 6. Exercising moves
 
@@ -227,13 +237,11 @@ One variable per build (`docs/msc-research/msc-evidence-grade-and-ingame-audit-p
 
 ```powershell
 python gametest.py down --all      # only what this session started
-python gametest.py config-restore
 python gametest.py mode background
 ```
 
-`up` snapshots `config.ini` and `home_state.ini` before it boots: the hook DLL writes them during a run (LastUnit to
-home_state.ini on every decided machine, settings page saves to config.ini), so `config-restore` is needed after every
-run, not only after `config-set`.
+`config.ini`, `home_state.ini` and the Debug hook DLL stay as the tests left them (user rules 2026-11-25): no restore
+step. The user's own files are in `tmp/ai-game-test/backup/user-config/` (copied once).
 
 Report what was run: unit, stage, log file name, moves, what was seen, what was not tested. An AI run
 is real in-game evidence for "it loads, fires, does not crash, this is on screen". Feel, balance
@@ -246,7 +254,8 @@ For MSC claims follow `.cursor/skills/msc-ingame-audit/SKILL.md` (H / P / F befo
 server, each driven by its own pid: `lab-setup`, `lab-up --clients 4`, `lab-press N KEYS`, `lab-shot N`,
 `lab-log N`, `lab-status`, `lab-down`. Lab clients never touch the user's client or `config.ini`, and the
 single-client commands (`up`, `press`, `log`, `down`, ...) never pick a lab client. `lab-walk <name>` runs a scripted
-home flow (menus, training, training-format, triad, tutorial, solo, custom, lan, coop, coop-training, shuffle, team) with a log line
+home flow (menus, training, training-format, triad, tutorial, solo, custom, lan, coop, coop-training, shuffle, team,
+warmup-toast, next-battle) with a log line
 proving every step: use it for regressions instead of hand-made key scripts.
 
 ## 10. When something goes wrong

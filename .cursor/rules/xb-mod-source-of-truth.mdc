@@ -1,0 +1,65 @@
+---
+description: E:\XB\mod is the single source of every modded pack - edit there, pack from there into the game mod folder as plain .fhm2d, never edit or deploy the game copy directly
+alwaysApply: true
+---
+
+# E:\XB\mod is the source of every pack
+
+User rule (2026-11-27): "确保源头是更新E:\XB\mod，打包也是打包E:\XB\mod到游戏mod文件夹fhm2d，否则会不同步".
+
+Why: agents deployed packs straight into `E:\OBHK0.3_v27\data\x64\mod` (built from the game's live copy or from a
+staging folder). On 2026-11-27 the census found 49 packs written after the VGS4 migration with no matching source in
+E:\XB\mod (unit packs, select images, shared tables), and E:\XB\mod's character_list .json lacked a row its .bin had.
+Any later rebuild from E:\XB\mod would have silently reverted that work (the Perfect Gundam card regression of
+2026-11-22 was exactly this).
+
+## The flow
+
+1. **Edit E:\XB\mod.** Change the unpacked files of the pack (folder + `<name>_structure.json`), or add a new pack
+   folder there. Tool outputs (unit port pipelines, `build_unit_ui.py`, `unit_select_info.py`, table builders) write
+   into E:\XB\mod, never into the game folder. Copy a file to `E:\XB\mod\_backup_<date>_<reason>\` before changing it.
+2. **Pack from E:\XB\mod** with the repo packer (`xbmod_sync.py pack`, which uses `build_model_pack.pack_to`:
+   packs and reads back every tree position). A packed `.fhm2d` kept in E:\XB\mod (`001stage`) is used as is.
+3. **Deploy the packed `.fhm2d`** with `gametest.py deploy-packs <dir>`: a plain `0x<HASH>.fhm2d` in
+   `data\x64\mod`, the same-id `.vgsht2` moved to the backup (rule `game-test-environment.mdc`).
+4. **Check** `xbmod_sync.py compare <hash>...`: every pack you deployed is `equal` to its E:\XB\mod source.
+
+## Before editing a shared table
+
+Shared tables (character_list, cost / HP `041cpm\for_outgame`, the card pack `009gui\ms_ms_s`, `090sound`,
+`raw_path_id`, ...) are edited by several workflows. Run `xbmod_sync.py compare <hash>` first:
+
+- `equal`: edit E:\XB\mod.
+- `differs`: find out which side is newer before touching either. The game side is newer only when someone broke
+  this rule; bring that work into E:\XB\mod first, then edit: `xbmod_sync.py refresh <hash>` when the trees have one
+  shape (changed files backed up), else install the staged pack the game got (`XbMod.install`, backups too). Check the
+  game copy is really newer first (for example a superset of the rows). Never overwrite a side you have not read.
+- `no source`: import the game pack into E:\XB\mod at the folder its kind uses (`xbmod_sync.py import`), then edit.
+
+A table with a companion file (`012list\character_list\character_list.json` beside the `.bin`) changes in both.
+
+## Where packs live in E:\XB\mod
+
+Follow the existing layout (`E:\XB\mod\README.md`): unit packs by resource name (`002chara`, `003motion`, `006effect`,
+`040msc`, `041cpm`, `090sound`), select images `009gui\image\ms\<role>\<role>_<unit id>`, pilot images
+`009gui\image\pilot\<role>\...`, tracker `009gui\ms_tracker_<unit id>`, LMB pilot packs `009gui\flash\pilot\...`.
+
+## Exceptions and limits
+
+- MSC: the user packs `2.dscex` / Msc packs (`feedback-never-repack-msc`); agents stop at the static gates. The source
+  of an Msc pack still belongs in `040msc`.
+- The game folder's own data (OBHK packs unchanged since the install, about 3400 in `mod`) has no source here and is
+  never rewritten.
+- Writing E:\XB\mod is part of this flow; deploying to the game still needs the user's OK when the user is testing.
+
+## Tool
+
+`local-note/skills/ob-unit-mod-delivery/tools/xbmod_sync.py` (local only): `compare`, `import`, `import-plan`,
+`refresh`, `pack`, `census --since <date>` (every game pack changed since a date, classified equal / differs / no
+source); class `XbMod` (guard, backup, install a staged pack) for tools that edit E:\XB\mod.
+
+A unit's cost / HP is two files, changed together (user rule 2026-11-28): its characterparam (every `ORDER_n`) and
+its row of the cost table member 0 (pack 0xFF832E7F); `ob-unit-mod-registration` "Machine-select information".
+
+Related: `.cursor/rules/game-test-environment.mdc`, `.cursor/skills/ai-game-test/SKILL.md` section 4,
+`local-note/skills/ob-unit-mod-delivery/SKILL.md`.

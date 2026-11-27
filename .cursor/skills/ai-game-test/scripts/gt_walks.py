@@ -17,9 +17,11 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
+import numpy as np
 import psutil
 import win32con
 import win32gui
+from PIL import Image
 
 import gt_lab
 from gt_logs import MACHINE_SELECT_MARK, log_for_pid, read_text
@@ -553,6 +555,11 @@ def room_host_drop(walk: Walk) -> None:
 BATTLE_FAILED = r"\[Home\] room {room}: battle (\d+) (?:given up \((\w+)\)|cancelled by the host: reason (\w+))"
 SEARCH_STOPPED = r"\[Home\] room {room}: the search stopped, the room page comes back"
 BATTLE_STARTS = r"\[Home\] room {room}: battle (\d+) starts"
+# EXVS2-POC HomeWarmup: a ready room member (the host too) trains while it waits; START asks a question.
+WARMUP_RUNS = r"\[Home\] warmup: the training section runs"
+WARMUP_TOASTS = r"\[Home\] room \d+: the room's toasts show over the warm-up battle"
+WARMUP_ASK_START = r"\[Home\] warmup: START asks the host whether the room's battle starts with CPUs"
+WARMUP_ASK_RETURN = r"\[Home\] warmup: START asks for the way back to the room page"
 ROOM_FAIL_TIMEOUT = 60.0
 
 
@@ -573,7 +580,8 @@ def room_failed_back_to_room(walk: Walk, n: int, room: str) -> None:
     walk.note(f"p{n} battle {failed[1]} failed: {failed[2] or failed[3]}")
     walk.expect(n, SEARCH_STOPPED.format(room=room), f"p{n} the search stopped")
     walk.expect(n, rf"\[Home\] room {room}: the room page", f"p{n} back on the room page")
-    walk.press(n, "wait:2000", "the popup opens")
+    # A failed hole punch's notice waits 4 s for a relayed battle (EXVS2-POC HomeRoomLobby kPunchNoticeDelayMs).
+    walk.press(n, "wait:6000", "the popup opens")
     walk.shot(n, "room_battle_failed_popup")
     walk.press(n, "shoot,wait:1500", "the popup closes")
     walk.quiet(n, BATTLE_STARTS.format(room=room), f"p{n} no battle starts afterwards", 10)
@@ -635,10 +643,13 @@ def room_play(walk: Walk, room: str, menu: str, kind: str = "") -> None:
     walk.shot(2, "room_page_member")
     room_pick(walk, 1)
     room_pick(walk, 2)
-    walk.shot(1, "room_page_ready")
-    # The host's はじめる sits under 出撃する once every member is ready.
-    walk.step(1, "wait:2000,down,wait:500,shoot", rf"\[Home\] room {room}: battle \d+ starts", "p1 はじめる",
-              timeout=60)
+    # The host warms up once ready like every member (EXVS2-POC 2026-11-26); its はじめる with CPUs is the warm-up's
+    # START question (cursor on いいえ) while another member is ready.
+    walk.expect(1, WARMUP_RUNS, "p1 (host) warm-up section runs", timeout=60)
+    walk.expect(1, BATTLE_HUD, "p1 warm-up battle HUD", timeout=90)
+    walk.step(1, "wait:2500,start,wait:1500", WARMUP_ASK_START, "p1 START: the CPU start question")
+    walk.shot(1, "warmup_start_question")
+    walk.step(1, "left,wait:600,shoot", rf"\[Home\] room {room}: battle \d+ starts", "p1 yes: はじめる", timeout=60)
     walk.expect(2, rf"\[Home\] room {room}: battle \d+ starts", "p2 in the same battle")
     if kind:
         # The line names the battle's matching room, not the HomeHost room number.
@@ -983,6 +994,90 @@ def solo(walk: Walk) -> None:
         part(walk)
 
 
+def warmup_toast(walk: Walk) -> None:
+    """The room's toasts over a warm-up battle (EXVS2-POC HomeWarmup + training.lm /RoomToast_mc): p1 creates a CUSTOM
+    room, p2 joins, both pick, both are ready and warm up (the host too); p3 joins the room and leaves it again: both
+    toasts show over p2's battle (shots). p2 and then p1 go back to the room page (START -> yes), all leave."""
+    room = room_open(walk, "CUSTOM MATCH", TO_CUSTOM)
+    walk.step(2, "shoot", rf"\[Home\] room entry: join room {room}", "p2 joins the listed room")
+    walk.expect(2, rf"\[Home\] room {room}: the room page", "p2 on the room page")
+    room_pick(walk, 1)
+    room_pick(walk, 2)
+    walk.expect(2, WARMUP_RUNS, "p2 warm-up section runs")
+    walk.expect(2, WARMUP_TOASTS, "p2 binds the room's toasts to its battle HUD", timeout=60)
+    walk.expect(2, BATTLE_HUD, "p2 warm-up battle HUD", timeout=90)
+    walk.step(3, HOME_FIRST + ",right,wait:400,shoot,wait:2500", DECK.format(page="ONLINE BATTLE"), "p3 HOME -> ONLINE")
+    walk.step(3, TO_CUSTOM, DECK.format(page="CUSTOM MATCH"), "p3 ONLINE -> CUSTOM MATCH")
+    walk.press(3, "right,wait:500,shoot,wait:4000", "p3 room search -> room list")
+    walk.step(3, "shoot", rf"\[Home\] room entry: join room {room}", "p3 joins the listed room")
+    walk.expect(2, rf"\[Home\] room {room}: event join, node", "p2 hears the join")
+    walk.press(2, "wait:700", "the toast slides in")
+    walk.shot(2, "toast_join")
+    walk.expect(3, rf"\[Home\] room {room}: the room page", "p3 on the room page")
+    leave_room(walk, 3, room, "CUSTOM MATCH")
+    walk.expect(2, rf"\[Home\] room {room}: event leave, node", "p2 hears the leave")
+    walk.press(2, "wait:700", "the leave toast slides in")
+    walk.shot(2, "toast_leave")
+    walk.fps(2, 6, "warm-up battle with toasts (p2)")
+    walk.press(2, "start,wait:1500", "p2 START")
+    walk.step(2, "left,wait:600,shoot", r"\[Home\] warmup: the training ends \(back to the room page\)", "yes")
+    walk.expect(2, rf"\[Home\] room {room}: the room page", "p2 on the room page again", timeout=60)
+    # The page fades in after the warm-up: a leave pressed meanwhile opens its question too late for the walk's answer.
+    walk.press(2, "wait:2500", "the room page fades in")
+    leave_room(walk, 2, room, "CUSTOM MATCH")
+    # The host alone is ready now: its START asks for the way back, not the CPU start.
+    walk.step(1, "start,wait:1500", WARMUP_ASK_RETURN, "p1 (host) START: the way back question")
+    walk.step(1, "left,wait:600,shoot", r"\[Home\] warmup: the training ends \(back to the room page\)", "p1 yes")
+    walk.expect(1, rf"\[Home\] room {room}: the room page", "p1 on the room page again", timeout=60)
+    walk.press(1, "wait:2500", "the room page fades in")
+    leave_room(walk, 1, room, "CUSTOM MATCH")
+
+
+# The mean luma below which a frame counts as black (E's ux_probe uses the same line).
+BLACK_LUMA = 6.0
+
+
+def mean_luma(path: Path) -> float:
+    with Image.open(path) as image:
+        return float(np.asarray(image.convert("L"), dtype=np.float32).mean())
+
+
+def next_battle(walk: Walk) -> None:
+    """NEXT BATTLE's background and its machine change (ux-review F14), the shuffle warm-up's way back: four players, one
+    RANDOM MATCH (SINGLE) battle; p2..p4 go to the menu, p1 changes its machine (a frame shortly after must not be black),
+    picks, warms up, START -> yes opens the waiting page with the search still running, then stops searching."""
+    for n in (1, 2, 3, 4):
+        shuffle_wait(walk, n)
+    for n in (1, 2, 3, 4):
+        walk.expect(n, BATTLE_HUD, f"p{n} in the shuffle battle", timeout=150)
+    for n in (1, 2, 3, 4):
+        walk.expect(n, NEXT_BATTLE, f"p{n} NEXT BATTLE", timeout=ONLINE_BATTLE_END)
+    walk.press(1, "wait:2500", "NEXT BATTLE fades in")
+    walk.shot(1, "next_battle_page")
+    for n in (2, 3, 4):
+        walk.step(n, "wait:1500,switch,wait:600,shoot", PLAY_ENDS, f"p{n} D, back to the menu")
+    walk.step(1, "right,wait:600,shoot", r"\[Home\] multiplayer: machine select, then the next opponent", "p1 change machine",
+              timeout=30)
+    luma = mean_luma(walk.shot(1, "next_change_unit"))
+    walk.note(f"p1 after the machine change: mean luma {luma:.1f}")
+    if luma < BLACK_LUMA:
+        raise RuntimeError(f"p1's screen is black after the machine change (mean luma {luma:.1f})")
+    walk.expect(1, MACHINE_SELECT, "p1 machine select", timeout=30)
+    walk.step(1, "wait:2000,shoot,wait:3000,shoot,wait:5000,shoot", WARMUP_RUNS, "p1 machine, burst, stage -> warm-up",
+              timeout=90)
+    walk.expect(1, BATTLE_HUD, "p1 warm-up battle", timeout=90)
+    # The way back is offered once the fight runs (HomeWarmup: START is read in the fight phase only).
+    walk.press(1, f"wait:{BATTLE_INPUT_DELAY_MS},start,wait:1500", "p1 START")
+    walk.step(1, "left,wait:600,shoot", r"\[Home\] warmup: the training ends \(back to the room page\)", "yes")
+    walk.expect(1, r"\[Home\] warmup: the training section ends \(no partner, the search goes on\)", "the search goes on",
+                timeout=60)
+    walk.expect(1, r"\[Home\] warmup: the training is gone, the waiting page opens", "p1 waiting page", timeout=60)
+    walk.step(1, "wait:2500," + STOP_SEARCH, STOPPED, "p1 stops searching")
+    for n in (1, 2, 3, 4):
+        walk.expect(n, DECK.format(page="ONLINE BATTLE"), f"p{n} back on ONLINE BATTLE", timeout=60)
+        back_home(walk, n, "ONLINE BATTLE")
+
+
 WALKS: dict[str, tuple[int, Callable[[Walk], None]]] = {
     "menus": (1, menus),
     "training": (1, training),
@@ -1002,6 +1097,7 @@ WALKS: dict[str, tuple[int, Callable[[Walk], None]]] = {
     "room-entry-fail": (2, room_start_fail("assignment")),
     "room-punch-fail": (2, room_start_fail("punch")),
     "room-battle-kill-rejoin": (2, room_battle_kill_rejoin),
+    "warmup-toast": (3, warmup_toast),
     "lan": (2, lan),
     "coop": (2, coop),
     "coop-training": (2, coop_training),
@@ -1010,6 +1106,7 @@ WALKS: dict[str, tuple[int, Callable[[Walk], None]]] = {
     "punch-cancel": (4, punch_cancel),
     "team": (4, team),
     "team-split": (4, team_split),
+    "next-battle": (4, next_battle),
 }
 
 

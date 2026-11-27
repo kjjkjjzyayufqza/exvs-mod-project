@@ -1,0 +1,42 @@
+---
+description: Game test environment rules - Debug hook DLL only, config.ini edited directly with one backup, plain .fhm2d packs in mod, Vita3K Force start-up keys
+alwaysApply: true
+---
+
+# Game test environment
+
+User rules (2026-11-25), written after one unattended night lost hours to test-environment work.
+
+## Debug hook DLL only
+
+- Every in-game test, whether the agent runs it or prepares it for the user, runs on the Debug build of the hook DLL
+  (`bngrw.dll` and `plugins/` in `E:\OBHK0.3_v27`). The game folder keeps the Debug build; there is no swap back.
+- Do not build, deploy or test with the protected Release DLL. It exists only for builds handed to public users, and
+  each such build needs the user's explicit permission first. No Release build to "also check" a change.
+- Why: the protected Release denies the test tool (OpenProcess fails, `down` cannot stop it), kills IDA through its
+  anti-capture, forces IDA databases to be repacked, and needs a full rebuild per change.
+
+## config.ini
+
+- Tests edit `E:\OBHK0.3_v27\config.ini` directly and leave it as it is; there is no restore step.
+- The user's own `config.ini` and `home_state.ini` are copied once, before the tool's first change, to
+  `tmp/ai-game-test/backup/user-config/`. That copy is never replaced.
+
+## Packs
+
+- Test packs go into `data\x64\mod` as plain `0x<ID>.fhm2d`; no VGS4 encryption, no `mod-dev` folder.
+- Development never uses `data\x64\mod-dev` (user rule 2026-11-27): the folder was renamed `mod-dev-bak` (4300 packs,
+  each the same name and size as the one in `mod`). Do not recreate it, rename it back or copy packs into it; pack the
+  change as `.fhm2d` and test it from `mod`.
+- A same-id `0x<ID>.vgsht2` wins over the plain pack, so it is moved into a backup (never deleted).
+- `gametest.py deploy-packs` does both and stops when a `mod-dev` folder exists (the loader reads it before `mod`,
+  EXVS2-POC `fhm2dFileHook.cpp`).
+- Every pack deployed this way is packed from its `E:\XB\mod` source; the game copy is never edited or built from
+  directly (user rule 2026-11-27, `.cursor/rules/xb-mod-source-of-truth.mdc`).
+
+## Force in Vita3K (reference captures)
+
+- The window is not hung after the intro movie (`movie/demo.usm`): keep pressing K (cross) and Enter (start) until the
+  title and menus appear (`local-note/emu-drive/emu_drive.py`, profile `force`).
+
+Related: `.cursor/skills/ai-game-test/SKILL.md` sections 0, 4 and 9; `.cursor/rules/no-release-builds.mdc` (cargo / npm).

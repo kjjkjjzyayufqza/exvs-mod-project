@@ -915,6 +915,10 @@ fn divided_by_scale(points: Vec<f32>, scale_curve: &Curve, clamped: &mut bool, n
 /// is used by no shipped effect and left the background untouched in game (user in-game test
 /// 2026-10-31: the Extreme Gundam Mk-II sword body, a subtractive model, was missing), so the
 /// result is drawn as dst·(1 - α) + C·α, which equals dst - s·a at dst = SUBTRACT_REFERENCE.
+/// The preset itself is a real per-channel subtract (IDA 2026-11-25: `sub_140085A50` preset 3 =
+/// src SRC_ALPHA, dst ONE, op 2; `sub_140087530` maps op 2 through `dword_141AA7D18` to
+/// D3D11_BLEND_OP_REV_SUBTRACT), so the missing result points at the effect target the preset
+/// draws into, not at the blend; no OB preset multiplies the destination by a colour either.
 fn subtract_emulation(subtracted: [f32; 3]) -> ([f32; 3], f32) {
     let strongest = subtracted.into_iter().fold(0.0f32, f32::max);
     if strongest <= 0.0 {

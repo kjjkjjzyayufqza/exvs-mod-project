@@ -17,7 +17,7 @@ screen capture on its own.
 
 ```
 status  mode  up  down  battle  press  burst  shot  sweep  trace  peek  log  crash  ida
-deploy-packs  deploy-plugin  config-set  config-restore  hotkey
+deploy-packs  deploy-plugin  config-set  hotkey
 ```
 
 | Module | Job |
