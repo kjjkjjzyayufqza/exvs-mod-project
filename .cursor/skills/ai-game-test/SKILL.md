@@ -77,7 +77,9 @@ Prove steps with log lines; take a `shot` only when a step times out.
 
 **Do not restart the game to see a new pack.** While a battle runs, `reload` rebuilds it in about 10 s
 (Start, Start, confirm on `設定反映`) and the new battle reads the packs again. Use `battle --restart`
-only for the first battle, after a crash, or when the unit or stage has to change.
+only for the first battle, after a crash, or when the unit or stage has to change. Give the shell
+timeout room (300 s): a `reload` killed between its presses leaves the game on the pause page, the
+battle frozen and the next `reload` lost (2026-11-28, a 60 s timeout); recover with `battle --restart`.
 
 The EX burst gauge starts empty. Before testing awakening or a burst attack run `reload --ex-full`
 once (EX burst gauge 100 %, kept by later reloads); other rows of that page: `reload --settings`
@@ -180,6 +182,7 @@ reader. For one move at your own timing:
 python gametest.py burst --keys "shoot+jump" --frames 9 --gap 160 --tile 640
 python gametest.py press "up+melee,wait:400,melee"
 python gametest.py trace "shoot+melee" --seconds 5     # positions and yaw of hook tasks over time
+python gametest.py pose "left:1400,wait:500,shoot"    # 1P's distance / facing to the CPU while keys play
 ```
 
 Key script: `a+b` together, `,` next step, `key:300` hold 300 ms, `wait:500` pause. Names: `up down
@@ -198,6 +201,7 @@ Every key command ends with the new event lines of the log and `game: running` o
 | Did it fire, which class, which bullet row | event lines `[ProjectileHook] <class> fill: row 0x<hash> task=<addr>` |
 | Did it look right | the contact sheet |
 | Does it move and live | `trace`: position and yaw (atan2 of forward x, z, degrees) per sample; a task that stops changing has ended or stands still; yaw shows where it faces (shots that miss) |
+| Where a unit faces, how far the enemy is | `pose "<keys>" [--slot 0 --target 1]`: distance, height and `target off` (degrees from the unit's facing to the other unit) before and while the keys play, read from the battle unit depot; settles turn / aim questions a frame from behind cannot (2026-11-28: NZ's main shot, 0.0 deg off after the snap) |
 | Field values of a live object | `peek <addr> 4C0:16`; read while it lives, freed tasks hold garbage |
 | Battle unit tasks | `status` prints slot, class and task address |
 | Did a sound play, how loud | `audio --seconds 5 [--keys "<script>"]`: mean / max peak of the game's own Windows audio session (after every in-game volume), 0.0000 = silent; compare a before and an after run of the same screen |

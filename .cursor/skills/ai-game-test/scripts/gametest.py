@@ -36,6 +36,13 @@ LARGE_TILE = 960
 TASK_FORWARD_OFFSET = 0x4B0
 TASK_POSITION_OFFSET = 0x4C0
 TRACE_TASK = re.compile(r"CUnitManipulator(\w+?) fill: row (0x[0-9A-F]+) task=([0-9A-F]+)")
+# Battle unit depot (EXVS2-POC game/gizmo/GizmoNativeLayout.h): the battle manager global holds the
+# depot pointer at +0x2BF10; character slots {task, generation} start at depot + 8 + 216, 16 bytes apart.
+IMAGE_BASE = 0x140000000
+BATTLE_MANAGER_GLOBAL = 0x1421158A0
+UNIT_DEPOT_OFFSET = 0x2BF10
+CHARACTER_SLOTS_OFFSET = 8 + 216
+CHARACTER_SLOT_STRIDE = 16
 
 
 def shot_path(name: str | None) -> Path:
@@ -216,6 +223,56 @@ def cmd_trace(args: argparse.Namespace) -> None:
     cursor = gt_logs.LogCursor()
     RemoteInput(memory).play(args.keys, hold_ms=args.hold)
     print("tasks followed:", follow_tasks(memory, cursor, args.seconds, args.sample))
+    print("game:", game_alive())
+
+
+def read_qword(memory: GameMemory, address: int) -> int:
+    raw = memory.read(address, 8)
+    if raw is None or len(raw) != 8:
+        raise SystemExit(f"cannot read the game's memory at {address:#x}")
+    return struct.unpack("<Q", raw)[0]
+
+
+def unit_task(memory: GameMemory, slot: int) -> int:
+    manager = read_qword(memory, memory.module_base(GAME_EXE) + BATTLE_MANAGER_GLOBAL - IMAGE_BASE)
+    depot = read_qword(memory, manager + UNIT_DEPOT_OFFSET)
+    task = read_qword(memory, depot + CHARACTER_SLOTS_OFFSET + slot * CHARACTER_SLOT_STRIDE)
+    if not task:
+        raise SystemExit(f"battle slot {slot} holds no unit")
+    return task
+
+
+def unit_pose(memory: GameMemory, task: int) -> tuple[float, float, float, float]:
+    """x, y, z and yaw (degrees, atan2 of forward x, z) of a battle task."""
+    forward_x, _, forward_z, _, x, y, z, _ = struct.unpack("<8f", memory.read(task + TASK_FORWARD_OFFSET, 32))
+    return x, y, z, math.degrees(math.atan2(forward_x, forward_z))
+
+
+def pose_line(memory: GameMemory, unit: int, target: int) -> str:
+    x0, y0, z0, yaw = unit_pose(memory, unit)
+    x1, y1, z1, _ = unit_pose(memory, target)
+    flat = math.hypot(x1 - x0, z1 - z0)
+    off = (math.degrees(math.atan2(x1 - x0, z1 - z0)) - yaw + 180) % 360 - 180
+    return (f"dist {math.hypot(flat, y1 - y0):7.1f} height {y1 - y0:6.1f} facing {yaw:7.1f} "
+            f"target off {off:7.1f}")
+
+
+def cmd_pose(args: argparse.Namespace) -> None:
+    """Press keys, then print where a battle unit faces relative to another while it changes."""
+    require_battle(args.menu)
+    memory = connect()
+    unit, target = unit_task(memory, args.slot), unit_task(memory, args.target)
+    print(f"slot {args.slot} task {unit:#x}, target slot {args.target} task {target:#x}")
+    print("   before", pose_line(memory, unit, target))
+    if args.keys:
+        RemoteInput(memory).play(args.keys, hold_ms=args.hold)
+    started, last = time.perf_counter(), ""
+    while time.perf_counter() - started < args.seconds:
+        line = pose_line(memory, unit, target)
+        if line != last:
+            print(f"{time.perf_counter() - started:8.2f}s", line)
+            last = line
+        time.sleep(args.sample / 1000)
     print("game:", game_alive())
 
 
@@ -438,6 +495,14 @@ def build_parser() -> argparse.ArgumentParser:
     trace.add_argument("--seconds", type=float, default=5.0)
     trace.add_argument("--sample", type=int, default=200, help="ms between samples")
     add_key_options(trace)
+
+    pose = command("pose", cmd_pose, "press keys, print a battle unit's distance and facing to another unit")
+    pose.add_argument("keys", nargs="?", default="")
+    pose.add_argument("--slot", type=int, default=0, help="battle slot of the unit (0 = 1P in training)")
+    pose.add_argument("--target", type=int, default=1, help="battle slot it is measured against")
+    pose.add_argument("--seconds", type=float, default=2.0, help="sampling time after the keys")
+    pose.add_argument("--sample", type=int, default=100, help="ms between samples")
+    add_key_options(pose)
 
     log = command("log", cmd_log, "event lines of the current run")
     log.add_argument("--last", type=int, default=30)
