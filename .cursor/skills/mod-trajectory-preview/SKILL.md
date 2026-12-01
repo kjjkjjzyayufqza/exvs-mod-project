@@ -81,6 +81,80 @@ members on the mounts, `kind: "static"` shows the mounts a weapon leaves alone, 
 `slots: {"around": "anchor", ...}` places each member relative to its own mount.
 Worked example: AGE-2 Phoenix main shot (`local-note/mod-preview/age2-phoenix/main-shot.spec.json`).
 
+### 2b. Mounts and slots that move with a clip
+
+When the body plays a motion during the weapon (a win pose, a melee), sample the bones on every
+frame instead of one pose:
+
+```powershell
+python .cursor/skills/mod-trajectory-preview/scripts/bone_path.py "$w/skel.json" --anim "$w/clip.json" --bones A,B --frames 300 --hold -o "$u/<name>.path.json"
+```
+
+`--hold` keeps the clip's last frame past its end; `--end N` stops on clip frame N instead (a
+formation that freezes part way); `--origin r,u,f` places a separate model's root (a weapon
+skeleton that is not the body). `--motion <name>.motion.json` replaces `--anim` with a motion file
+(`trajlib/motion.py`): a time map over the clip (freeze, slow, hold) and a pose layer that aims
+bones (upper arm toward forearm, thigh toward shin, ...) at directions, blended in and out by
+weight keys - the way to change a clip's pose a little (an opening pose, then a blend into the
+clip). The stage page takes the same file (`body.motion: {"file": ...}`), so mounts and body agree.
+
+### 2d. Hand keying in Blender
+
+When the author wants to key the body motion by hand:
+
+```powershell
+python .cursor/skills/mod-trajectory-preview/scripts/blend_bridge.py export "$u/<x>-stage.json" -o "$u/<x>-body.blend"
+# the author edits and saves it in Blender 5.1
+python .cursor/skills/mod-trajectory-preview/scripts/blend_bridge.py import "$u/<x>-body.blend" --stage "$u/<x>-stage.json" -o "$u/<x>-body.anim.json"
+```
+
+The .blend holds the body only (armature, skinned meshes, hands / head parts, every animated bone
+keyed on every frame of `stat_frames`; no members, no camera), upright under an empty that turns
+the engine's Y-up space to Blender's Z-up (front view = the unit's face). Import samples the
+evaluated pose (constraints and IK included) into a preview clip in nuanmb inspect layout; play it
+with a motion file `{"anim": "<x>-body.anim.json", "clip": [[0, 0], [n-1, n-1]], "pose": null}`,
+remake the mount paths with `bone_path.py --motion`, rebuild the stage. An untouched round trip
+gives the source pose back within 1e-5. For the game, `blend_bridge.py game <x>-body.anim.json
+--skeleton <body>.nusktb -o <clip>.nuanmb` writes the game clip with the repo motion writer (stock
+layout, no `ATH_*`, keyed every 2nd frame past 256 frames) and reads it back; add it to the unit's
+Motion pack with `exvs2_json add-motion`. In the spec, `anchors: {"path": file, "bones": [...]}` puts the
+mounts on the moving bones and `slots: {"around": "unit", "follow": true, "path": {"file": ...,
+"bones": [...]}}` makes each member's slot follow a bone (for example another unit's funnel
+choreography). Bone axes for `start` / `end` / `dock_flip` come from the same file.
+
+### 2c. Stage page: real models, motion and game camera
+
+`preview.py stage <stage.json> -o <page.html>` draws chosen options of a trajectory spec on the
+unit's real meshes (skinned to its skeleton, playing its clip, rigid parts such as hands and head
+attached to bones), the members as their own model, each option through its own camera. Schema:
+the docstrings of `scripts/trajlib/stage.py` and `stage_camera.py`. Inputs are `exvs2-json
+inspect` outputs (meshes with `--raw-fields`). Every deploy group needs path anchors and `jet` (it
+gives a flying member its nose); the unit must stand still at the origin (its clip carries the
+movement). A camera is a clip of a camera table, or shots written with the fields of a table row
+(look-at offset, yaw, pitch, distance, fov, eased or as rates, last shot may last forever), so a
+designed camera can be written into the table unchanged. Set `origin_height` (10 for the humanoid
+units: the camera origin is the body centre, not the feet). Look at a few frames yourself before showing it (headless Chrome with
+`--enable-unsafe-swiftshader --use-angle=swiftshader --screenshot`, a scratch `--user-data-dir`,
+URL hash `#option=D&frame=60&pause=1[&camera=free]`), and once the way the user opens it: no hash
+(autoplay), the hardware path (`--use-angle=d3d11 --enable-gpu`), `--enable-logging=stderr` to
+read console errors. A paused hash never runs the play clock, which once hid a black page. Worked example: AGE-2 Phoenix win
+(`local-note/mod-preview/age2-phoenix/phoenix-win-stage.json`).
+
+### 2e. From the chosen stage option to the game
+
+- Camera: `scripts/camera_rows.py <stage.json> --option Y --name <clip name> --tables
+  <common pack camera/parameters> -o <new 02winlose.vgsht2>` adds the option's shots as the clip
+  crc32(<clip name>) (rows crc32(name_1 ..), kind 3, at the end of the data-num order), refuses a clip
+  id any of the four tables has, and reads the result back frame by frame. Back up, replace the table in
+  `E:\XB\mod`, pack the common pack `0xCB665375`; `sys_53(0x4, <clip>)` plays it.
+- Members: `scripts/member_paths.py <stage.json> --option Y -o <x>.members.json` bakes each member's
+  launch frame, settle frame and mesh matrix on every frame between (unit engine axes, feet at the
+  origin) for a plugin that replays the formation; only a formation that never docks again and ends
+  still can be baked.
+- Motion: `blend_bridge.py game` (2d).
+- Worked example: AGE-2 Phoenix win round 11,
+  `docs/msc-research/units/33002001-age-2/phoenix-weapons/result-win.md` section 7.
+
 ## 3. Patterns
 
 | kind | for | key numbers |
@@ -102,6 +176,7 @@ Templates (`templates/`):
 - `keyframes.spec.json` - hand-authored mirrored loops, laid out as a timeline
   (`columns: "frames"`).
 - `viewer.html` - the HTML player; `preview.py html` fills it, do not edit generated copies.
+- `stage.html` - the WebGL stage page; `preview.py stage` fills it.
 
 ## 4. Reading the output
 

@@ -26,103 +26,42 @@ from pathlib import Path
 import numpy as np
 
 from trajlib.geometry import rfu_to_engine
+from trajlib.skeleton import SkeletonError, read_inspect, world_matrices
 
 Matrix = np.ndarray
-
-
-def _read_inspect(path: Path, expected: str) -> dict:
-    document = json.loads(path.read_text(encoding="utf-8"))
-    kind = document.get("detectedType")
-    if kind != expected:
-        raise SystemExit(f"{path}: detectedType is {kind!r}, expected {expected!r} (exvs2-json inspect output)")
-    return document["data"]
-
-
-def _quat_matrix(q: list[float]) -> Matrix:
-    x, y, z, w = q
-    norm = np.sqrt(x * x + y * y + z * z + w * w)
-    if norm <= 1e-12:
-        raise SystemExit(f"zero-length rotation quaternion {q}")
-    x, y, z, w = x / norm, y / norm, z / norm, w / norm
-    return np.array([
-        [1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
-        [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
-        [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)],
-    ])
-
-
-def _compose(translation: np.ndarray, rotation: Matrix, scale: np.ndarray) -> Matrix:
-    local = np.eye(4)
-    local[:3, :3] = rotation * scale[None, :]
-    local[:3, 3] = translation
-    return local
-
-
-def _clip_locals(anim: dict, frame: int) -> dict[str, dict]:
-    """Bone name -> {"value": transform at `frame`, "flags": override flags} from Transform groups."""
-    final = anim["final_frame_index"]
-    if frame > final:
-        raise SystemExit(f"--frame {frame} is after the clip's final frame {final}")
-    found: dict[str, dict] = {}
-    for group in anim["groups"]:
-        if group["group_type"] != "Transform":
-            continue
-        for node in group["nodes"]:
-            for track in node["tracks"]:
-                values = track["values"].get("Transform")
-                if values is None:
-                    raise SystemExit(f"{node['name']}: Transform track without Transform values")
-                value = values[0] if len(values) == 1 else values[frame]
-                found[node["name"]] = {"value": value, "flags": track["transform_flags"]}
-    return found
-
-
-def _bone_local(bind: Matrix, clip: dict | None) -> Matrix:
-    if clip is None:
-        return bind
-    scale_bind = np.linalg.norm(bind[:3, :3], axis=0)
-    rotation_bind = bind[:3, :3] / scale_bind[None, :]
-    value, flags = clip["value"], clip["flags"]
-    translation = bind[:3, 3] if flags["override_translation"] else np.array(value["translation"], dtype=float)
-    rotation = rotation_bind if flags["override_rotation"] else _quat_matrix(value["rotation"])
-    scale = scale_bind if flags["override_scale"] else np.array(value["scale"], dtype=float)
-    return _compose(translation, rotation, scale)
-
-
-def pose(skeleton: dict, anim: dict | None, frame: int) -> tuple[list[dict], list[str]]:
-    bones = skeleton["bones"]
-    clip = _clip_locals(anim, frame) if anim is not None else {}
-    names = {bone["name"] for bone in bones}
-    unmatched = sorted(name for name in clip if name not in names)
-    worlds: list[Matrix] = []
-    result = []
-    for index, bone in enumerate(bones):
-        parent = bone["parent_index"]
-        if parent is not None and parent >= index:
-            raise SystemExit(f"bone {index} {bone['name']}: parent {parent} comes after it")
-        # Skeleton matrices are row-major with the translation in the last row.
-        bind = np.array(bone["transform"], dtype=float).T
-        local = _bone_local(bind, clip.get(bone["name"]))
-        world = local if parent is None else worlds[parent] @ local
-        worlds.append(world)
-        axes = {}
-        for column, axis in enumerate("xyz"):
-            direction = world[:3, column]
-            length = np.linalg.norm(direction)
-            axes[axis] = [round(float(v), 5) for v in _to_rfu(direction / length if length > 1e-12 else direction)]
-        result.append({
-            "name": bone["name"],
-            "parent": parent,
-            "position": [round(float(v), 4) for v in _to_rfu(world[:3, 3])],
-            "axes": axes,
-            "animated": bone["name"] in clip,
-        })
-    return result, unmatched
 
 
 def _to_rfu(engine: np.ndarray) -> np.ndarray:
     # The engine mapping is its own inverse: (x, y, z) <-> (-right, up, forward).
     return rfu_to_engine(engine)
+
+
+def bone_axes(world: Matrix) -> dict[str, list[float]]:
+    """Unit axes of a bone's world matrix, in [right, up, forward]."""
+    axes = {}
+    for column, axis in enumerate("xyz"):
+        direction = world[:3, column]
+        length = np.linalg.norm(direction)
+        axes[axis] = [round(float(v), 5) for v in _to_rfu(direction / length if length > 1e-12 else direction)]
+    return axes
+
+
+def pose(skeleton: dict, anim: dict | None, frame: int) -> tuple[list[dict], list[str]]:
+    worlds, unmatched = world_matrices(skeleton, anim, frame)
+    animated = set()
+    if anim is not None:
+        animated = {node["name"] for group in anim["groups"] if group["group_type"] == "Transform"
+                    for node in group["nodes"]}
+    result = []
+    for bone, world in zip(skeleton["bones"], worlds):
+        result.append({
+            "name": bone["name"],
+            "parent": bone["parent_index"],
+            "position": [round(float(v), 4) for v in _to_rfu(world[:3, 3])],
+            "axes": bone_axes(world),
+            "animated": bone["name"] in animated,
+        })
+    return result, sorted(unmatched)
 
 
 def main() -> int:
@@ -135,9 +74,12 @@ def main() -> int:
     sys.stdout.reconfigure(encoding="utf-8")
     if args.anim is None and args.frame != 0:
         parser.error("--frame needs --anim")
-    skeleton = _read_inspect(args.skeleton, "nusktb")
-    anim = _read_inspect(args.anim, "nuanmb") if args.anim is not None else None
-    bones, unmatched = pose(skeleton, anim, args.frame)
+    try:
+        skeleton = read_inspect(args.skeleton, "nusktb")
+        anim = read_inspect(args.anim, "nuanmb") if args.anim is not None else None
+        bones, unmatched = pose(skeleton, anim, args.frame)
+    except SkeletonError as error:
+        raise SystemExit(str(error)) from error
     document = {
         "skeleton": str(args.skeleton),
         "anim": None if args.anim is None else str(args.anim),

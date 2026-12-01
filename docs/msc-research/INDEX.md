@@ -123,7 +123,7 @@ Existing research notes are not rewritten by this index.
 ### `camera-clip-bst` — Battle camera clip BST / vgsht2 compile loader
 
 - **kind:** global
-- **aliases:** `camera BST`, `clip BST`, `CCameraMotion`, `sub_140646AD0`, `sub_1405DC540`, `sub_1405DD890`, `sub_1405AA780`, `0x268D28`, `qword_1421155D0`, `0x980ABFA6`, `sub_140647290`, `sub_140647590`, `sub_1405DC150`, `0x42ACFE7D`, `0x749B8F0E`, `vgsht2 camera`, `02winlose`, `01waza`, `00system`, `03cpubattle`, `camera_motion.nusktb`, `LoadCameraClipPackage`, `镜头 BST`, `胜利镜头 payload`
+- **aliases:** `camera BST`, `clip BST`, `CCameraMotion`, `sub_140646AD0`, `sub_1405DC540`, `sub_1405DD890`, `sub_1405AA780`, `0x268D28`, `qword_1421155D0`, `0x980ABFA6`, `sub_140647290`, `sub_140647590`, `sub_1405DC150`, `0x42ACFE7D`, `0x749B8F0E`, `vgsht2 camera`, `02winlose`, `01waza`, `00system`, `03cpubattle`, `camera_motion.nusktb`, `LoadCameraClipPackage`, `镜头 BST`, `胜利镜头 payload`, `CAMERA_NAME`, `CAMERA_DATA_NUM`, `INTERPOL_TYPE`, `REF_OFFSET`, `VEL_START`, `camera field names`, `camera column hash`, `镜头栏位名`, `镜头 hash 反推`
 - **notes:** Native loader research. Not an X.c edit. Insert identity pinned on OB vsac27_Release 2026-09-05.
 - **settled:**
   - sys_53(0x4, hash) looks up 02winlose word25 clip packs, not row ids. See wing-zero-rebellion-victory-camera.md.
@@ -133,10 +133,14 @@ Existing research notes are not rewritten by this index.
   - 646C20 elem+32 is compiled+32 (0xC488848F). Every OB row in all four families is 0, so shipped battle clips never call sub_1406783B0. Offset 0xD20F0173 compiles to +244.
   - Segment duration is 0x42ACFE7D at compiled +28; 647290 advances when segment_clock >= that (dur==0 means no auto-advance). Editor FOV 0x749B8F0E is 5DC150 dest +128 v0 (row+132), not v2.
   - 0x40B88DD7 and 0xC52DEBE5 have no immediates in vsac27_Release and are not copied by 5DC540. dump_compile_map.py swapped 5DC150 a5..a9 labels.
+  - Column hashes are CRC-32 of UPPER_CASE names; 54 of 55 are named in camera-table-field-names.md (channels X_ROT / Y_ROT / Z_ROT / DIST / FOV with START_ / END_ / VEL_START_ / VEL_END_ / INTERPOL_TYPE_). 0x99533970 is still unknown.
+  - Clip ids are CRC-32 of text names: row_id = crc32(name + '_' + shot), shot 1-based. The names themselves are not recovered.
 - **read_first:**
   - `docs/msc-research/camera-clip-bst-loader.md`
   - `docs/msc-research/wing-zero-rebellion-victory-camera.md`
   - `docs/exvs-msc-syscall-53-notes.md`
+- **docs:**
+  - `docs/msc-research/camera-table-field-names.md`
 - **related:**
   - `docs/msc-research/wing-zero-rebellion-victory-pose.md`
 - **do_not:**
@@ -146,6 +150,30 @@ Existing research notes are not rewritten by this index.
   - Do not treat on-disk word8 0x40B88DD7 as 646C20 elem+32; that slot is compiled 0xC488848F.
   - Do not treat word40 0xD20F0173 as duration; duration is 0x42ACFE7D.
   - Do not trust Hex-Rays of 647590 or dump_compile_map.py block labels for 5DC150 slot order.
+
+### `result-performance` — Win / lose / result C performances of every OB unit (corpus survey)
+
+- **kind:** global
+- **aliases:** `win pose`, `lose pose`, `victory pose`, `result pose`, `result performance`, `result C`, `kamae`, `winbgn`, `losepose`, `0xf32aa1ba`, `0x900ab393`, `0x27786a84`, `0xb0004`, `result selector`, `awakening win`, `melee win`, `shot win`, `win variant`, `slot 0x34`, `胜利姿势`, `失败姿势`, `胜利演出`, `结算演出`, `觉醒胜利`, `格斗胜利`, `射击胜利`, `数据挖掘`
+- **notes:** Data-mining record (static, 596 vanilla scripts + vanilla Motion packs, 2026-11-28). Local-only tool: local-note/skills/ob-unit-mod-script/tools/winlose_survey.py; local skill: local-note/skills/ob-unit-mod-result/.
+- **settled:**
+  - Every OB script binds win 0xf32aa1ba, lose 0x900ab393 and result C 0x27786a84 (596/596) to enter functions (func_480 shape); 253 units register their own ticks at slots 0x34/0x35/0x36 per selector branch and motions at tables 0x3 and 0x4 slots 0x4e/0x4f/0x50. The other 343 (CPU-only, assists, mission units) copy the slot 1 tick. See result-performance-corpus-survey.md F1/F2.
+  - The win variant is chosen by selector key 0xb0004/1: written every frame from func_4, behind the guard !sys_0(0x400000, 5..8) in 249/253 units. Drivers: awakening global23 (142 units), form global143 (59), stance global170/global171 (57, the shot / melee weapon split), child counters sys_0(0x500000, n) (31), assist ready 0xd0001/0xd000b (15), unit-specific state (77). See F3/F4.
+  - Result ticks play 02winlose clips (739/746 win ticks, none missing from the catalog), unit SE (645), effects (405), weapon models (306), bone scale (231) and bulletparam rows via sys_4F(0, slot, row) (118 ticks, 82 units); pilot voice sys_58(0x9) only in 10. ENTER clips 0x8ca6cc45 / 0x3b3a60ac are the same in every unit. See F7.
+  - Result motions are named winbgn## / winpose## / winloop, losepose## / losebgn## / loseloop, and kamae (result C, 269 units), with a stance token (sht 1001 rows, stk 185, unit modes) and gnd / air. See F8.
+  - 15 units register win ticks on selector values their script never writes (God Gundam 2, Sazabi 2, AGE-2 1, Next series up to 5 values). See F6.
+  - E2 call graph 2026-11-28: the slot 0x34 binding is reachable only from main -> func_1 (script start) in 225/253 scripts, so a variant tick must build its own form and loadout on its first frame (AGE-2 func_877 -> func_1183; the AGE-2 Phoenix win, section 4.1). That the result restarts the script is an E1 inference. See F3.
+- **read_first:**
+  - `docs/msc-research/result-performance-corpus-survey.md`
+- **related:**
+  - `docs/msc-research/wing-zero-rebellion-victory-pose.md`
+  - `docs/msc-research/wing-zero-rebellion-victory-camera.md`
+  - `docs/msc-research/camera-clip-bst-loader.md`
+  - `docs/msc-research/sys58-pilot-voice-vs-se.md`
+- **do_not:**
+  - Do not register a win / lose variant on a selector value the unit's own rule never writes; F6 branches may be dead. See result-performance-corpus-survey.md F6.
+  - Do not assume a unit without result ticks is a template for a playable unit; 343 scripts copy the slot 1 tick instead. See F2.
+  - Do not claim which variant plays in game from this survey alone; selector timing and result C are E0 until the H1-H3 checks run. See section 5.
 
 ### `runtime-2c` — Global 2.c runtime / action depiction architecture
 
@@ -813,7 +841,7 @@ Existing research notes are not rewritten by this index.
 ### `unit-age-2` — 33002001 Gundam AGE-2 Normal body forms
 
 - **kind:** unit
-- **aliases:** `AGE-2`, `AGE2`, `gnage2`, `33002001`, `033gndage_002gnage2_001`, `body_db`, `body_tr`, `wep_head00`, `wep_mune200`, `phoenix_funnel`, `PHX_funnel`, `0x281d90ff`, `phoenix weapons`, `phoenix main shot`, `phoenix sub shot`, `phoenix special melee`, `phoenix entry`, `phoenix back burst`, `phoenix funnel allocation`, `phoenix implementation`, `900600001`
+- **aliases:** `AGE-2`, `AGE2`, `gnage2`, `33002001`, `033gndage_002gnage2_001`, `body_db`, `body_tr`, `wep_head00`, `wep_mune200`, `phoenix_funnel`, `PHX_funnel`, `0x281d90ff`, `phoenix weapons`, `phoenix main shot`, `phoenix sub shot`, `phoenix special melee`, `phoenix entry`, `phoenix back burst`, `phoenix funnel allocation`, `phoenix implementation`, `phoenix win`, `phoenix_result_win`, `900600001`
 - **settled:**
   - 2026-11-02 E1/E2 implementation built and deployed: Phoenix main, five-direction sub, special melee, side-entry and back awakening use nine custom projectile ids, 86 bullet rows and three arms rows. Main emits from a no-body-action tick; native arms owns reload. Forced recall flies home rather than teleporting. First mode-1 side-entry test is E3-: all fourteen residents register, then initial motion writes through a missing service. Native animated shell-service type 2 repair is built/deployed and awaiting retest; other gameplay remains untested. Registry N5. This supersedes the older firing-unimplemented state, not the older in-game failure evidence. Owner: docs/agent-sessions/2026-11-02-age2-phoenix-weapons.md.
   - E1: body_normal 0x6ABAC5E0, body_tr 0x2B87E06B, and body_db 0x7CF2E25E are the three type-0 shells.
@@ -841,6 +869,7 @@ Existing research notes are not rewritten by this index.
   - `docs/msc-research/units/33002001-age-2/phoenix-weapons/phoenix-entry.md`
   - `docs/msc-research/units/33002001-age-2/phoenix-weapons/awakening-back.md`
   - `docs/msc-research/units/33002001-age-2/phoenix-mode-change-voice.md`
+  - `docs/msc-research/units/33002001-age-2/phoenix-weapons/result-win.md`
   - `docs/msc-research/units/33002001-age-2/phoenix-weapons/implementation-plan.md`
 - **related:**
   - `docs/msc-research/units/33004001-age-fx/README.md`

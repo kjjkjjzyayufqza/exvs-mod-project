@@ -71,7 +71,7 @@ and moves. When something is missing on screen, `trace` reads task positions fro
 
 - Training mode on the local install only, Over Boost only.
 - Menu timings fit this machine; a slower one may need larger constants in `gt_session.py`.
-- `Player1UnitId` does not select the 1P unit, so each unit needs a ring path.
+- No config key selects the 1P unit (`Player1UnitId` was removed 2026-11-29), so each unit needs a ring path.
 - No pause or slow motion in background mode.
 - Needs the debug hook DLL; a build without the remote input export cannot be driven.
 

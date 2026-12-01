@@ -553,6 +553,10 @@ name = "add_age2_phoenix_voice"
 path = "examples/add_age2_phoenix_voice.rs"
 
 [[example]]
+name = "add_age2_phoenix_win_voice"
+path = "examples/add_age2_phoenix_win_voice.rs"
+
+[[example]]
 name = "repack_fhm2d"
 path = "examples/repack_fhm2d.rs"
 

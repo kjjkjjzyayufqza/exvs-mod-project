@@ -20,7 +20,7 @@ unit's transform, like projectiles in game).
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 
@@ -42,7 +42,11 @@ from .geometry import (
 from .model import (
     Beam,
     BodySpin,
+    Cloud,
     Deploy,
+    Formation,
+    Tour,
+    TourReturn,
     DockFlip,
     Group,
     Jet,
@@ -99,6 +103,17 @@ class ScenePaths:
     def mounted_dir(self, local: Vec) -> Vec:
         """World direction (frames, ..., 3) of a direction fixed on the model (a bone axis)."""
         return np.einsum("fij,...j->f...i", self.body, local)
+
+    def mounted_path(self, local: Vec) -> Vec:
+        """World path (frames, members, 3) of points that move on the model every frame (bones of an
+        animated model), given as (at least frames, members, 3) engine offsets from the feet."""
+        local = local[: len(self.unit)]
+        turned = np.einsum("fij,fmj->fmi", self.body, local - self.pivot)
+        return self.unit[:, None, :] + self.pivot + turned
+
+    def mounted_dir_path(self, local: Vec) -> Vec:
+        """World directions (frames, members, 3) of bone axes that move on the model every frame."""
+        return np.einsum("fij,fmj->fmi", self.body, local[: len(self.unit)])
 
 
 def _interpolate(times: np.ndarray, values: Vec, interp: str, frame_count: int) -> Vec:
@@ -188,7 +203,10 @@ def build_track(group: Group, paths: ScenePaths, frame_count: int) -> Track:
     if isinstance(group, Keyframes):
         return _keyframe_track(group, paths, frame_count)
     if isinstance(group, Static):
-        positions = paths.mounted(rfu_to_engine(group.points))
+        if group.path is not None:
+            positions = paths.mounted_path(rfu_to_engine(group.path.positions))
+        else:
+            positions = paths.mounted(rfu_to_engine(group.points))
         beam_on, beam_end = _no_beams(frame_count, len(group.points))
         return Track(group.name, group.color, "static", group.closest, positions, beam_on, beam_end, None)
     raise TypeError(f"unsupported group {type(group).__name__}")
@@ -265,6 +283,238 @@ def scatter_points(scatter: Scatter, count: int, round_index: int, rounds: Round
     return rfu_to_engine(rfu)
 
 
+def cloud_points(cloud: Cloud, count: int) -> Vec:
+    """(count, 3) engine offsets of a cloud, in the order drawn (the deploy hands them out).
+
+    Directions are uniform on the sphere and radii uniform in the shell's volume; a point is kept
+    when it clears the front gap and the floor and lies at least `gap` from every kept point (dart
+    throwing). A shell too small for `count` points is an error, not a looser gap.
+    """
+    rng = np.random.default_rng(cloud.seed)
+    center = np.array(cloud.center)
+    cos_gap = np.cos(np.radians(cloud.front_gap))
+    inner, outer = cloud.radius_min ** 3, cloud.radius_max ** 3
+    kept: list[np.ndarray] = []
+    for _ in range(SCATTER_TRIES):
+        direction = rng.normal(size=3)
+        direction /= np.linalg.norm(direction)
+        radius = (inner + rng.uniform() * (outer - inner)) ** (1.0 / 3.0)
+        candidate = center + radius * direction  # [right, up, forward]
+        if direction[2] > cos_gap or candidate[1] < cloud.floor:
+            continue
+        if all(np.linalg.norm(candidate - point) >= cloud.gap for point in kept):
+            kept.append(candidate)
+            if len(kept) == count:
+                break
+    if len(kept) < count:
+        raise SimulationError(f"cloud: only {len(kept)} of {count} points fit {cloud.gap:g} apart in the shell "
+                              f"{cloud.radius_min:g}-{cloud.radius_max:g} (front gap {cloud.front_gap:g} deg, "
+                              f"floor {cloud.floor:g})")
+    return rfu_to_engine(np.array(kept))
+
+
+FORMATION_SAMPLES = 4096
+CREEP = 0.5  # end tangent of a tour's turn, x its forward run: it rests nose forward, not backward
+
+
+def formation_points(formation: Formation, count: int) -> np.ndarray:
+    """(count, 3) [right, up, forward] points spaced evenly along the formation's superellipse."""
+    angles = np.radians(formation.start_angle) + np.linspace(0.0, 2.0 * np.pi, FORMATION_SAMPLES, endpoint=False)
+    power = 2.0 / formation.exponent
+    cos, sin = np.cos(angles), np.sin(angles)
+    shape = np.stack([formation.width / 2 * np.sign(cos) * np.abs(cos) ** power,
+                      formation.height / 2 * np.sign(sin) * np.abs(sin) ** power], axis=1)
+    steps = np.linalg.norm(np.roll(shape, -1, axis=0) - shape, axis=1)
+    along = np.concatenate([[0.0], np.cumsum(steps)[:-1]])
+    picks = np.searchsorted(along, (np.arange(count) + formation.offset) * steps.sum() / count)
+    picks = np.minimum(picks, FORMATION_SAMPLES - 1)
+    return np.array(formation.center) + np.column_stack([shape[picks], np.zeros(count)])
+
+
+@dataclass(frozen=True)
+class _Lap:
+    arrive: int  # frame the member reaches its circle
+    frames: int  # frames of the lap
+    center: Vec  # [right, up, forward]
+    radius: float
+    u: Vec
+    v: Vec
+    start: float  # angle on the circle where the lap starts and ends
+    way: int  # +1 / -1
+
+    def point(self, angle: np.ndarray) -> np.ndarray:
+        return self.center + self.radius * (np.cos(angle)[..., None] * self.u + np.sin(angle)[..., None] * self.v)
+
+
+def _tour_laps(deploy: Deploy, anchors: Vec, paths: ScenePaths, frame_count: int) -> list[_Lap]:
+    tour = deploy.slots.tour
+    if deploy.move.frames is None:
+        raise SimulationError(f"{deploy.name}: a tour needs a flight out of fixed length (curve or ease)")
+    rng = np.random.default_rng(tour.seed)
+    laps = []
+    for member in range(deploy.count):
+        arrive = deploy.launch_start + member * deploy.launch_stagger + deploy.move.frames
+        for _ in range(SCATTER_TRIES):
+            radius = rng.uniform(*tour.radius)
+            lean, side = np.radians(rng.uniform(0.0, tour.tilt)), rng.uniform(0.0, 2.0 * np.pi)
+            center = np.array(tour.center) + np.array([0.0, rng.uniform(-tour.height, tour.height), 0.0])
+            if center[1] - radius * np.sin(lean) >= tour.floor:
+                break
+        else:
+            raise SimulationError(f"{deploy.name} member {member}: no circle of the tour stays above the floor "
+                                  f"{tour.floor:g}")
+        normal = np.array([np.sin(lean) * np.cos(side), np.cos(lean), np.sin(lean) * np.sin(side)])
+        way = 1 if rng.uniform() < 0.5 else -1
+        frames = int(rng.integers(tour.lap[0], tour.lap[1] + 1))
+        reference = np.array([0.0, 0.0, 1.0]) if abs(normal[2]) < 0.9 else np.array([1.0, 0.0, 0.0])
+        u = normalize(np.cross(normal, reference))
+        v = np.cross(normal, u)
+        at = min(arrive, frame_count - 1)
+        mount = rfu_to_engine(anchors[at, member] - paths.unit[at]) - center  # engine <-> rfu is its own inverse
+        laps.append(_Lap(arrive, frames, center, radius, u, v, float(np.arctan2(mount @ v, mount @ u)), way))
+    if tour.sync:
+        end = max(lap.arrive + lap.frames for lap in laps)
+        laps = [replace(lap, frames=end - lap.arrive) for lap in laps]
+    return laps
+
+
+def _hermite(start: Vec, start_tangent: Vec, end: Vec, end_tangent: Vec, u: np.ndarray) -> Vec:
+    """Cubic Hermite points at parameters `u` (n,) -> (n, 3)."""
+    u = u[:, None]
+    u2, u3 = u * u, u * u * u
+    return ((2 * u3 - 3 * u2 + 1) * start + (u3 - 2 * u2 + u) * start_tangent
+            + (3 * u2 - 2 * u3) * end + (u3 - u2) * end_tangent)
+
+
+def _lap_angle(lap: _Lap, frame: np.ndarray | float, circling: bool) -> np.ndarray:
+    """Angle on the circle at `frame`: the lap start until arrival, then one lap (or on round and
+    round with `circling`)."""
+    progress = np.maximum((np.asarray(frame, dtype=float) - lap.arrive) / lap.frames, 0.0)
+    if not circling:
+        progress = np.minimum(progress, 1.0)
+    return lap.start + lap.way * 2.0 * np.pi * progress
+
+
+def _lap_velocity(lap: _Lap, angle: float) -> Vec:
+    return lap.radius * (-np.sin(angle) * lap.u + np.cos(angle) * lap.v) * lap.way * 2 * np.pi / lap.frames
+
+
+def _staging(place: Vec, tour: Tour) -> Vec:
+    """The point behind (and out from) a place where a member turns round, kept above the floor."""
+    back = tour.back
+    radial = (place - np.array(tour.formation.center)) * np.array([1.0, 1.0, 0.0])
+    outward = radial / np.linalg.norm(radial) if np.linalg.norm(radial) > 1e-9 else np.zeros(3)
+    staging = place - np.array([0.0, 0.0, 1.0]) * back.behind + outward * back.out
+    staging[1] = max(staging[1], tour.floor)
+    return staging
+
+
+def _tour_return(lap: _Lap, depart: int, place: Vec, tour: Tour, frames: np.ndarray, slide_start: int) -> Vec:
+    """(frames, 3) [right, up, forward] path from leaving the circle on `depart`: on past the place
+    to its turning point, round to a point just behind it, straight forward into it from
+    `slide_start`. Waiting "behind": the turn ends at rest (still creeping forward at the very end,
+    so it rests nose forward) and the slide is eased in and out. Waiting "orbit": the turn ends at
+    the slide's speed and the slide eases out, so the member never stops. Tangents are speed x the
+    piece's length in frames, so the speed carries over between the pieces."""
+    back = tour.back
+    flowing = back.wait == "orbit"
+    forward = np.array([0.0, 0.0, 1.0])
+    angle = float(_lap_angle(lap, depart, flowing))
+    leave = lap.point(np.array(angle))
+    velocity = _lap_velocity(lap, angle)
+    speed = float(np.linalg.norm(velocity))
+    staging = _staging(place, tour)
+    entry = place - forward * back.insert
+    turned = depart + back.away
+    if slide_start < turned + back.turn:
+        raise SimulationError(f"tour: a slide starts on frame {slide_start}, before its member is back "
+                              f"(frame {turned + back.turn})")
+    if flowing:
+        turn_end = forward * 2.0 * back.insert / back.insert_frames * back.turn  # an eased-out slide's start speed
+    else:
+        turn_end = forward * CREEP * (back.behind - back.insert)
+    away = _hermite(leave, velocity * back.away, staging, -forward * speed * back.away,
+                    np.clip((frames - depart) / back.away, 0.0, 1.0))
+    turn = _hermite(staging, -forward * speed * back.turn, entry, turn_end,
+                    np.clip((frames - turned) / back.turn, 0.0, 1.0))
+    t = np.clip((frames - slide_start) / back.insert_frames, 0.0, 1.0)[:, None]
+    eased = 1.0 - (1.0 - t) ** 2 if flowing else t * t * (3.0 - 2.0 * t)
+    slide = entry + (place - entry) * eased
+    return np.where((frames >= slide_start)[:, None], slide, np.where((frames >= turned)[:, None], turn, away))
+
+
+def _schedule_behind(laps: list[_Lap], formation: np.ndarray, back: TourReturn) -> tuple[Vec, list[int], list[int]]:
+    """Places in formation order go to the members in the order they are back and aimed; each slide
+    waits for the one before it by `gap` frames. Returns places, departures (lap ends), slide starts."""
+    count = len(laps)
+    ready = [lap.arrive + lap.frames + back.away + back.turn for lap in laps]
+    places = np.empty_like(formation)
+    slide_starts = [0] * count
+    previous = max(ready) - back.gap if back.together else None
+    for rank, member in enumerate(sorted(range(count), key=lambda m: (ready[m], m))):
+        start = ready[member] if previous is None else max(ready[member], previous + back.gap)
+        places[member] = formation[rank]
+        slide_starts[member] = start
+        previous = start
+    return places, [lap.arrive + lap.frames for lap in laps], slide_starts
+
+
+def _schedule_orbit(laps: list[_Lap], formation: np.ndarray, tour: Tour) -> tuple[Vec, list[int], list[int]]:
+    """Places in formation order, `gap` frames apart, each taken by the member that has done its
+    first lap and, when it has to leave, is nearest the place's turning point; the others keep
+    circling. Returns places, departures, slide starts."""
+    back = tour.back
+    lead = back.away + back.turn
+    free = {member: lap.arrive + lap.frames for member, lap in enumerate(laps)}
+    places = np.empty_like(formation)
+    departs = [0] * len(laps)
+    slide_starts = [0] * len(laps)
+    previous = None
+    for rank, place in enumerate(formation):
+        soonest = min(free.values()) + lead
+        slide = soonest if previous is None else max(previous + back.gap, soonest)
+        depart = slide - lead
+        staging = _staging(place, tour)
+        member = min((m for m, ready in free.items() if ready <= depart),
+                     key=lambda m: (float(np.linalg.norm(laps[m].point(_lap_angle(laps[m], depart, True)) - staging)), m))
+        places[member] = place
+        departs[member] = depart
+        slide_starts[member] = slide
+        del free[member]
+        previous = slide
+    return places, departs, slide_starts
+
+
+def _tour_offsets(deploy: Deploy, anchors: Vec, paths: ScenePaths, frame_count: int) -> Vec:
+    """(frames, members, 3) engine offsets from the unit: the lap start until arrival, the lap (and
+    more laps while waiting on the circle), then the way into the formation (_tour_return)."""
+    tour = deploy.slots.tour
+    laps = _tour_laps(deploy, anchors, paths, frame_count)
+    formation = formation_points(tour.formation, deploy.count)
+    circling = tour.back.wait == "orbit"
+    if circling:
+        places, departs, slide_starts = _schedule_orbit(laps, formation, tour)
+    else:
+        places, departs, slide_starts = _schedule_behind(laps, formation, tour.back)
+    frames = np.arange(frame_count, dtype=float)
+    offsets = np.empty((frame_count, deploy.count, 3))
+    for member, lap in enumerate(laps):
+        track = lap.point(_lap_angle(lap, frames, circling))
+        coming = _tour_return(lap, departs[member], places[member], tour, frames, slide_starts[member])
+        offsets[:, member] = np.where((frames > departs[member])[:, None], coming, track)
+    return rfu_to_engine(offsets)
+
+
+def _slot_heading(slot: Vec, arrive: int, frame_count: int, who: str) -> Vec:
+    """(frames, 3) the slot's own direction of motion when the member arrives (a curve's end tangent)."""
+    at = min(max(arrive, 0), frame_count - 2)
+    step = slot[at + 1] - slot[at]
+    length = float(np.linalg.norm(step))
+    if length < 1e-9:
+        raise SimulationError(f"{who}: the slot stands still on frame {at}, so 'toward': 'slot' has no direction")
+    return np.broadcast_to(step / length, (frame_count, 3))
+
+
 def min_cost_assignment(cost: np.ndarray) -> np.ndarray:
     """Hungarian method on a square cost matrix: the column given to each row, minimum total cost."""
     n = len(cost)
@@ -316,11 +566,15 @@ def _round_points(scatter: Scatter, count: int, rounds: Rounds) -> list[Vec]:
 
 def _slot_offsets(slots: Slots, count: int, frame_count: int) -> Vec:
     """(frames, members, 3) slot offsets from what the slots are around (ring spin included); a
-    scatter gives its first round."""
+    scatter gives its first round; a path gives its bones on every frame."""
+    if slots.path is not None:
+        return rfu_to_engine(slots.path.positions[:frame_count])
     if slots.points is not None:
         return np.broadcast_to(rfu_to_engine(slots.points), (frame_count, count, 3)).copy()
     if slots.scatter is not None:
         return np.broadcast_to(scatter_points(slots.scatter, count, 0, None), (frame_count, count, 3)).copy()
+    if slots.cloud is not None:
+        return np.broadcast_to(cloud_points(slots.cloud, count), (frame_count, count, 3)).copy()
     ring = slots.ring
     start, end = ring.arc
     if count == 1:
@@ -366,7 +620,10 @@ def _leg(move: Move, member: int, nose: Vec | None, paths: ScenePaths, leave: in
     """Tangents of a flight leaving on frame `leave`; bone axes are taken as the model is turned."""
     if move.model != "curve":
         return _Leg(None, None)
-    if move.start_dirs is not None:
+    if move.start_path is not None:
+        # An animated mount: its bone axis as it is when the member leaves.
+        start_dir = paths.body[leave] @ rfu_to_engine(move.start_path[leave, member])
+    elif move.start_dirs is not None:
         start_dir = rfu_to_engine(move.start_dirs[member])
         if move.start_mounted:
             start_dir = paths.body[leave] @ start_dir
@@ -375,7 +632,9 @@ def _leg(move: Move, member: int, nose: Vec | None, paths: ScenePaths, leave: in
             raise SimulationError(f"member {member}: return curve starts from its nose, but it never moved or fired")
         start_dir = nose if move.start_nose == "ahead" else -nose
     end_dir = None
-    if move.end_dirs is not None:
+    if move.end_path is not None:
+        end_dir = paths.mounted_dir_path(rfu_to_engine(move.end_path))[:, member]
+    elif move.end_dirs is not None:
         direction = rfu_to_engine(move.end_dirs[member])
         if move.end_mounted:
             end_dir = paths.mounted_dir(direction)
@@ -547,6 +806,9 @@ def _deploy_member(
     if deploy.beam is not None:
         aim = _BeamAim(deploy.beam, paths.enemy, group_heading, f"{deploy.name} member {member}")
     out_leg = _leg(deploy.move, member, None, paths, min(launch, frame_count - 1))
+    if deploy.move.end_toward == "slot":
+        out_leg = _Leg(out_leg.start_dir, _slot_heading(round_slots[0], launch + deploy.move.frames, frame_count,
+                                                        f"{deploy.name} member {member}"))
     mover = _Mover(deploy.move, anchor[0], out_leg, paths.enemy, group_heading)
     flip = deploy.dock_flip
     home_target = anchor
@@ -622,6 +884,8 @@ def _deploy_member(
 
 def _docked_dirs(flip: DockFlip, member: int, paths: ScenePaths) -> Vec:
     """(frames, 3) world direction of one member's docked nose (its mount axis, turning with the model)."""
+    if flip.dir_path is not None:
+        return paths.mounted_dir_path(rfu_to_engine(flip.dir_path))[:, member]
     return paths.mounted_dir(normalize(rfu_to_engine(flip.dirs[member])))
 
 
@@ -678,9 +942,23 @@ def _member_facing(positions: Vec, beam_on: np.ndarray, beam_end: Vec, active: n
 
 
 def _deploy_track(deploy: Deploy, paths: ScenePaths, frame_count: int) -> Track:
-    anchors = paths.mounted(rfu_to_engine(deploy.anchors))  # (frames, members, 3): mounts turn with the model
+    # (frames, members, 3): mounts turn with the model, and move with it when it is animated.
+    if deploy.anchor_path is not None:
+        anchors = paths.mounted_path(rfu_to_engine(deploy.anchor_path.positions))
+    else:
+        anchors = paths.mounted(rfu_to_engine(deploy.anchors))
     if deploy.rounds is None:
-        round_offsets = [_slot_offsets(deploy.slots, deploy.count, frame_count)]
+        if deploy.slots.tour is not None:
+            offsets = _tour_offsets(deploy, anchors, paths, frame_count)
+        else:
+            offsets = _slot_offsets(deploy.slots, deploy.count, frame_count)
+        if deploy.slots.cloud is not None:
+            # Cloud points go to the members whose mounts (at the group's first launch) are nearest.
+            start = min(deploy.launch_start, frame_count - 1)
+            order = min_cost_assignment(np.sum(
+                (anchors[start, :, None, :] - paths.unit[start] - offsets[0][None, :, :]) ** 2, axis=-1))
+            offsets = offsets[:, order]
+        round_offsets = [offsets]
     else:
         shape = (frame_count, deploy.count, 3)
         round_offsets = [np.broadcast_to(points, shape)

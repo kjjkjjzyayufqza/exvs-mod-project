@@ -1,0 +1,517 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stage preview</title>
+<style>
+  :root { color-scheme: dark; --bg: #101318; --panel: #171b22; --line: #2a303a; --text: #d8dde5; --muted: #8b93a1; --accent: #f0a93b; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 13px/1.45 "Segoe UI", "Microsoft YaHei", sans-serif; }
+  body { display: flex; flex-direction: column; }
+  header { padding: 8px 14px; border-bottom: 1px solid var(--line); }
+  header h1 { margin: 0; font-size: 16px; font-weight: 600; }
+  header p { margin: 2px 0 0; color: var(--muted); font-size: 12px; max-height: 3.2em; overflow: auto; }
+  main { flex: 1; display: flex; min-height: 0; }
+  aside { width: 330px; flex: none; overflow-y: auto; border-right: 1px solid var(--line); background: var(--panel); padding: 10px 12px; }
+  aside h2 { margin: 12px 0 6px; font-size: 12px; color: var(--muted); font-weight: 600; letter-spacing: .05em; }
+  aside h2:first-child { margin-top: 0; }
+  .option { display: block; width: 100%; text-align: left; margin: 0 0 6px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: var(--text); cursor: pointer; white-space: pre-line; font: inherit; }
+  .option.on { border-color: var(--accent); background: #2a2216; }
+  .row { display: flex; align-items: center; gap: 6px; margin: 4px 0; flex-wrap: wrap; }
+  button.tool { padding: 3px 9px; border: 1px solid var(--line); border-radius: 5px; background: #1f242d; color: var(--text); cursor: pointer; font: inherit; }
+  button.tool:hover { border-color: var(--muted); }
+  input[type=range] { width: 100%; }
+  label { cursor: pointer; }
+  ol { margin: 0; padding-left: 18px; }
+  li { margin: 2px 0; padding: 2px 4px; border-radius: 4px; cursor: pointer; color: var(--muted); }
+  li.done { color: var(--text); }
+  li.now { background: #2a2216; color: #ffd28a; }
+  #view { flex: 1; position: relative; min-width: 0; background: #07090c; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  #hud { position: absolute; left: 10px; top: 8px; padding: 4px 8px; background: rgba(0,0,0,.55); border-radius: 5px; font: 12px/1.4 Consolas, monospace; pointer-events: none; white-space: pre; }
+  #help { position: absolute; right: 10px; bottom: 8px; color: var(--muted); font-size: 11px; pointer-events: none; }
+  #error { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; color: #ff8f8f; font-size: 15px; }
+</style>
+</head>
+<body>
+<header><h1 id="title"></h1><p id="subtitle"></p></header>
+<main>
+  <aside>
+    <h2>方案</h2>
+    <div id="options"></div>
+    <h2>播放</h2>
+    <div class="row">
+      <button class="tool" id="play">暂停</button>
+      <button class="tool" id="prev">-1 帧</button>
+      <button class="tool" id="next">+1 帧</button>
+      <button class="tool" id="restart">从头</button>
+      <select id="speed"><option value="1">1x</option><option value="0.5">0.5x</option><option value="0.25">0.25x</option></select>
+      <label><input type="checkbox" id="loop" checked> 循环</label>
+    </div>
+    <input type="range" id="slider" min="0" value="0">
+    <div class="row" id="frameText"></div>
+    <h2>镜头</h2>
+    <div class="row">
+      <label><input type="radio" name="cam" value="game" checked> 游戏镜头</label>
+      <label><input type="radio" name="cam" value="free"> 自由镜头</label>
+      <button class="tool" id="resetFree">重置自由镜头</button>
+    </div>
+    <div class="row">
+      <label><input type="checkbox" id="mirror"> 左右镜像（和游戏对照用）</label>
+    </div>
+    <div class="row">
+      <label><input type="checkbox" id="grid" checked> 地面网格</label>
+      <label><input type="checkbox" id="frame16" checked> 16:9 画面</label>
+    </div>
+    <h2>时间轴</h2>
+    <ol id="events"></ol>
+  </aside>
+  <div id="view">
+    <canvas id="gl"></canvas>
+    <div id="hud"></div>
+    <div id="help">自由镜头：左键拖动旋转，右键拖动平移，滚轮缩放　空格 播放 / 暂停　← → 逐帧</div>
+    <div id="error"></div>
+  </div>
+</main>
+<script id="data" type="application/json">__STAGE_JSON__</script>
+<script>
+"use strict";
+function fail(text) { const box = document.getElementById("error"); box.textContent = text; box.style.display = "flex"; }
+// Any script error stops the page; show it instead of leaving a black view.
+window.addEventListener("error", (event) => fail(`页面出错：${event.message}`));
+const DATA = JSON.parse(document.getElementById("data").textContent);
+
+function decode(text, Type) {
+  const binary = atob(text);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+  return new Type(bytes.buffer);
+}
+
+function hexColor(text) {
+  const value = parseInt(text.replace("#", ""), 16);
+  return [((value >> 16) & 255) / 255, ((value >> 8) & 255) / 255, (value & 255) / 255];
+}
+
+// ------------------------------------------------------------------ math (column-major 4x4)
+const M = {
+  perspective(fovyDeg, aspect, near, far) {
+    const f = 1 / Math.tan((fovyDeg * Math.PI) / 360);
+    const nf = 1 / (near - far);
+    return [f / aspect, 0, 0, 0, 0, f, 0, 0, 0, 0, (far + near) * nf, -1, 0, 0, 2 * far * near * nf, 0];
+  },
+  lookAt(eye, target, up) {
+    let zx = eye[0] - target[0], zy = eye[1] - target[1], zz = eye[2] - target[2];
+    let len = Math.hypot(zx, zy, zz) || 1; zx /= len; zy /= len; zz /= len;
+    let xx = up[1] * zz - up[2] * zy, xy = up[2] * zx - up[0] * zz, xz = up[0] * zy - up[1] * zx;
+    len = Math.hypot(xx, xy, xz) || 1; xx /= len; xy /= len; xz /= len;
+    const yx = zy * xz - zz * xy, yy = zz * xx - zx * xz, yz = zx * xy - zy * xx;
+    return [xx, yx, zx, 0, xy, yy, zy, 0, xz, yz, zz, 0,
+      -(xx * eye[0] + xy * eye[1] + xz * eye[2]), -(yx * eye[0] + yy * eye[1] + yz * eye[2]),
+      -(zx * eye[0] + zy * eye[1] + zz * eye[2]), 1];
+  },
+  multiply(a, b) {
+    const out = new Array(16);
+    for (let c = 0; c < 4; c += 1) {
+      for (let r = 0; r < 4; r += 1) {
+        out[c * 4 + r] = a[r] * b[c * 4] + a[4 + r] * b[c * 4 + 1] + a[8 + r] * b[c * 4 + 2] + a[12 + r] * b[c * 4 + 3];
+      }
+    }
+    return out;
+  },
+  mirrorX(m) { const out = m.slice(); out[0] = -out[0]; out[4] = -out[4]; out[8] = -out[8]; out[12] = -out[12]; return out; },
+};
+
+// ------------------------------------------------------------------ GL setup
+const canvas = document.getElementById("gl");
+const gl = canvas.getContext("webgl2", { antialias: true });
+if (!gl) throw new Error("这个浏览器不支持 WebGL2，换 Chrome / Edge 打开");
+
+const SKIN_VS = `#version 300 es
+precision highp float; precision highp int;
+in vec3 aPos; in vec3 aNormal; in vec4 aJoints; in vec4 aWeights;
+uniform highp sampler2D uPalette; uniform int uFrame; uniform int uSlot; uniform int uRigid; uniform mat4 uViewProj;
+out vec3 vNormal; out vec3 vWorld;
+mat4 slotMatrix(int slot) {
+  vec4 r0 = texelFetch(uPalette, ivec2(slot * 3, uFrame), 0);
+  vec4 r1 = texelFetch(uPalette, ivec2(slot * 3 + 1, uFrame), 0);
+  vec4 r2 = texelFetch(uPalette, ivec2(slot * 3 + 2, uFrame), 0);
+  return mat4(r0.x, r1.x, r2.x, 0.0, r0.y, r1.y, r2.y, 0.0, r0.z, r1.z, r2.z, 0.0, r0.w, r1.w, r2.w, 1.0);
+}
+void main() {
+  mat4 skin;
+  if (uRigid == 1) {
+    skin = slotMatrix(uSlot);
+  } else {
+    skin = slotMatrix(int(aJoints.x)) * aWeights.x + slotMatrix(int(aJoints.y)) * aWeights.y
+         + slotMatrix(int(aJoints.z)) * aWeights.z + slotMatrix(int(aJoints.w)) * aWeights.w;
+  }
+  vec4 world = skin * vec4(aPos, 1.0);
+  vNormal = mat3(skin) * aNormal;
+  vWorld = world.xyz;
+  gl_Position = uViewProj * world;
+}`;
+const SHADE_FS = `#version 300 es
+precision highp float;
+in vec3 vNormal; in vec3 vWorld;
+uniform vec3 uColor; uniform vec3 uEye;
+out vec4 outColor;
+void main() {
+  vec3 n = normalize(vNormal);
+  vec3 v = normalize(uEye - vWorld);
+  if (dot(n, v) < 0.0) n = -n;
+  vec3 light = normalize(vec3(-0.45, 0.85, 0.35));
+  float diffuse = max(dot(n, light), 0.0);
+  float hemi = 0.5 + 0.5 * n.y;
+  float rim = pow(1.0 - max(dot(n, v), 0.0), 3.0);
+  vec3 color = uColor * (0.28 + 0.32 * hemi + 0.62 * diffuse) + vec3(0.12) * rim;
+  outColor = vec4(color, 1.0);
+}`;
+const LINE_VS = `#version 300 es
+in vec3 aPos; uniform mat4 uViewProj; void main() { gl_Position = uViewProj * vec4(aPos, 1.0); }`;
+const LINE_FS = `#version 300 es
+precision highp float; uniform vec4 uColor; out vec4 outColor; void main() { outColor = uColor; }`;
+
+function program(vsText, fsText) {
+  const make = (type, text) => {
+    const shader = gl.createShader(type);
+    gl.shaderSource(shader, text);
+    gl.compileShader(shader);
+    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(shader));
+    return shader;
+  };
+  const p = gl.createProgram();
+  gl.attachShader(p, make(gl.VERTEX_SHADER, vsText));
+  gl.attachShader(p, make(gl.FRAGMENT_SHADER, fsText));
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+  return p;
+}
+const skinProgram = program(SKIN_VS, SHADE_FS);
+const lineProgram = program(LINE_VS, LINE_FS);
+const U = (p, name) => gl.getUniformLocation(p, name);
+
+function attribute(p, name, data, size, type, normalized) {
+  const location = gl.getAttribLocation(p, name);
+  if (location < 0) return;
+  const buffer = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+  gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(location);
+  gl.vertexAttribPointer(location, size, type, normalized, 0, 0);
+}
+
+function floatTexture(data, width, height) {
+  const texture = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, texture);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, width, height, 0, gl.RGBA, gl.FLOAT, data);
+  return texture;
+}
+
+const FRAMES = DATA.frames;
+const maxTexture = gl.getParameter(gl.MAX_TEXTURE_SIZE);
+if (FRAMES > maxTexture) throw new Error(`帧数 ${FRAMES} 超过显卡纹理上限 ${maxTexture}`);
+
+// Body: one skinned mesh, palette rows per frame.
+const body = DATA.body;
+const bodyVao = gl.createVertexArray();
+gl.bindVertexArray(bodyVao);
+attribute(skinProgram, "aPos", decode(body.positions, Float32Array), 3, gl.FLOAT, false);
+attribute(skinProgram, "aNormal", decode(body.normals, Int8Array), 3, gl.BYTE, true);
+attribute(skinProgram, "aJoints", decode(body.joints, Uint8Array), 4, gl.UNSIGNED_BYTE, false);
+attribute(skinProgram, "aWeights", decode(body.weights, Uint8Array), 4, gl.UNSIGNED_BYTE, true);
+const bodyIndex = gl.createBuffer();
+gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, bodyIndex);
+gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, decode(body.indices, Uint32Array), gl.STATIC_DRAW);
+gl.bindVertexArray(null);
+const bodyPalette = floatTexture(decode(body.palette, Float32Array), body.slots * 3, FRAMES);
+const bodyColor = hexColor(body.color);
+
+// Member: one rigid mesh drawn once per member, its matrix row per frame.
+const member = DATA.member;
+const memberVao = gl.createVertexArray();
+gl.bindVertexArray(memberVao);
+attribute(skinProgram, "aPos", decode(member.positions, Float32Array), 3, gl.FLOAT, false);
+attribute(skinProgram, "aNormal", decode(member.normals, Int8Array), 3, gl.BYTE, true);
+const memberIndex = gl.createBuffer();
+gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, memberIndex);
+gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, decode(member.indices, Uint32Array), gl.STATIC_DRAW);
+gl.bindVertexArray(null);
+const memberColor = hexColor(member.color);
+
+const options = DATA.options.map((option) => ({
+  ...option,
+  groups: option.groups.map((group) => ({
+    ...group,
+    texture: floatTexture(decode(group.matrices, Float32Array), group.count * 3, FRAMES),
+    visible: decode(group.visible, Uint8Array),
+  })),
+  camera: {
+    label: option.camera.label,
+    eye: decode(option.camera.eye, Float32Array),
+    target: decode(option.camera.target, Float32Array),
+    fov: decode(option.camera.fov, Float32Array),
+    shot: decode(option.camera.shot, Uint8Array),
+  },
+}));
+
+// Ground grid, 10 units a cell.
+const gridLines = [];
+for (let i = -100; i <= 100; i += 10) {
+  gridLines.push(i, 0, -100, i, 0, 100, -100, 0, i, 100, 0, i);
+}
+const gridVao = gl.createVertexArray();
+gl.bindVertexArray(gridVao);
+attribute(lineProgram, "aPos", new Float32Array(gridLines), 3, gl.FLOAT, false);
+gl.bindVertexArray(null);
+const markLines = new Float32Array([0, 0.05, 0, 0, 0.05, 12]);  // the unit's facing from its feet
+const markVao = gl.createVertexArray();
+gl.bindVertexArray(markVao);
+attribute(lineProgram, "aPos", markLines, 3, gl.FLOAT, false);
+gl.bindVertexArray(null);
+
+// ------------------------------------------------------------------ state + UI
+const state = { option: 0, frame: 0, time: 0, playing: true, speed: 1, mode: "game", loop: true,
+  mirror: false, grid: true, frame16: true,
+  free: { yaw: 200, pitch: 18, distance: 70, target: [0, 12, 14] } };
+const FREE_DEFAULT = JSON.parse(JSON.stringify(state.free));
+
+document.getElementById("title").textContent = DATA.title;
+document.getElementById("subtitle").textContent = DATA.subtitle;
+document.title = DATA.title;
+const slider = document.getElementById("slider");
+slider.max = String(FRAMES - 1);
+
+const optionBox = document.getElementById("options");
+options.forEach((option, index) => {
+  const button = document.createElement("button");
+  button.className = "option";
+  button.textContent = option.label;
+  button.onclick = () => { state.option = index; buildEvents(); refreshOptions(); };
+  optionBox.appendChild(button);
+});
+function refreshOptions() {
+  [...optionBox.children].forEach((child, index) => child.classList.toggle("on", index === state.option));
+}
+
+const eventList = document.getElementById("events");
+function buildEvents() {
+  eventList.innerHTML = "";
+  for (const [frame, text] of options[state.option].events) {
+    const item = document.createElement("li");
+    item.textContent = `${frame} 帧　${text}`;
+    item.dataset.frame = String(frame);
+    item.onclick = () => setFrame(frame, true);
+    eventList.appendChild(item);
+  }
+}
+function refreshEvents() {
+  let latest = null;
+  for (const item of eventList.children) {
+    const frame = Number(item.dataset.frame);
+    item.classList.toggle("done", frame <= state.frame);
+    item.classList.remove("now");
+    if (frame <= state.frame) latest = item;
+  }
+  if (latest) latest.classList.add("now");
+}
+
+function setFrame(frame, pause) {
+  state.frame = Math.max(0, Math.min(FRAMES - 1, Math.round(frame)));
+  state.time = state.frame;
+  if (pause) setPlaying(false);
+}
+function setPlaying(playing) {
+  state.playing = playing;
+  document.getElementById("play").textContent = playing ? "暂停" : "播放";
+}
+document.getElementById("play").onclick = () => {
+  if (!state.playing && state.frame >= FRAMES - 1) setFrame(0, false);
+  setPlaying(!state.playing);
+};
+document.getElementById("prev").onclick = () => setFrame(state.frame - 1, true);
+document.getElementById("next").onclick = () => setFrame(state.frame + 1, true);
+document.getElementById("restart").onclick = () => { setFrame(0, false); setPlaying(true); };
+document.getElementById("speed").onchange = (e) => { state.speed = Number(e.target.value); };
+slider.oninput = () => setFrame(Number(slider.value), true);
+document.querySelectorAll("input[name=cam]").forEach((input) => { input.onchange = () => { state.mode = input.value; }; });
+document.getElementById("mirror").onchange = (e) => { state.mirror = e.target.checked; };
+document.getElementById("grid").onchange = (e) => { state.grid = e.target.checked; };
+document.getElementById("frame16").onchange = (e) => { state.frame16 = e.target.checked; };
+document.getElementById("loop").onchange = (e) => { state.loop = e.target.checked; };
+document.getElementById("resetFree").onclick = () => { state.free = JSON.parse(JSON.stringify(FREE_DEFAULT)); };
+window.addEventListener("keydown", (e) => {
+  if (e.code === "Space") { setPlaying(!state.playing); e.preventDefault(); }
+  if (e.code === "ArrowLeft") setFrame(state.frame - 1, true);
+  if (e.code === "ArrowRight") setFrame(state.frame + 1, true);
+});
+
+// Free camera: drag to orbit, right-drag to pan, wheel to zoom.
+let drag = null;
+canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+canvas.addEventListener("mousedown", (e) => { drag = { x: e.clientX, y: e.clientY, button: e.button }; });
+window.addEventListener("mouseup", () => { drag = null; });
+window.addEventListener("mousemove", (e) => {
+  if (!drag || state.mode !== "free") return;
+  const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+  drag.x = e.clientX; drag.y = e.clientY;
+  const free = state.free;
+  if (drag.button === 2) {
+    const yaw = (free.yaw * Math.PI) / 180;
+    const scale = free.distance * 0.0025;
+    const right = [Math.cos(yaw), 0, -Math.sin(yaw)];
+    free.target[0] -= right[0] * dx * scale * (state.mirror ? -1 : 1);
+    free.target[2] -= right[2] * dx * scale * (state.mirror ? -1 : 1);
+    free.target[1] += dy * scale;
+  } else {
+    free.yaw -= dx * 0.4 * (state.mirror ? -1 : 1);
+    free.pitch = Math.max(-85, Math.min(85, free.pitch + dy * 0.3));
+  }
+});
+canvas.addEventListener("wheel", (e) => {
+  if (state.mode !== "free") return;
+  state.free.distance = Math.max(5, Math.min(600, state.free.distance * Math.exp(e.deltaY * 0.001)));
+  e.preventDefault();
+}, { passive: false });
+
+// ------------------------------------------------------------------ render
+function view(frame) {
+  if (state.mode === "game") {
+    const camera = options[state.option].camera;
+    const i = frame * 3;
+    return { eye: [camera.eye[i], camera.eye[i + 1], camera.eye[i + 2]],
+             target: [camera.target[i], camera.target[i + 1], camera.target[i + 2]], fov: camera.fov[frame] };
+  }
+  const free = state.free;
+  const yaw = (free.yaw * Math.PI) / 180, pitch = (free.pitch * Math.PI) / 180;
+  const t = free.target;
+  return { eye: [t[0] + free.distance * Math.sin(yaw) * Math.cos(pitch), t[1] + free.distance * Math.sin(pitch),
+                 t[2] + free.distance * Math.cos(yaw) * Math.cos(pitch)], target: t.slice(), fov: 45 };
+}
+
+function resize() {
+  const ratio = window.devicePixelRatio || 1;
+  const width = Math.floor(canvas.clientWidth * ratio), height = Math.floor(canvas.clientHeight * ratio);
+  if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; }
+}
+
+function viewport() {
+  let x = 0, y = 0, w = canvas.width, h = canvas.height;
+  if (state.frame16 && state.mode === "game") {
+    const target = 16 / 9;
+    if (w / h > target) { const nw = Math.round(h * target); x = Math.round((w - nw) / 2); w = nw; }
+    else { const nh = Math.round(w / target); y = Math.round((h - nh) / 2); h = nh; }
+  }
+  return { x, y, w, h };
+}
+
+function draw() {
+  resize();
+  gl.viewport(0, 0, canvas.width, canvas.height);
+  gl.clearColor(0.027, 0.035, 0.047, 1);
+  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  const port = viewport();
+  gl.enable(gl.SCISSOR_TEST);
+  gl.scissor(port.x, port.y, port.w, port.h);
+  gl.viewport(port.x, port.y, port.w, port.h);
+  gl.clearColor(0.10, 0.12, 0.15, 1);
+  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  gl.disable(gl.SCISSOR_TEST);
+  gl.enable(gl.DEPTH_TEST);
+  gl.disable(gl.CULL_FACE);
+
+  const frame = state.frame;
+  const v = view(frame);
+  let projection = M.perspective(v.fov, port.w / port.h, 0.5, 3000);
+  if (state.mirror) projection = M.mirrorX(projection);
+  const viewProj = M.multiply(projection, M.lookAt(v.eye, v.target, [0, 1, 0]));
+
+  if (state.grid) {
+    gl.useProgram(lineProgram);
+    gl.uniformMatrix4fv(U(lineProgram, "uViewProj"), false, viewProj);
+    gl.uniform4f(U(lineProgram, "uColor"), 0.30, 0.34, 0.40, 1);
+    gl.bindVertexArray(gridVao);
+    gl.drawArrays(gl.LINES, 0, gridLines.length / 3);
+    gl.uniform4f(U(lineProgram, "uColor"), 0.95, 0.66, 0.23, 1);
+    gl.bindVertexArray(markVao);
+    gl.drawArrays(gl.LINES, 0, 2);
+  }
+
+  gl.useProgram(skinProgram);
+  gl.uniformMatrix4fv(U(skinProgram, "uViewProj"), false, viewProj);
+  gl.uniform3fv(U(skinProgram, "uEye"), v.eye);
+  gl.uniform1i(U(skinProgram, "uFrame"), frame);
+  gl.uniform1i(U(skinProgram, "uPalette"), 0);
+  gl.activeTexture(gl.TEXTURE0);
+
+  gl.bindTexture(gl.TEXTURE_2D, bodyPalette);
+  gl.uniform1i(U(skinProgram, "uRigid"), 0);
+  gl.uniform3fv(U(skinProgram, "uColor"), bodyColor);
+  gl.bindVertexArray(bodyVao);
+  for (const part of body.draws) gl.drawElements(gl.TRIANGLES, part.count, gl.UNSIGNED_INT, part.start * 4);
+
+  gl.uniform1i(U(skinProgram, "uRigid"), 1);
+  gl.uniform3fv(U(skinProgram, "uColor"), memberColor);
+  gl.bindVertexArray(memberVao);
+  for (const group of options[state.option].groups) {
+    gl.bindTexture(gl.TEXTURE_2D, group.texture);
+    for (let m = 0; m < group.count; m += 1) {
+      if (!group.visible[frame * group.count + m]) continue;
+      gl.uniform1i(U(skinProgram, "uSlot"), m);
+      gl.drawElements(gl.TRIANGLES, member.count, gl.UNSIGNED_INT, 0);
+    }
+  }
+  gl.bindVertexArray(null);
+
+  const seconds = (frame / DATA.fps).toFixed(2);
+  let hud = `${options[state.option].key}　第 ${frame} 帧（${seconds} 秒）/ ${FRAMES - 1}`;
+  if (state.mode === "game") {
+    const camera = options[state.option].camera;
+    hud += `\n镜头 ${camera.label}　第 ${camera.shot[frame] + 1} 段　FOV ${camera.fov[frame].toFixed(1)}`;
+  }
+  document.getElementById("hud").textContent = hud;
+  document.getElementById("frameText").textContent = `第 ${frame} 帧　${seconds} 秒`;
+  slider.value = String(frame);
+  refreshEvents();
+}
+
+let last = null;
+function tick(now) {
+  // The first callback's timestamp can be earlier than any clock read before it, so time only
+  // starts counting from the first callback.
+  const dt = last === null ? 0 : Math.min(0.1, Math.max(0, (now - last) / 1000));
+  last = now;
+  if (state.playing) {
+    state.time += dt * DATA.fps * state.speed;
+    if (state.time >= FRAMES) {
+      // Without looping the page stops on its last frame (a pose that holds forever).
+      state.time = state.loop ? 0 : FRAMES - 1;
+      if (!state.loop) setPlaying(false);
+    }
+    state.frame = Math.floor(state.time);
+  }
+  draw();
+  requestAnimationFrame(tick);
+}
+
+const hash = new URLSearchParams(location.hash.slice(1));
+if (hash.has("option")) {
+  const index = options.findIndex((option) => option.key === hash.get("option"));
+  if (index >= 0) state.option = index;
+}
+if (hash.has("frame")) {
+  const frame = Number(hash.get("frame"));
+  if (!Number.isInteger(frame)) throw new Error(`地址里的 frame=${hash.get("frame")} 不是整数`);
+  setFrame(frame, false);
+}
+if (hash.has("pause")) setPlaying(false);
+if (hash.get("camera") === "free") { state.mode = "free"; document.querySelector('input[name=cam][value=free]').checked = true; }
+refreshOptions();
+buildEvents();
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>

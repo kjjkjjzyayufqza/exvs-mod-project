@@ -8,11 +8,23 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+import numpy as np
+
 Point = tuple[float, float, float]
 
 
 class SpecError(ValueError):
     """The spec file is invalid; the message names the JSON path."""
+
+
+@dataclass(frozen=True)
+class BonePath:
+    """Bones of an animated model on every frame (a bone_path.py file), one column per member, in
+    [right, up, forward] from the unit's feet. The file covers at least figure.stat_frames frames."""
+
+    positions: np.ndarray  # (frames, members, 3)
+    axes: dict[str, np.ndarray]  # "x" / "y" / "z" -> (frames, members, 3) unit vectors
+    bones: tuple[str, ...]  # the bone of each member column
 
 
 @dataclass(frozen=True)
@@ -116,6 +128,88 @@ class Scatter:
 
 
 @dataclass(frozen=True)
+class Cloud:
+    """Seeded random points in a shell around `center`: between `radius_min` and `radius_max` from
+    it, at least `gap` apart, none within `front_gap` degrees of straight ahead (keeps the view of
+    the unit's front clear; 90 leaves only the back half), none below height `floor`. Handed out
+    to the members so their flights from the anchors are as short as possible together."""
+
+    center: Point
+    radius_min: float
+    radius_max: float
+    gap: float
+    front_gap: float
+    floor: float
+    seed: int
+
+
+@dataclass(frozen=True)
+class Formation:
+    """A closed shape in the vertical plane facing forward (x right, y up): a superellipse of
+    `width` x `height` around `center` (exponent 2 = ellipse, larger = squarer corners), the members
+    spaced evenly along it, the first `offset` of a spacing past `start_angle` (degrees, 90 = top
+    centre; offset 0.5 with start 90 sits the first and last either side of the top centre). The
+    points run clockwise as seen from in front of the unit (top, the viewer's right, bottom, left)."""
+
+    center: Point
+    width: float
+    height: float
+    exponent: float
+    start_angle: float
+    offset: float
+
+
+@dataclass(frozen=True)
+class TourReturn:
+    """How the members come back from their laps into the formation, one place after another in
+    the formation's order: the member whose lap ends first takes the first place, and so on. Each
+    flies on past its place to a point `behind` behind it (and `out` further out from the
+    formation's centre) in `away` frames, moving backward when it gets there; turns round in `turn`
+    frames to a point `insert` behind its place, coming to rest there nose forward (aimed); waits
+    for its turn; then slides straight forward into the place in `insert_frames` frames (it plugs
+    in). A slide starts at least `gap` frames after the one before it; with `together` the first
+    slide also waits until every member is back, so the places fill in one quick sweep.
+
+    `wait` "behind" is the above. With "orbit" no member waits behind the formation: the members
+    keep circling after their first lap, and each place in formation order is taken by the member
+    that has done its first lap and is nearest the place's turning point when it has to leave; it
+    leaves its circle just in time, turns and slides straight on into the place without stopping
+    (`together` must be false)."""
+
+    behind: float
+    out: float
+    away: int
+    turn: int
+    insert: float
+    insert_frames: int
+    gap: int
+    together: bool
+    wait: str
+
+
+@dataclass(frozen=True)
+class Tour:
+    """Each member's own lap around the unit, then a place in a formation. A member arriving from
+    its launch flies one full lap of its own circle (radius in `radius`, plane leaning up to `tilt`
+    degrees from level toward a random side, centre raised or lowered up to `height`, a random way
+    round, `lap` frames for the lap; a circle dipping below height `floor` is drawn again), starting
+    where the circle passes nearest its mount; then it comes back into its formation point
+    (`back`) and stays. With `sync` every lap is stretched to end on the frame the latest one
+    ends (members launched earlier fly theirs slower), so they all come back at once. Seeded."""
+
+    center: Point
+    radius: tuple[float, float]
+    tilt: float
+    height: float
+    floor: float
+    lap: tuple[int, int]
+    sync: bool
+    back: TourReturn
+    formation: Formation
+    seed: int
+
+
+@dataclass(frozen=True)
 class Slots:
     around: str
     points: tuple[tuple[float, float, float], ...] | None
@@ -126,6 +220,10 @@ class Slots:
     # Points on the model (slots around a member's own anchor): they turn with scene.body_spin.
     on_model: bool = False
     scatter: Scatter | None = None
+    # Slots on animated bones (around the unit, following it): each member's slot moves every frame.
+    path: BonePath | None = None
+    cloud: Cloud | None = None
+    tour: Tour | None = None
 
 
 @dataclass(frozen=True)
@@ -159,6 +257,10 @@ class Move:
     end_dirs: tuple[Point, ...] | None = None
     end_mounted: bool = False  # end_dirs are bone axes: they turn with scene.body_spin
     end_strength: float | None = None
+    # Bone axes of animated anchors on every frame, (frames, members, 3); they replace start_dirs /
+    # end_dirs (which hold frame 0) when the anchors come from a bone path.
+    start_path: np.ndarray | None = None
+    end_path: np.ndarray | None = None
 
 
 @dataclass(frozen=True)
@@ -232,6 +334,7 @@ class DockFlip:
     approach: float
     lead: int  # the flip starts this many frames before the slide (still on the flight back)
     dirs: tuple[Point, ...]  # per member docked nose direction, unit vectors in [right, up, forward]
+    dir_path: np.ndarray | None = None  # (frames, members, 3) the same on every frame, animated anchors
 
 
 @dataclass(frozen=True)
@@ -252,6 +355,7 @@ class Deploy:
     return_move: Move | None  # flight back to the anchor; set exactly when after_hold is "return"
     dock_flip: DockFlip | None  # nose flip at the end of the flight back
     rounds: Rounds | None  # hold + beams again at fresh scatter places (scatter slots only)
+    anchor_path: BonePath | None = None  # mounts on an animated model; `anchors` holds its frame 0
 
 
 @dataclass(frozen=True)
@@ -271,6 +375,7 @@ class Static:
     color: str
     closest: bool
     points: tuple[Point, ...]
+    path: BonePath | None = None  # mounts on an animated model; `points` holds its frame 0
 
 
 Group = RingOrbit | Deploy | Keyframes | Static

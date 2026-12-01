@@ -113,3 +113,27 @@ AI in-game run (Debug DLL, training, GVS tutorial):
 
 Not checked by the AI run: balance and feel, every assist variant (`global200` picks
 types 3/4 or 5/6), online play.
+
+## 8. Contributor update (2026-11-28 night)
+
+Delivered as `msc.rar` (the unit's `0.bscex` / `1.cscex` / `2.dscex`) and
+`001hito_003zzgndm_012zznrml_001_84106727.rar` (the Motion folder, no structure JSON).
+Branch copies before the update: `E:\XB\starkjegan\_backup_20261128_233633_before_friend_update`.
+
+| Item | Finding |
+|---|---|
+| MSC | only `2.dscex` changed: a win tick `func_977` (slot 0x34) and a lose tick `func_978` (slot 0x35), motion table 3 / 4 rows 0x4E = `0x715B0042`, 0x4F = `0x62F42CD7`; cameras `0x5C282A81` / `0x61371C07` are vanilla `02winlose` clips; `func_889` and model `0xE223DF8C` already existed |
+| Motion | 3 new files, no existing motion changed. `jwin0` -> `0x715B0042` (the only new win row); `001hito_021destny_009inj2la_001_48lose01bgn_sht_air_fr` -> `0x62F42CD7` (its own hash in vanilla pack `0xB296FD79`, `winlose_survey/motion_names.json`) |
+| Not registered | `..._45stjgmissile11a_sht_gnd_fr_trim.nuanmb`: no script row names a new hash for it and motion hashes are not derived from names, so it has no id; it stays in the branch folder and is not in the pack |
+
+Steps: both clips added to the branch Motion structure with `exvs2_json add-motion --in-place`
+(appended to folder 0/0 like the branch's own extra clips and the AGE-2 Phoenix clips);
+`local-note/stark-jegan/update_stark_jegan.py <work> Msc Motion` staged the two branch packs under
+the D1 hashes and replaced the `E:\XB\mod` sources (backup `_backup_20261128_233755_stark_jegan_update`,
+unlisted files dropped from the staged copy); `xbmod_sync.py pack` -> `gametest.py deploy-packs`
+(backup `tmp/ai-game-test/backup/20261128-233829`).
+
+Gates: every motion hash the new `2.c` names is in the pack (items or the 0/0/1, 0/0/2 folders);
+`check_fhm2d_structure.py` PASS for both sources and both packed files (Motion `--motion`, 295 files);
+`xbmod_sync.py compare` = equal for `0x91CD85B5` and `0x31600A27`. In game: not run (the user tests
+the win and lose poses).

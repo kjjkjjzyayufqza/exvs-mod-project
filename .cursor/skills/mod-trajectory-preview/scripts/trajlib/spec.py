@@ -14,12 +14,17 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+import numpy as np
+
 from .model import (
     Beam,
     BodySpin,
+    BonePath,
+    Cloud,
     Deploy,
     DockFlip,
     Figure,
+    Formation,
     Group,
     Jet,
     Keyframes,
@@ -38,6 +43,8 @@ from .model import (
     SpecError,
     Static,
     Sweep,
+    Tour,
+    TourReturn,
 )
 
 VIEWS = ("chase", "ground", "air", "top", "side")
@@ -164,10 +171,42 @@ class _Poses:
         raise SpecError(f"{where}: bone {name!r} is not in {relative}")
 
 
+class _Paths:
+    """Bone path files (bone_path.py output) named by the spec, relative to the spec's folder."""
+
+    def __init__(self, base: Path, stat_frames: int) -> None:
+        self.base = base
+        self.stat_frames = stat_frames
+        self.loaded: dict[Path, dict] = {}
+
+    def group(self, relative: str, names: list[Any], where: str) -> BonePath:
+        """The paths of `names` (one per member) as one BonePath."""
+        path = (self.base / relative).resolve()
+        if path not in self.loaded:
+            if not path.is_file():
+                raise SpecError(f"{where}: bone path file {path} does not exist (make it with bone_path.py)")
+            data = json.loads(path.read_text(encoding="utf-8"))
+            if not isinstance(data, dict) or data.get("tool") != "bone_path" or not isinstance(data.get("bones"), dict):
+                raise SpecError(f"{where}: {path} is not a bone_path.py output")
+            if data["frames"] < self.stat_frames:
+                raise SpecError(f"{where}: {path} covers {data['frames']} frames, figure.stat_frames is "
+                                f"{self.stat_frames} (make it with --frames {self.stat_frames} or more)")
+            self.loaded[path] = data
+        bones = self.loaded[path]["bones"]
+        for index, name in enumerate(names):
+            if not isinstance(name, str) or name not in bones:
+                raise SpecError(f"{where}[{index}]: bone {name!r} is not in {relative}")
+        positions = np.stack([np.array(bones[name]["positions"], dtype=float) for name in names], axis=1)
+        axes = {axis: np.stack([np.array(bones[name]["axes"][axis], dtype=float) for name in names], axis=1)
+                for axis in "xyz"}
+        return BonePath(positions=positions, axes=axes, bones=tuple(names))
+
+
 @dataclass(frozen=True)
 class _Context:
     has_enemy: bool
     poses: _Poses
+    paths: _Paths
 
 
 def _skeleton(node: _Node, poses: _Poses) -> tuple[tuple[Point, Point], ...]:
@@ -356,13 +395,24 @@ def _ring_orbit(node: _Node, name: str, color: str, closest: bool) -> RingOrbit:
 @dataclass(frozen=True)
 class _Anchors:
     points: tuple[Point, ...]
-    axes: tuple[dict[str, Point], ...] | None  # world axes of each anchor bone (pose anchors only)
+    axes: tuple[dict[str, Point], ...] | None  # world axes of each anchor bone (pose / path anchors)
+    path: BonePath | None = None  # every frame of animated anchors; points / axes hold its frame 0
 
 
-def _anchors(node: _Node, count: int, poses: _Poses) -> _Anchors:
-    forms = [key for key in ("points", "line", "pose") if key in node.data]
+def _anchors(node: _Node, count: int, poses: _Poses, paths: _Paths) -> _Anchors:
+    forms = [key for key in ("points", "line", "pose", "path") if key in node.data]
     if len(forms) != 1:
-        raise SpecError(f"{node.path}: give exactly one of points, line or pose (+ bones)")
+        raise SpecError(f"{node.path}: give exactly one of points, line, pose (+ bones) or path (+ bones)")
+    if forms[0] == "path":
+        names = node.items("bones")
+        if len(names) != count:
+            raise SpecError(f"{node.where('bones')}: expected {count} bone names (one per member)")
+        path = paths.group(node.text("path"), names, node.where("bones"))
+        node.close()
+        points = tuple(tuple(float(v) for v in p) for p in path.positions[0])
+        axes = tuple({axis: tuple(float(v) for v in path.axes[axis][0, member]) for axis in "xyz"}
+                     for member in range(count))
+        return _Anchors(points=points, axes=axes, path=path)  # type: ignore[arg-type]
     axes = None
     if forms[0] == "points":
         points = _points(node.raw("points"), node.where("points"), count)
@@ -405,7 +455,50 @@ def _anchor_slots(node: _Node, anchors: _Anchors) -> tuple[Point, ...]:
     return tuple(slots)  # type: ignore[return-value]
 
 
-def _slots(node: _Node, count: int, has_enemy: bool, anchors: _Anchors) -> Slots:
+def _range(node: _Node, key: str, integer: bool) -> tuple[float, float]:
+    raw = node.raw(key)
+    where = node.where(key)
+    if not isinstance(raw, list) or len(raw) != 2:
+        raise SpecError(f"{where}: expected [low, high]")
+    read = _integer if integer else _number
+    low, high = read(raw[0], f"{where}[0]", 1 if integer else None), read(raw[1], f"{where}[1]", 1 if integer else None)
+    if high < low or (not integer and low <= 0):
+        raise SpecError(f"{where}: expected 0 < low <= high")
+    return low, high
+
+
+def _tour(node: _Node) -> Tour:
+    shape = node.child("formation")
+    formation = Formation(center=shape.point("center"), width=shape.number("width", above=0.0),
+                          height=shape.number("height", above=0.0), exponent=shape.number("exponent", minimum=1.0),
+                          start_angle=shape.number("start_angle"), offset=shape.number("offset", minimum=0.0))
+    if formation.offset >= 1.0:
+        raise SpecError(f"{shape.where('offset')}: a fraction of one spacing, below 1")
+    shape.close()
+    lap = _range(node, "lap", integer=True)
+    back_node = node.child("back")
+    back = TourReturn(behind=back_node.number("behind", above=0.0), out=back_node.number("out", minimum=0.0),
+                      away=back_node.integer("away", minimum=1), turn=back_node.integer("turn", minimum=1),
+                      insert=back_node.number("insert", above=0.0),
+                      insert_frames=back_node.integer("insert_frames", minimum=1),
+                      gap=back_node.integer("gap", minimum=0), together=back_node.flag("together"),
+                      wait=back_node.choice("wait", ("behind", "orbit")))
+    if back.wait == "orbit" and back.together:
+        raise SpecError(f"{back_node.where('together')}: members waiting on their laps do not gather behind (false)")
+    if back.insert >= back.behind:
+        raise SpecError(f"{back_node.where('insert')}: the slide in starts nearer the place than the turn (insert < behind)")
+    back_node.close()
+    tour = Tour(center=node.point("center"), radius=_range(node, "radius", integer=False),
+                tilt=node.number("tilt", minimum=0.0), height=node.number("height", minimum=0.0),
+                floor=node.number("floor"), lap=(int(lap[0]), int(lap[1])), sync=node.flag("sync"), back=back,
+                formation=formation, seed=node.integer("seed", minimum=0))
+    if tour.tilt > 90.0:
+        raise SpecError(f"{node.where('tilt')}: at most 90 degrees")
+    node.close()
+    return tour
+
+
+def _slots(node: _Node, count: int, has_enemy: bool, anchors: _Anchors, paths: _Paths) -> Slots:
     around = node.choice("around", ("unit", "enemy", "anchor", "start"))
     if around == "enemy" and not has_enemy:
         raise SpecError(f"{node.where('around')}: 'enemy' needs scene.enemy")
@@ -413,13 +506,48 @@ def _slots(node: _Node, count: int, has_enemy: bool, anchors: _Anchors) -> Slots
     if around == "start" and follow:
         raise SpecError(f"{node.where('follow')}: slots around 'start' are fixed in the world (follow must be false)")
     if around == "anchor":
+        if anchors.path is not None:
+            raise SpecError(f"{node.where('around')}: 'anchor' slots are fixed points on the model; animated "
+                            "(path) anchors move every frame, use a slot path instead")
         points = _anchor_slots(node, anchors)
         node.close()
         # Anchor-relative slots are points on the model (from the idle pose); they turn with body_spin.
         return Slots(around="unit", points=points, ring=None, follow=follow, on_model=True)
-    forms = [key for key in ("points", "ring", "scatter") if key in node.data]
+    forms = [key for key in ("points", "ring", "scatter", "path", "cloud", "tour") if key in node.data]
     if len(forms) != 1:
-        raise SpecError(f"{node.path}: give exactly one of points, ring or scatter")
+        raise SpecError(f"{node.path}: give exactly one of points, ring, scatter, path, cloud or tour")
+    if forms[0] == "tour":
+        if around != "unit" or not follow:
+            raise SpecError(f"{node.path}: a tour circles the unit (around 'unit', follow true)")
+        tour = _tour(node.child("tour"))
+        node.close()
+        return Slots(around=around, points=None, ring=None, follow=follow, tour=tour)
+    if forms[0] == "cloud":
+        if around != "unit":
+            raise SpecError(f"{node.where('around')}: a cloud is handed out from the unit's mounts (around 'unit')")
+        cloud_node = node.child("cloud")
+        radius_min = cloud_node.number("radius_min", above=0.0)
+        cloud = Cloud(center=cloud_node.point("center"), radius_min=radius_min,
+                      radius_max=cloud_node.number("radius_max", above=radius_min),
+                      gap=cloud_node.number("gap", above=0.0),
+                      front_gap=cloud_node.number("front_gap", minimum=0.0),
+                      floor=cloud_node.number("floor"), seed=cloud_node.integer("seed", minimum=0))
+        if cloud.front_gap >= 180.0:
+            raise SpecError(f"{cloud_node.where('front_gap')}: must be below 180 degrees")
+        cloud_node.close()
+        node.close()
+        return Slots(around=around, points=None, ring=None, follow=follow, cloud=cloud)
+    if forms[0] == "path":
+        if around != "unit" or not follow:
+            raise SpecError(f"{node.path}: slots on animated bones move with the unit (around 'unit', follow true)")
+        path_node = node.child("path")
+        names = path_node.items("bones")
+        if len(names) != count:
+            raise SpecError(f"{path_node.where('bones')}: expected {count} bone names (one per member)")
+        path = paths.group(path_node.text("file"), names, path_node.where("bones"))
+        path_node.close()
+        node.close()
+        return Slots(around=around, points=None, ring=None, follow=follow, path=path)
     points = None
     ring = None
     if forms[0] == "points":
@@ -452,13 +580,16 @@ def _slots(node: _Node, count: int, has_enemy: bool, anchors: _Anchors) -> Slots
     return Slots(around=around, points=points, ring=ring, follow=follow)
 
 
-def _axis_dirs(node: _Node, anchors: _Anchors) -> tuple[Point, ...]:
-    """Each pose anchor's bone axis named by `axis` ("y", "-y", ...), as unit vectors."""
+def _axis_dirs(node: _Node, anchors: _Anchors) -> tuple[tuple[Point, ...], np.ndarray | None]:
+    """Each pose / path anchor's bone axis named by `axis` ("y", "-y", ...), as unit vectors at
+    frame 0, and on every frame (frames, members, 3) for path anchors (None otherwise)."""
     axis = node.choice("axis", AXES)
     if anchors.axes is None:
-        raise SpecError(f"{node.where('axis')}: needs pose anchors (bone axes)")
+        raise SpecError(f"{node.where('axis')}: needs pose or path anchors (bone axes)")
     sign = -1.0 if axis.startswith("-") else 1.0
-    return tuple(tuple(sign * v for v in frame[axis[-1]]) for frame in anchors.axes)  # type: ignore[misc]
+    dirs = tuple(tuple(sign * v for v in frame[axis[-1]]) for frame in anchors.axes)  # type: ignore[misc]
+    every = None if anchors.path is None else sign * anchors.path.axes[axis[-1]]
+    return dirs, every
 
 
 def _curve(node: _Node, anchors: _Anchors, has_enemy: bool, leg: str) -> Move:
@@ -466,19 +597,21 @@ def _curve(node: _Node, anchors: _Anchors, has_enemy: bool, leg: str) -> Move:
 
     start (one of): axis (pose anchors' bone axis), dir (fixed direction), nose ("ahead" /
     "reverse": the way the member points when it leaves; return flights only).
-    end (one of): toward ("enemy" / "heading" = the group's level heading to the enemy / "forward"),
-    axis (pose anchors' bone axis, e.g. "-y" to slide back into a mount along the part's own body),
-    dir (fixed direction, e.g. the way a fixed-direction beam will fire).
+    end (one of): toward ("enemy" / "heading" = the group's level heading to the enemy / "forward" /
+    "slot" = the way the slot itself moves when the member arrives, outbound flights only, so a
+    member joins a moving slot without a kink), axis (pose anchors' bone axis, e.g. "-y" to slide
+    back into a mount along the part's own body), dir (fixed direction, e.g. the way a
+    fixed-direction beam will fire).
     """
     frames = node.integer("frames", minimum=1)
     start = node.child("start")
     forms = [key for key in ("axis", "dir", "nose") if key in start.data]
     if len(forms) != 1:
         raise SpecError(f"{start.path}: give exactly one of axis, dir or nose")
-    start_dirs = start_nose = None
+    start_dirs = start_nose = start_path = None
     start_mounted = forms[0] == "axis"
     if start_mounted:
-        start_dirs = _axis_dirs(start, anchors)
+        start_dirs, start_path = _axis_dirs(start, anchors)
     elif forms[0] == "dir":
         start_dirs = (_unit_point(start, "dir"),) * len(anchors.points)
     else:
@@ -491,21 +624,23 @@ def _curve(node: _Node, anchors: _Anchors, has_enemy: bool, leg: str) -> Move:
     end_forms = [key for key in ("toward", "axis", "dir") if key in end.data]
     if len(end_forms) != 1:
         raise SpecError(f"{end.path}: give exactly one of toward, axis or dir")
-    toward = end_dirs = None
+    toward = end_dirs = end_path = None
     end_mounted = end_forms[0] == "axis"
     if end_forms[0] == "toward":
-        toward = end.choice("toward", ("enemy", "heading", "forward"))
+        toward = end.choice("toward", ("enemy", "heading", "forward", "slot"))
         if toward in ("enemy", "heading") and not has_enemy:
             raise SpecError(f"{end.where('toward')}: {toward!r} needs scene.enemy")
+        if toward == "slot" and leg == "back":
+            raise SpecError(f"{end.where('toward')}: 'slot' is for the flight out (a return ends at the mount)")
     elif end_mounted:
-        end_dirs = _axis_dirs(end, anchors)
+        end_dirs, end_path = _axis_dirs(end, anchors)
     else:
         end_dirs = (_unit_point(end, "dir"),) * len(anchors.points)
     end_strength = end.number("strength", above=0.0)
     end.close()
     return Move("curve", frames, None, None, None, start_dirs=start_dirs, start_mounted=start_mounted,
                 start_nose=start_nose, start_strength=start_strength, end_toward=toward, end_dirs=end_dirs,
-                end_mounted=end_mounted, end_strength=end_strength)
+                end_mounted=end_mounted, end_strength=end_strength, start_path=start_path, end_path=end_path)
 
 
 def _unit_point(node: _Node, key: str) -> Point:
@@ -619,7 +754,7 @@ def _deploy(node: _Node, name: str, color: str, closest: bool, context: _Context
     beam = None if beam_raw is None else _beam(_Node(beam_raw, node.where("beam")), has_enemy)
     if beam is not None and hold is not None and beam.last_frame() > hold:
         raise SpecError(f"{node.where('beam')}: the last beam ends at {beam.last_frame()}, after hold ({hold})")
-    anchors = _anchors(node.child("anchors"), count, context.poses)
+    anchors = _anchors(node.child("anchors"), count, context.poses, context.paths)
     jet_raw = node.raw("jet")
     jet = None
     if jet_raw is not None:
@@ -638,14 +773,15 @@ def _deploy(node: _Node, name: str, color: str, closest: bool, context: _Context
         flip_node = _Node(flip_raw, node.where("dock_flip"))
         if return_move is None:
             raise SpecError(f"{flip_node.path}: needs a flight back (after_hold 'return')")
+        dirs, dir_path = _axis_dirs(flip_node, anchors)
         dock_flip = DockFlip(frames=flip_node.integer("frames", minimum=1),
                              approach=flip_node.number("approach", above=0.0),
                              lead=flip_node.integer("lead", minimum=0),
-                             dirs=_axis_dirs(flip_node, anchors))
+                             dirs=dirs, dir_path=dir_path)
         if return_move.frames is not None and dock_flip.lead >= return_move.frames:
             raise SpecError(f"{flip_node.where('lead')}: must be shorter than the flight back ({return_move.frames} frames)")
         flip_node.close()
-    slots = _slots(node.child("slots"), count, has_enemy, anchors)
+    slots = _slots(node.child("slots"), count, has_enemy, anchors, context.paths)
     deploy = Deploy(
         name=name,
         color=color,
@@ -663,6 +799,7 @@ def _deploy(node: _Node, name: str, color: str, closest: bool, context: _Context
         return_move=return_move,
         dock_flip=dock_flip,
         rounds=_rounds(node.raw("rounds"), node.where("rounds"), slots, hold),
+        anchor_path=anchors.path,
     )
     node.close()
     return deploy
@@ -680,10 +817,10 @@ def _keyframes(node: _Node, name: str, color: str, closest: bool) -> Keyframes:
     return keyframes
 
 
-def _static(node: _Node, name: str, color: str, closest: bool, poses: _Poses) -> Static:
+def _static(node: _Node, name: str, color: str, closest: bool, context: _Context) -> Static:
     count = node.integer("count", minimum=1)
-    static = Static(name=name, color=color, closest=closest,
-                    points=_anchors(node.child("anchors"), count, poses).points)
+    anchors = _anchors(node.child("anchors"), count, context.poses, context.paths)
+    static = Static(name=name, color=color, closest=closest, points=anchors.points, path=anchors.path)
     node.close()
     return static
 
@@ -698,7 +835,7 @@ def _group(node: _Node, context: _Context) -> Group:
     if kind == "deploy":
         return _deploy(node, name, color, closest, context)
     if kind == "static":
-        return _static(node, name, color, closest, context.poses)
+        return _static(node, name, color, closest, context)
     return _keyframes(node, name, color, closest)
 
 
@@ -764,12 +901,14 @@ def load_spec(path: Path) -> Spec:
     root = _Node(data, "$")
     scene = _scene(root.child("scene"), poses)
     figure = _figure(root.child("figure"))
+    paths = _Paths(path.resolve().parent, figure.stat_frames)
+    context = _Context(scene.enemy is not None, poses, paths)
     spec = Spec(
         title=root.text("title"),
         subtitle=root.text("subtitle"),
         scene=scene,
         figure=figure,
-        options=_options(root.child("options"), _Context(scene.enemy is not None, poses), scene, figure.stat_frames),
+        options=_options(root.child("options"), context, scene, figure.stat_frames),
     )
     root.close()
     spec.shown_options()

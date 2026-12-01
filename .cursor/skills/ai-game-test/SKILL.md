@@ -132,8 +132,9 @@ background mode: Windows.Graphics.Capture delivers no frames for it. The game ke
 | Hook plugin | `deploy-plugin <dll>` | The running game reloads it, but a new build **goes live after the current battle**: run `reload`, check the log for the new generation, `battle --restart` if it does not appear |
 | Config keys | `config-set section.key=value ...` | Edits `config.ini` directly and nothing restores it (user rule 2026-11-25). Before the tool's first change ever, the user's `config.ini` and `home_state.ini` are copied once to `tmp/ai-game-test/backup/user-config/`; that copy is never replaced. A missing key (the `[home]` keys are often absent = default) or section is added |
 
-Useful keys, all optional: `training.InfiniteHealth=true`, `training.InfiniteBoost=true`.
-`Player1UnitId` does **not** choose the 1P unit: use `--ring`. Never set `lmemu.Enabled=true`.
+The 1P unit comes from `--ring`; the mod has no config key for it (`[training] Player1UnitId`,
+`Player1BurstId`, `MapId`, `InfiniteHealth` and `InfiniteBoost` never did anything and were
+removed 2026-11-29). Never set `lmemu.Enabled=true`.
 Packs a unit port stages are built by its own tools; a change to `2.c` or a table needs its pack
 rebuilt before `deploy-packs` shows anything.
 
@@ -259,7 +260,8 @@ server, each driven by its own pid: `lab-setup`, `lab-up --clients 4`, `lab-pres
 `lab-log N`, `lab-status`, `lab-down`. Lab clients never touch the user's client or `config.ini`, and the
 single-client commands (`up`, `press`, `log`, `down`, ...) never pick a lab client. `lab-walk <name>` runs a scripted
 home flow (menus, training, training-format, triad, tutorial, solo, custom, lan, coop, coop-training, shuffle, team,
-warmup-toast, next-battle) with a log line
+warmup-toast, next-battle; network errors 2026-11-30: net-test, join-missing, coop-open, coop-join, team-join,
+shuffle-watch, coop-punch-fail, coop-punch-fail-guest, coop-training-punch-fail) with a log line
 proving every step: use it for regressions instead of hand-made key scripts.
 
 ## 10. When something goes wrong

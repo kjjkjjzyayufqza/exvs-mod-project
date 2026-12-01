@@ -87,6 +87,14 @@ Every walk starts and ends with its clients on HOME (any card).
 | `punch-cancel` | 4 | the four wait; p1 stops once its hole punch starts (`[Home] multiplayer: hole punch starts`): the others' punch fails and their search goes on, 30 s without a battle, then p1 searches again and the four play one battle. A punch between four ready clients takes ~4 s, so the stop lands only when the walk sees the line in time |
 | `team-split` | 4 | two TEAM rooms play one battle; on NEXT BATTLE p1 takes 次の対戦, the other three go to the menu: p1's team forms again in a new room (`the partner left`), 30 s without a battle, p1 stops |
 | `warmup-toast` | 3 | CUSTOM room, p2 ready -> warm-up battle; p3 joins and leaves the room: both room toasts over p2's battle (shots `toast_join` / `toast_leave`), p2 back to the room page by START -> yes, all leave (2026-11-24: passed as a scratch walk; as `warmup-toast` the toasts passed, the leave after the page's fade-in is waited for since) |
+| `net-test` | 1 | OPTION -> ゲーム設定 -> ネットワークテスト (EXVS2-POC HomeNetPage, 2026-11-30): the test runs (`[NetTest] done: ...`), もう一度テストする, the relay switch ON then OFF (writes the client's `[home] RelayAllBattles`), D -> game settings -> OPTION -> HOME |
+| `join-missing` | 1 | room 111111 (nobody made it) entered on CO-OP TRIAD, RANDOM MATCH (TEAM) and the training's 2P page: each checks it first (`[Home] partner room 111111 checked: answer 2`), RM-01 window, no ENTRY_MATCHING |
+| `coop-open` / `coop-join` | 2 | CO-OP パートナー急募 on both (the page shows 急募中のプレイヤー：N人) / a numbered room (the join's check answers open): both linked, both leave |
+| `coop-punch-fail` / `coop-punch-fail-guest` | 2 | a numbered CO-OP room; the guest (the host) is suspended after the guest's entry: the host gets NW-01 and keeps its room number / the guest gets NW-01 and leaves to CO-OP TRIAD; the suspended client is killed |
+| `coop-training-punch-fail` | 2 | co-op training room, p1 suspended after p2's entry: p2's TRAINING SETTING shows NW-01, the training goes on alone |
+| `room-unknown-machine` | 1 | CUSTOM room on HomeHost; the walk itself posts a member (node 4100, p1's build tag) that is ready with machine 999999901, which no game data has: p1's room page shows RX-78-2's picture and name (`[Home] art swap: ... RX-78-2's is shown`, `room ui: machine ... RX-78-2's is shown`), no `[critical]` for 10 s; p1 is killed (user 2026-12-01: missing machine data never stops the game) |
+| `shuffle-watch` | 1 | RANDOM MATCH (SINGLE) alone: the opponent search is watched, its entry (world 11) goes out, 30 s of warm-up without `[NetError]`; the client is killed |
+| `team-join` | 2 | RANDOM MATCH (TEAM) by number: check open, link, team search watched, one team entry (world 12), 50 s without `[NetError]`; both killed |
 | `next-battle` | 4 | one RANDOM (SINGLE) battle; p2..p4 to the menu, p1 takes 機体変更 on NEXT BATTLE: a frame right after must not be black (F14), p1 picks, its shuffle warm-up, START -> yes = waiting page with the search running, p1 stops (2026-11-24: passed up to the warm-up's START, finished by hand; START timing fixed since) |
 
 Frame rate matters: the walks were tuned at 55-60 fps; with the display at 1024x768 (2026-11-21) the lab runs at ~24 fps
@@ -146,8 +154,16 @@ that already runs an older build is refused (`lab-server stop`, start again).
 The game folder's `HomeHost (lab server).lnk` (by hand, for friends on other PCs too) runs
 `python gametest.py lab-server run`: sync, then HomeHost in that console window (minimized); closing the window stops
 it. Black-box check: `python test_homehost_v2.py --server-dir <publish folder>` in
-`xDocs/HomeVersion_research/server-patch/homehost-v2-tests` (51 tests). HomeHost listens on `0.0.0.0:28080`
+`xDocs/HomeVersion_research/server-patch/homehost-v2-tests` (53 tests). HomeHost listens on `0.0.0.0:28080`
 (Configurations/kestrel.json). `EXVS2_LAB_HOMEHOST` points the lab at another folder (one at a time: same port).
+
+Relay walks (the NAT type 3 path, 2026-12-01): back up `lab\homehost\Configurations\server.json` and the client's
+`config.ini`, add `"RelayConfig": {"Mode": "Request", "PublicHost": "127.0.0.9", "BindAddress": "", "FirstPort": 40000,
+"PortCount": 64}` (an address no client binds: p1..p4 are 127.0.0.1..4; an empty BindAddress binds PublicHost when it is
+local, the start line says `Battle relay Request on 127.0.0.9`) and `[home] RelayAllBattles=true` in one client (p2), run
+the walks, then restore both files. `homehost.log` shows `goes through the relay as ...: asked by nodes N` and each
+leg's `seen at`. Node ids follow the clients' first registration after a HomeHost start (`lab-up --clients "2,"` then
+`"1,"` makes p2 node 1, the session host).
 
 ## Limits
 

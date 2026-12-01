@@ -19,7 +19,7 @@ be recognised and so a change to the tool does not bring them back.
 | `melee` does nothing on Training Setting | No back on that page | Restart the client |
 | Enemy machine select opens | Confirm pressed on the CPU machine row | `reach_start_row` confirms only when the START border is yellow on screen |
 | Wrong unit in battle | Ring move dropped during the opening animation | `--expect-unit` stops; check `training_setting.jpg` |
-| `Player1UnitId` has no effect | The key is parsed but the 1P row is not written | Use `--ring` |
+| No config key picks the 1P unit | `[training] Player1UnitId` never wrote the 1P row and was removed 2026-11-29 | Use `--ring` |
 | Waiting for a menu log line times out while the line exists | The run log is buffered; a quiet menu flushes late | Menus run on timing plus the START check; only boot and load wait on log lines |
 | Log looks stale, marks never arrive | The mtime of a file open for writing lags on Windows, so the previous run's log looked newest | `newest_log` sorts by the time stamp in the name |
 | New plugin has no effect | `generation N goes live after the current battle` | `reload` ends the current battle; if the log shows no new generation, `battle --restart` |

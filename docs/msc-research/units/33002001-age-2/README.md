@@ -44,36 +44,46 @@
 `SHLL` version `100`，原版 28 条，当前 mod 添加 `body_px` 后为 29 条，每条 `0x20`。`folder` 是 structure 里的模型序，不是 Windows 文件名排序。
 type 0 是主机体。type 1 是无生成描述的零件。type 3 是零件加生成描述。type 6 是 `wep_charges00`。
 
-| idx | model id | type | folder | unk1 | 名称 |
+2026-11-28 更正：`folder` 是模型在包里的位置（structure 树顺序），名称按这个位置重新对过，旧表的名称整体错位。
+包里的模型顺序是 `body_normal`、`body_db`、`body_tr`、`wep_hdodz`、`wep_tdodz`、`wep_saber`、`wep_katanomal`、
+`wep_katadb`、`wep_charges00`、`wep_hand_goo00r`、`wep_hand_goo00l`、`wep_hand_par00r`、`wep_hand_par00l`、
+`wep_toumei_hit`、`wep_mune200`、`wep_head00`、`wep_db00`、`body_px`、`phoenix_funnel`（body 三个文件夹的骨数 85 / 84 / 122
+与下文 body_normal / body_db / body_tr 的描述一致）。按位置对出来的名字和原版 2.c 的挂点全部吻合：`0x28D087A0` 挂
+`ATH_TE_R`（步枪），`0x950B65A2` / `0x0C023418` 挂 `ATH_KATANOMAL*`（肩甲），`0x9869C488` / `0x6266F9EB` 挂 `TE_R` /
+`TE_L`（握拳手），`0x9AAAB568` 挂 `ATH_MUNE2`（胸甲），`0x41D6B045` 挂 `ATH_HEAD`（头）。所以模式 2（`global143 == 1`，
+`0x2B87E06B`）是 `body_db`，飞行（`0x7CF2E25E`）是 `body_tr`。下文各节在这次更正之前写成，仍按旧名称称呼这些 id，
+读的时候以本表为准。
+
+| idx | model id | type | folder | unk1 | 名称（按包内位置） |
 |----:|----------|-----:|-------:|-----:|------|
 | 0 | `0x6ABAC5E0` | 0 | 0 | 0 | `body_normal` |
-| 1 | `0x2B87E06B` | 0 | 1 | 0 | `body_tr` |
-| 2 | `0x7CF2E25E` | 0 | 2 | 1 | `body_db` |
-| 3 | `0x28D087A0` | 3 | 3 | 0 | `wep_katadb` |
-| 4 | `0xA138CAEF` | 3 | 4 | 0 | `wep_hand_goo00r` |
-| 5 | `0x38319B55` | 3 | 4 | 0 | `wep_hand_goo00r` |
-| 6 | `0x65E49167` | 3 | 5 | 0 | `wep_katanomal` |
-| 7 | `0xFCEDC0DD` | 3 | 5 | 0 | `wep_katanomal` |
-| 8 | `0x950B65A2` | 1 | 6 | 0 | `wep_hand_par00r` |
-| 9 | `0x0C023418` | 1 | 6 | 0 | `wep_hand_par00r` |
-| 10 | `0x695DDF25` | 1 | 7 | 0 | `wep_tdodz` |
-| 11 | `0xF0548E9F` | 1 | 7 | 0 | `wep_tdodz` |
+| 1 | `0x2B87E06B` | 0 | 1 | 0 | `body_db` |
+| 2 | `0x7CF2E25E` | 0 | 2 | 1 | `body_tr` |
+| 3 | `0x28D087A0` | 3 | 3 | 0 | `wep_hdodz`（右手步枪） |
+| 4 | `0xA138CAEF` | 3 | 4 | 0 | `wep_tdodz` |
+| 5 | `0x38319B55` | 3 | 4 | 0 | `wep_tdodz` |
+| 6 | `0x65E49167` | 3 | 5 | 0 | `wep_saber` |
+| 7 | `0xFCEDC0DD` | 3 | 5 | 0 | `wep_saber` |
+| 8 | `0x950B65A2` | 1 | 6 | 0 | `wep_katanomal` |
+| 9 | `0x0C023418` | 1 | 6 | 0 | `wep_katanomal` |
+| 10 | `0x695DDF25` | 1 | 7 | 0 | `wep_katadb` |
+| 11 | `0xF0548E9F` | 1 | 7 | 0 | `wep_katadb` |
 | 12 | `0xE8DDD3B0` | 6 | 8 | 0 | `wep_charges00` |
-| 13 | `0x9869C488` | 1 | 9 | 0 | `wep_hand_par00l` |
-| 14 | `0x6266F9EB` | 1 | 10 | 0 | `wep_toumei_hit` |
-| 15 | `0x986A548B` | 1 | 11 | 0 | `wep_saber` |
-| 16 | `0x626569E8` | 1 | 12 | 0 | `wep_mune200` |
-| 17 | `0x8BEAF04B` | 1 | 5 | 0 | `wep_katanomal` |
-| 18 | `0x158E65E8` | 1 | 5 | 0 | `wep_katanomal` |
-| 19 | `0x998168C8` | 1 | 13 | 0 | `wep_head00` |
-| 20 | `0x9AAAB568` | 1 | 14 | 0 | `wep_hand_goo00l` |
-| 21 | `0x41D6B045` | 1 | 15 | 0 | `wep_hdodz` |
+| 13 | `0x9869C488` | 1 | 9 | 0 | `wep_hand_goo00r`（右拳） |
+| 14 | `0x6266F9EB` | 1 | 10 | 0 | `wep_hand_goo00l`（左拳） |
+| 15 | `0x986A548B` | 1 | 11 | 0 | `wep_hand_par00r`（右手张开） |
+| 16 | `0x626569E8` | 1 | 12 | 0 | `wep_hand_par00l`（左手张开） |
+| 17 | `0x8BEAF04B` | 1 | 5 | 0 | `wep_saber` |
+| 18 | `0x158E65E8` | 1 | 5 | 0 | `wep_saber` |
+| 19 | `0x998168C8` | 1 | 13 | 0 | `wep_toumei_hit` |
+| 20 | `0x9AAAB568` | 1 | 14 | 0 | `wep_mune200`（胸甲） |
+| 21 | `0x41D6B045` | 1 | 15 | 0 | `wep_head00`（头） |
 | 22 | `0x4596DC47` | 1 | 16 | 0 | `wep_db00` |
 | 23 | `0xBF99E124` | 1 | 16 | 0 | `wep_db00` |
-| 24 | `0x8E94B994` | 1 | 6 | 0 | `wep_hand_par00r` |
-| 25 | `0x179DE82E` | 1 | 6 | 0 | `wep_hand_par00r` |
-| 26 | `0x06BBBC35` | 1 | 7 | 0 | `wep_tdodz` |
-| 27 | `0x9FB2ED8F` | 1 | 7 | 0 | `wep_tdodz` |
+| 24 | `0x8E94B994` | 1 | 6 | 0 | `wep_katanomal` |
+| 25 | `0x179DE82E` | 1 | 6 | 0 | `wep_katanomal` |
+| 26 | `0x06BBBC35` | 1 | 7 | 0 | `wep_katadb` |
+| 27 | `0x9FB2ED8F` | 1 | 7 | 0 | `wep_katadb` |
 | 28（mod） | `0x58505831` | 0 | 17 | 0 | `body_px`，helper slot 17 |
 
 同一文件夹可以有多条 shell id。挂零件时用的是 id，不是文件夹名。

@@ -19,6 +19,7 @@
 | 左右特射（进入凤凰） | [phoenix-entry.md](phoenix-entry.md) | 2026-11-01 第四轮预览（左 / 右），取代大纲的「射出对侧 7 个」 |
 | 后觉醒技（新增；模式 1 / 2 用了直接变凤凰） | [awakening-back.md](awakening-back.md) | 2026-11-01 A 第二轮预览（以本机为中心的前方大片区域）；B / C 暂缓 |
 | 特射（凤凰中） | 待写 | 大纲见上级页面 |
+| Win performance (Phoenix win; lose stays mode 1) | [result-win.md](result-win.md) | 2026-11-28 built, static checks only, unrun |
 | 实现分析（全部武装） | [implementation-plan.md](implementation-plan.md) | 2026-11-01 第一轮：建议方案 B；自定义弹体 `900600001`–`900600009`、bulletparam 行 `0xB35E266B` 起、armsparam 3 行；待作者决定 |
 
 各招弹数是分开的：主射 4 发（2026-11-17 起，原为 2 发）、打空后 6 秒全弹回复；副射 6 发、每 3.3 秒回 1 发（2026-11-16 起，原为 14 发、每 5 秒）；特格 1 发、11 秒装填；后格斗 1 发、8 秒装填。
