@@ -95,7 +95,7 @@ later-than-OB revision.
      full-bleed list no longer names them. (Superseded for the frontend by
      section 7: one UI system, badge-only toolbar, shared path memory.)
 
-7. **One UI system and the full GVS editor set (2026-10-04).** The owner
+7. **One UI system and the full GVS editor set (2026-10-04).** kjjkjjzyayufqza
    asked for one UI system shared with the EXVS2 Workspace, every EXVS2 editor
    tab on GVS data, no right info panel (EXVS2, MBON, GVS), only the game
    badge in the toolbar, a workspace that is a folder of its own for mod

@@ -11,7 +11,7 @@
 ## auth
 - status: granted
 - basis: own_system
-- evidence_of_auth: owner-operated local EXVS2 mod workspace
+- evidence_of_auth: kjjkjjzyayufqza-operated local EXVS2 mod workspace
 
 ## in_scope
 - assets:

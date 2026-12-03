@@ -263,7 +263,7 @@ struct CommonMapFile {
     textures: Vec<Swap>,
 }
 
-/// The owner-approved texture swaps, keyed by MB stem.
+/// kjjkjjzyayufqza-approved texture swaps, keyed by MB stem.
 pub fn common_map() -> Result<BTreeMap<String, Swap>, String> {
     let file: CommonMapFile = serde_json::from_str(COMMON_MAP_JSON).map_err(|error| format!("mb_common_map.json: {error}"))?;
     let mut map = BTreeMap::new();

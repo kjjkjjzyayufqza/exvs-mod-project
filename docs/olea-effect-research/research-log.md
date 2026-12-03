@@ -237,11 +237,11 @@ converter.
 
 ## 2026-10-19 — session 5: porting direction, common resources, loose ends
 
-### Direction from the owner
+### Direction from kjjkjjzyayufqza
 
 The goal is a port with minimal changes, not a faithful PS3 recreation: convert MB effects to
 EFXBN, mix with OB effects where needed, use OB common resources wherever MB effects use MB
-common ones, and bring unmatched cases to the owner. `plan.md` was rewritten around it.
+common ones, and bring unmatched cases to kjjkjjzyayufqza. `plan.md` was rewritten around it.
 
 ### Common resources (`common-resources.md`)
 
@@ -276,11 +276,11 @@ common ones, and bring unmatched cases to the owner. `plan.md` was rewritten aro
 
 ### Open after session 5
 
-`plan.md`: owner review A6, converter (Phase B), triggers (C6).
+`plan.md`: kjjkjjzyayufqza's review A6, converter (Phase B), triggers (C6).
 
 ## 2026-10-19 — session 6: converter on the whole corpus
 
-The owner answered A6 (recoloured and similar → OB textures; everything without an OB match
+kjjkjjzyayufqza answered A6 (recoloured and similar → OB textures; everything without an OB match
 → one shared pack, textures, models and EFXBN) and asked for Phase B. The converter
 `ale_port` was written (`converter-design.md` §8) and run on every MB pack.
 
@@ -325,11 +325,11 @@ textures are not identified (2 elements depend on them).
 
 ## 2026-10-19 — session 7: stage effects, first test delivery
 
-The owner asked for a first in-game test on an MB map whose port had left the effects out.
+kjjkjjzyayufqza asked for a first in-game test on an MB map whose port had left the effects out.
 
 ### Where OB keeps stage effects
 
-- Not a separate effect pack: the stage pack's own folder `0/1` (the owner pointed at
+- Not a separate effect pack: the stage pack's own folder `0/1` (kjjkjjzyayufqza pointed at
   `201stage201/0/1`). The mod copy of `201stage201_structure.json` had all its hashes zeroed;
   the vanilla pack in the dplcache carries them: EFXBN item unk3, effect model folder unk3 2 +
   unk5, colour map item unk3, each the CRC-32 of the lower-case stem
@@ -357,7 +357,7 @@ The owner asked for a first in-game test on an MB map whose port had left the ef
 
 ## 2026-10-19 — session 8: boot crash of the first delivery, fixed
 
-The owner reported a crash at boot. The 13:59 run (no mod packs) booted; both runs with the
+kjjkjjzyayufqza reported a crash at boot. The 13:59 run (no mod packs) booted; both runs with the
 delivery crashed about one second after `[GAME-LOG]1587139a`, each at a different place: decode
 threads reading `0xFFFFFFFFFFFFFFFF`, a `_com_error` from a compute dispatch, a heap allocator
 write. That pattern is heap corruption during the load of the boot pack.
@@ -381,13 +381,13 @@ write. That pattern is heap corruption during the load of the boot pack.
 - Rebuilt and redelivered both packs from vanilla; checks on the packed files, the reference
   and collision gates, the table budget, the model files, the placement numbers and the repeat
   timing are in `converter-design.md` §9.
-- Other structures the owner keeps are not in packer order either (every MB stage structure
+- Other structures kjjkjjzyayufqza keeps are not in packer order either (every MB stage structure
   written before the fix, three edited unit effect folders); they pack correctly with the Rust
   packer, and `ale_port check` names the first misplaced row before a `compression.js` run.
 
-### Owner's second in-game test (2026-10-19)
+### kjjkjjzyayufqza's second in-game test (2026-10-19)
 
-The rebuilt packs boot and the stage plays its effects. The owner: they look about 10% like the
+The rebuilt packs boot and the stage plays its effects. kjjkjjzyayufqza: they look about 10% like the
 originals and seem random. Nothing in the converter has ever been compared with an MB render,
 so this is the first measurement of the visual conversion. State, verified / unverified items,
 the converter notes of the placed effects and ranked hypotheses: `in-game-tests.md`; next work:
@@ -536,7 +536,7 @@ MBON common pack `FABAA98C.bin`: 124 effects, 442 elements, 86 textures, 46 mode
 (`ale_port inspect --profile mbon`). `ale_port port --profile mbon --role shared` converts it in
 0.33 s.
 
-- The owner's mod tree of the OB common pack (`E:\XB\mod\006effect\000common_001`) holds a file of
+- kjjkjjzyayufqza's mod tree of the OB common pack (`E:\XB\mod\006effect\000common_001`) holds a file of
   the same stem (`eff_common_<name>.efxbn`, same id) for 123 of the 124 effects. **These are not
   vanilla**: the vanilla pack in the dplcache (`0x1587139A`, extracted) has 508 items and none of the
   124 ids; the mod tree has 172 more items, dated 2026-10-19 13:17 — the MB shared pack imported in
@@ -549,11 +549,11 @@ MBON common pack `FABAA98C.bin`: 124 effects, 442 elements, 86 textures, 46 mode
 - The unnamed `0xE1E8A52D` (elements: model `eff_common_plane_002` with `grow_001`; two `ring_002`
   billboards; `dust_003`) is not in the mod tree either.
 
-Decision (owner, same day): port the MBON common pack into the OB common pack under new ids and keep
+Decision (kjjkjjzyayufqza, same day): port the MBON common pack into the OB common pack under new ids and keep
 the allocation in a permanent registry (json + md). `ale_port port --shared-prefix <p>` publishes
 every common effect, texture and model as `eff_<p>_<rest of the stem>` and swaps no texture for an
 OB one; unit packs ported with the same prefix reference those stems. With `mbon`: 124 effects,
-86 textures, 46 models, no stem or id collides with the owner's common pack (vanilla + MB shared).
+86 textures, 46 models, no stem or id collides with kjjkjjzyayufqza's common pack (vanilla + MB shared).
 A stem shared by an effect, a texture and a model is normal (22 such stems in the pack already,
 e.g. `eff_common_bazooka_001`). Kind-based substitutes of a unit's own effects (the PG-era
 `effectSubstitutes`: unit beams and lasers replaced by OB common beams) are not traces and are being

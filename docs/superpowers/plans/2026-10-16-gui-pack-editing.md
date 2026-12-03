@@ -60,7 +60,7 @@ done. Phase 2b is not built (gated). See [Implementation record](#implementation
   automatic resize.
 - **No new packer.** Save writes the extracted workspace files and the structure
   JSON. Packing uses the workspace's existing Repack flow. Each phase's in-game
-  check uses a pack built by the same pipeline the owner ships with.
+  check uses a pack built by the same pipeline kjjkjjzyayufqza ships with.
 - **OB and earlier only.** No anchor, sample or test from a later revision.
 
 ## Not doing
@@ -197,7 +197,7 @@ magic, folderPath? }`, where `source` is `workspace` (extracted folder),
   change; reject a target whose structure `Magic` is not `1000`.
 - TS: view model (signed/hex id formatting, source badges, read-only rows).
 
-**In-game check (owner)**
+**In-game check (kjjkjjzyayufqza)**
 
 - H: repointing HUD type `1850781301` (machine select) to a byte-identical clone
   of `0xB13A12EF` loads the same screen.
@@ -376,7 +376,7 @@ files are not stamped yet; run the stamper when it is restored.
   `EXVS2_OB_DPLCACHE=<dplcache_release> cargo test --test gui_pack_ob_disk_test -- --ignored`.
 - TS: the phase's own `vitest` files only.
 - No dev server. No release build.
-- The owner packs and runs the in-game check; the phase is not done before P is
+- kjjkjjzyayufqza packs and runs the in-game check; the phase is not done before P is
   observed.
 
 ---
@@ -423,7 +423,7 @@ file keeps a `.orig` copy.
   `character_list`, `zako_list`, `boss_list`, `navi_list` and `stage_list`
   reference.
 
-**Thumbnails (owner's choice, 2026-10-16).** Battle HUD Skins (and its repoint
+**Thumbnails (kjjkjjzyayufqza's choice, 2026-10-16).** Battle HUD Skins (and its repoint
 picker) preview a skin pack by fileIndex 49, or fileIndex 0 when the pack has
 no 49; no other fallback (`GUI_TABLE_PREVIEW_FILE_INDEXES`,
 `resolve_gui_packs(previewFileIndexes)`). Other views keep the workspace

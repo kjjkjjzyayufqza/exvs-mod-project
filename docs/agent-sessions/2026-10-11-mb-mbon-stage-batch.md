@@ -1,7 +1,7 @@
 # MB and MBON stage batch delivery (2026-10-11)
 
 Resume source: Claude session `e0fe480b-c34a-40c5-a1f2-3625e2bab833`.
-Owner requested all earlier-title stages for local Over Boost testing, with
+kjjkjjzyayufqza requested all earlier-title stages for local Over Boost testing, with
 MB and MBON separated into group folders. Follow-up: review correctness at
 each step, including omissions and current artifacts.
 
@@ -41,7 +41,7 @@ editing folders were absent at the final audit and were not recreated.
 Other existing list/registry rows remain semantically unchanged.
 
 The list is prepared off-mod and written only after all stage packs exist.
-New rows clone the owner's Paris template, so icons are shared test icons.
+New rows clone kjjkjjzyayufqza's Paris template, so icons are shared test icons.
 The modern JSON import/export sidecar replaces the stale legacy-field sidecar.
 
 Compile gate: debug `cargo check --lib --bins`, passed with no project rustc
@@ -51,7 +51,7 @@ Its saved `verification.json` is the completion evidence: every real pack is
 extracted, source payload hashes are compared, and list/registry links and
 original rows are checked.
 
-That first gate was payload/list evidence only. The owner's subsequent request
+That first gate was payload/list evidence only. kjjkjjzyayufqza's subsequent request
 for full byte/format comparison exposed wrong info-file ordering and IBL slot
 ordering. `deep-audit/FINAL_AUDIT.json` and `DEEP_AUDIT.md` supersede the first
 gate's scope; a hash-set comparison does not prove tree positions or gameplay.
@@ -74,13 +74,13 @@ MB placement scale consumption has not been independently proven against its
 native engine. Non-unit MB placement scales use the existing MBON baseline;
 the catalog flags all affected MB resources for an object-position/size test.
 
-The owner should test stage selection, loading, floor/border collision,
+kjjkjjzyayufqza should test stage selection, loading, floor/border collision,
 spawn/respawn, sky/transparency, shadows and object placement. Special arenas
 may have only one spawn pair; record their actual battle behavior separately.
 
-## Full collision investigation after owner feedback
+## Full collision investigation after kjjkjjzyayufqza's feedback
 
-The owner reported rare penetration across all new maps and could not supply
+kjjkjjzyayufqza reported rare penetration across all new maps and could not supply
 a reliable location. All 2,062 ground, border and object collision files were
 therefore compared with their complete source VCL vertex/index/normal arrays.
 The source has 868,585 triangles; its stored normals agree with face winding.

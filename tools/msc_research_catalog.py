@@ -917,7 +917,7 @@ CLUSTERS: tuple[Cluster, ...] = (
             "Do not copy EW host arg5 0x4/0x5/0x6 onto 516001001 and expect a unique attack; that id only wires index 0. Do not treat arg5 as approach-type.",
             "Do not treat vs Rebellion+516 crash RVA 0x7CE3B6 as a sys_51 / automata / 0.c gate bug. Do not MSC-patch it. Align 7CE240 with 7D90B0 (skip v23>=0xB). Do not clamp the index to 0. Do not commit a patched vsac27_Release.exe.",
         ),
-        notes="Owner-settled 2026-08-29 after a routing mix-up with native-unit-task. Vs HUD OOB crash pinned 2026-09-07 (E2 IDA).",
+        notes="Settled by kjjkjjzyayufqza 2026-08-29 after a routing mix-up with native-unit-task. Vs HUD OOB crash pinned 2026-09-07 (E2 IDA).",
     ),
     Cluster(
         id=CLUSTER_MISSION_SCRIPT,

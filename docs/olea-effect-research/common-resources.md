@@ -1,8 +1,8 @@
 # MB common → OB common resources
 
-Owner direction (2026-10-19): converted MB effects use the **OB common** resources wherever the
+kjjkjjzyayufqza's direction (2026-10-19): converted MB effects use the **OB common** resources wherever the
 MB effect uses MB **common** resources; MB resources without an OB equivalent are decided with
-the owner. This file holds the facts and the match tables for that rule (`plan.md` Phase A).
+kjjkjjzyayufqza. This file holds the facts and the match tables for that rule (`plan.md` Phase A).
 
 Tools (local, `local-note/olea-research/tools/`): `mb_common_usage.py` (census),
 `ob_common_xref.py` (OB cross-pack references), `common_texture_dump.py` (decode both sides),
@@ -83,7 +83,7 @@ not used.
 | `beam_001` | 7 | `beam_001` | |
 | `water_001` | 5 | `water_004` | OB re-rendered at 512 |
 
-### 3.2 Same art, recoloured in OB — owner decision
+### 3.2 Same art, recoloured in OB — kjjkjjzyayufqza's decision
 
 | MB | uses | OB | difference |
 |---|---:|---|---|
@@ -91,7 +91,7 @@ not used.
 | `beam_003` | 3 | `beam_003` | green → lime |
 | `beam_004` | 0 | `beam_004` | pale blue → cyan |
 
-### 3.3 Similar, not the same — owner decision
+### 3.3 Similar, not the same — kjjkjjzyayufqza's decision
 
 | MB | uses | closest OB | difference |
 |---|---:|---|---|
@@ -110,7 +110,7 @@ not used.
 | `ring_005` | 23 | `ring_002` | OB edge harder |
 | `water_002` | 0 | `water_004` | sparser variant |
 
-### 3.4 No OB equivalent — owner decision
+### 3.4 No OB equivalent — kjjkjjzyayufqza's decision
 
 Used: `dust_003` 166, `trace_001` 165, `exp_001` 161, `lightning_002` 111, `flash_004` 99,
 `muzzle_001` 73, `ground_002` 56, `muzzle_002` 54, `brur_003` 44, `muzzle_003` 42,
@@ -141,18 +141,18 @@ Vertex count, triangle count and the bounding box normalised by its largest exte
 
 A model also fixes the UV layout its texture is drawn with, so a model is only swapped
 together with a geometry match. Result: **MB common models have no OB common equivalent**
-(owner decision, §6).
+(kjjkjjzyayufqza's decision, §6).
 
 ## 5. Effects
 
 The 133 MB common effects are system effects (hits, explosions, boost, landing, guard …).
-OB triggers its own common effects for those systems. Owner decision 3 (§6) still converts
+OB triggers its own common effects for those systems. kjjkjjzyayufqza's decision 3 (§6) still converts
 them into the shared pack, so an MB unit or stage that asks for a common effect by name
 (scripts, depictions) can keep the MB look or name an OB common effect of the same role
 (`plan.md` C6). ALE files never reference other effects; they reference textures and models
 only.
 
-## 6. Owner decisions (2026-10-19)
+## 6. kjjkjjzyayufqza's decisions (2026-10-19)
 
 1. §3.2 recoloured textures: **use the OB textures** (OB colours, mixed look accepted).
 2. §3.3 similar textures: **swap to the closest OB texture** listed in the table (first

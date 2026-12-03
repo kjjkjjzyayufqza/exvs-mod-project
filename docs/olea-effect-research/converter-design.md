@@ -1,7 +1,7 @@
 # ALE → EFXBN converter: design (plan B1)
 
 Scope: convert MB (PS3, `ALEO`) and MBON (PS4, `OELA`) effect packs into OB effect-pack
-content, following the owner's porting direction (`plan.md`): minimal change, OB common first,
+content, following kjjkjjzyayufqza's porting direction (`plan.md`): minimal change, OB common first,
 unmatched MB common resources in one shared pack.
 
 ## 1. Inputs and outputs
@@ -14,7 +14,7 @@ unmatched MB common resources in one shared pack.
 | Output | a staging folder: `efxbn/`, `texture/`, `model/<stem>/` laid out like an extracted OB effect pack, plus `ale_port_manifest.json` (every file, its stem, CRC-32 and kind, every dropped or approximated field per element). |
 | Import | optional: the staged files are appended to an extracted OB effect pack (structure JSON) through the existing `effect_folder` import functions, which keep the registration order textures → models → EFXBN. |
 
-The converter never packs `.fhm2d`; packing and the in-game test stay with the owner.
+The converter never packs `.fhm2d`; packing and the in-game test stay with kjjkjjzyayufqza.
 
 ## 2. Where converted resources go
 
@@ -28,7 +28,7 @@ Why `0x1587139A`: `SeqBootLoadPerm_RequestGameAsset` loads it at boot, and its r
 carries the global flag, so `sub_14016BB80` registers every entry in group 128; the texture
 lookup `sub_14016BE10` accepts a hash in the requesting effect's own group **or** group 128.
 Anything placed in that package resolves from every unit and stage effect without an exe
-change. The common map ships with the converter as data (`mb_common_map.json`); the owner's
+change. The common map ships with the converter as data (`mb_common_map.json`); kjjkjjzyayufqza's
 answers in `common-resources.md` §6 are encoded there.
 
 Names: a converted file keeps its MB stem in lower case (`eff_zong_beam_001`,
@@ -103,7 +103,7 @@ shell white (user in-game test 2026-10-27).
    key arrays hold 2..16 keys from 0 to 100 in increasing order, or one constant.
 4. Resolution: every texture / model hash of every written EFXBN resolves in the staged
    files, the OB common pack or the shared pack.
-5. In game: the owner's test.
+5. In game: kjjkjjzyayufqza's test.
 
 ## 8. Implementation state (2026-10-19, session 6)
 
@@ -164,7 +164,7 @@ exponent dropped 1,124; unequal model axis multipliers with a random size 957; m
 transform step 870; ring height 490 / directed ring 342; emitter UV offset curve 342; strip
 tubes as flat ribbons 256; screen refraction 179.
 
-Not done: an MBON corpus run, and the in-game test (owner).
+Not done: an MBON corpus run, and the in-game test (kjjkjjzyayufqza).
 
 ## 9. Stage effects (session 7)
 

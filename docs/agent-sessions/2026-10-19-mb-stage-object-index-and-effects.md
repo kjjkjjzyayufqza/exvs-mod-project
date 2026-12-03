@@ -2,7 +2,7 @@
 
 ## Goal
 
-Owner: MB stages ported to OB place the wrong objects on complex maps (few-object maps look
+kjjkjjzyayufqza: MB stages ported to OB place the wrong objects on complex maps (few-object maps look
 fine). Find the cause, fix it, then put the stage effects into every MB stage and deliver packs
 built with the project tools to `E:\XB\mod\001stage` and the game mod folder.
 
@@ -30,13 +30,13 @@ built with the project tools to `E:\XB\mod\001stage` and the game mod folder.
 - Data (not in git): all 63 MB editing folders re-ported (`0/0` replaced after a dry run proved
   every non-object file and shared texture equal to the fixed re-port); stage effects for the 24
   stages with `eff` lines (184 EFFECT rows); packs built with `mbon_tool stage-port rehearse` (African
-  Desert with `compression.js` before the owner asked for the project packer), gated with
+  Desert with `compression.js` before kjjkjjzyayufqza asked for the project packer), gated with
   `ale_port check` and a re-read, copied to both mod folders. Work folder, backups and scripts:
   `local-note/stage-batch-20261011/objfix-20261019/` (`scripts/`, `backup/`, `backup-packs/`,
   `batch_check.json`, `prepare.json`, `delivered.json`); African Desert backups in
   `local-note/stage-batch-20261011/backup-object-index-fix-20261019/` and
   `local-note/stage-effects-test/backup-20261019/before-objfix/`.
-- Disk cleanup (owner's request): `src-tauri/target/debug/{deps,build,incremental,.fingerprint}`
+- Disk cleanup (kjjkjjzyayufqza's request): `src-tauri/target/debug/{deps,build,incremental,.fingerprint}`
   and large scratch build folders under `tmp/` removed (about 55 GB).
 
 ## Verification
@@ -44,12 +44,12 @@ built with the project tools to `E:\XB\mod\001stage` and the game mod folder.
 - Static: per stage, OBJECT rows equal the MB `obj` lines under the fixed reading; packed folder
   order base / info / objects / sky; placement bytes equal the editing folder; effect-folder file
   count matches; `ale_port check` ok on structure and pack; 124 copies MD5-checked.
-- In game (owner): test 3 African Desert about 80%, two tanks reported missing; test 4 all MB
+- In game (kjjkjjzyayufqza): test 3 African Desert about 80%, two tanks reported missing; test 4 all MB
   stages about 70%, some effects and placements slightly off.
 
 ## Remaining work
 
-- Owner's list of the wrong spots; candidates in `docs/olea-effect-research/in-game-tests.md`
+- kjjkjjzyayufqza's list of the wrong spots; candidates in `docs/olea-effect-research/in-game-tests.md`
   "Open items after test 4" (rotation order, dropped `obj` scale, object programs,
   program-started effects, breakables, effect appearance, the two tanks).
 - The 42 MBON stages: same re-port (and MBON effects, `--profile mbon`) not done.

@@ -14,7 +14,7 @@ units into `native-unit-task`.
 
 ---
 
-## Owner correction (do not reverse)
+## kjjkjjzyayufqza's correction (do not reverse)
 
 EXVS2 has **two** special-summon systems. They share English words like
 "assist" / "援护" in notes, and both can appear near `sys_51` in `2.c`.

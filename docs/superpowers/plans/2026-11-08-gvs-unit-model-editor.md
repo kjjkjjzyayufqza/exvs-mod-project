@@ -15,9 +15,9 @@
 - [x] Add targeted regression tests for route/type isolation, editing non-first members, and corrupted/changed GVS repacks. Run the scoped frontend tests, the scoped GVS Rust tests, and required warning-free debug cargo check.
 - [x] Update the GVS editor documentation with final supported behavior and verification limits.
 
-The owner approved this architecture by requesting completion after the read-only assessment. No external publication, game launch, or modification of source game archives is part of this task. Real-file validation uses disposable copies under tmp/.
+kjjkjjzyayufqza approved this architecture by requesting completion after the read-only assessment. No external publication, game launch, or modification of source game archives is part of this task. Real-file validation uses disposable copies under tmp/.
 
-## Owner clarification: whole archive and complete TDD
+## kjjkjjzyayufqza's clarification: whole archive and complete TDD
 
 The repack unit is the entire GVS character archive, including every model, Param, motion, MSC, helper, and unknown member. The output remains the original PS4 archive name under archives/XX/HASH.bin. A model-only subset is never a valid editor repack. Expand validation with a complete TDD regression matrix: structural metadata and all payloads, member ordering and identity, dependencies and supported codecs, original naming and format, corruption and path alias rejection, failed-stage destination preservation, and real-package round trips with edits across multiple groups. Record actual red/green results; implementation written before this clarification is identified as retrospective regression coverage.
 
@@ -25,6 +25,6 @@ The repack unit is the entire GVS character archive, including every model, Para
 
 Completed: frontend 169/169; GVS validation 32/32; GVS library 47/47 and CLI 1/1; command-level native real-resource acceptance 5/5. Whole-project TypeScript check and debug cargo check --lib --bins passed. No project rustc warnings; Cargo reports existing dependency future-incompatibility notices. Real package tests executed without skips. Detailed local evidence: tmp/gvs-unit-model-editor/ACCEPTANCE.md. Coverage percentage and game runtime behavior are not claimed.
 
-## Owner UI correction (supersedes the initial landing workflow)
+## kjjkjjzyayufqza's UI correction (supersedes the initial landing workflow)
 
 The GVS unit editor must open immediately into the same Three.js editor page as EXVS2. There is no character-list landing page and no GVS workspace/mod-root setup screen. Both formats use one shared toolbar and 20/60/20 hierarchy/viewport/properties shell, with explicit type-based resource adapters. File actions open an extracted package folder or extract a selected original PS4 BIN to a chosen folder. Repack chooses the original HASH.bin destination in a save dialog when invoked. Param, MSC, texture and auxiliary editing remain available within the editor; the central viewport stays present. The stricter whole-archive GVS validation and original-format identity contract remain in force.

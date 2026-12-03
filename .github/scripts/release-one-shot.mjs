@@ -122,7 +122,7 @@ function printHelp() {
     [
       "Usage: pnpm release:lazy [patch|minor|major] [--skip-upload]",
       "",
-      "One-shot owner release: bump version (four files only), commit that bump,",
+      "One-shot release by kjjkjjzyayufqza: bump version (four files only), commit that bump,",
       "then build, sign, and upload via publish-windows-release.ps1.",
       "Release notes are empty. Requires a clean tracked worktree before bump.",
       "Signing keys stay in publish-windows-release.ps1 (.local/ or env); this script",

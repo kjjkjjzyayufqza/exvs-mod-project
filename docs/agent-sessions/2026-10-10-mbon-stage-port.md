@@ -2,7 +2,7 @@
 
 Goal: research MBON (PS4 CUSA15006) stage data, port a stage into the Over
 Boost mod `E:\XB\mod\001stage`, register it in `012list/stage_list`, and hand
-it to the owner for the in-game test.
+it to kjjkjjzyayufqza for the in-game test.
 
 ## Current truth
 
@@ -23,9 +23,9 @@ it to the owner for the in-game test.
 * Batch: all 42 archives port with exit 0 (report section 8.3 table).
 * Delivered (report section 9.1): `001stage/mbon_practice` (`0x230207D2`,
   stage row `2111950099`) and `001stage/mbon_heliopolis` (`0xA5071A4F`, row
-  `2111950100`), both with structure JSON and registry entries. The owner
+  `2111950100`), both with structure JSON and registry entries. kjjkjjzyayufqza
   repacks them in the Scene Editor and runs the in-game test.
-* Second delivery after the owner's Scene Editor review (report section 9.2):
+* Second delivery after kjjkjjzyayufqza's Scene Editor review (report section 9.2):
   `obj` scale dropped (the MBON eboot never applies it, `sub_714640`
   0x716BA7), `_o` opaque texture copies, and the Scene Editor's
   case-sensitive `"trans"` check fixed in `meshFromSsbh.ts`.

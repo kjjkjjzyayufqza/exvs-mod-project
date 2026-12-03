@@ -8,7 +8,7 @@
 //! `ale_port_manifest.json`); `import` appends a staging folder to an extracted OB effect pack in
 //! the registration order textures → models → EFXBN, with the rows in the reference packer's
 //! order; `check` gates a structure JSON before packing and a packed `.fhm2d` before delivery.
-//! The in-game test is the owner's step.
+//! The in-game test is kjjkjjzyayufqza's step.
 
 pub mod aleo;
 pub mod cli;

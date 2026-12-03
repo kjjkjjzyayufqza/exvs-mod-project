@@ -10,10 +10,10 @@ shaders and render state), `aleo-to-efxbn.md` (OB target and field map),
 `common-resources.md` (MB common → OB common), `plan.md` (remaining work), `research-log.md`
 (process).
 
-**Direction (owner, 2026-10-19):** the goal is a port with minimal changes, not a faithful
+**Direction (kjjkjjzyayufqza, 2026-10-19):** the goal is a port with minimal changes, not a faithful
 recreation of the PS3 look. Converted effects may mix with OB effects; MB common resources
-are replaced by OB common ones; MB resources without an OB equivalent are decided with the
-owner.
+are replaced by OB common ones; MB resources without an OB equivalent are decided with
+kjjkjjzyayufqza.
 
 ## 1. Summary
 
@@ -30,11 +30,11 @@ owner.
   match and stated approximations where they do not (§6).
 - **Common resources:** 76 % of MB effects use the MB common pack; OB unit effects reference
   the OB common pack by hash, so swaps cost nothing. 10 MB common textures have the same art
-  in the OB boot common package (44 % of all common-texture uses), 16 more swap by owner
+  in the OB boot common package (44 % of all common-texture uses), 16 more swap by kjjkjjzyayufqza
   decision; models and the rest go into one shared pack (`common-resources.md`).
 - **The converter exists and converts the whole MB corpus** (`ale_port`, §7): 336 unit /
   stage packs and the common pack, 5,308 EFXBN files, every one rebuilt byte-for-byte from
-  its parse and every texture / model reference resolved. The in-game test is the owner's.
+  its parse and every texture / model reference resolved. The in-game test is kjjkjjzyayufqza's.
 
 ## 2. Sources and method
 
@@ -241,7 +241,7 @@ design, layout and gate results in `converter-design.md`. The steps:
 6. **Gates**: re-parse the written EFXBN and rebuild it byte for byte; key-array rules
    (2..16 keys, 0 → 100, increasing); every reference resolves in the staged files or the
    boot common package with the shared pack; every approximation is a manifest note per
-   element; the owner tests in game.
+   element; kjjkjjzyayufqza tests in game.
 
 ## 8. Corrections made during the research
 
@@ -261,11 +261,11 @@ design, layout and gate results in `converter-design.md`. The steps:
 
 Settled in session 5: texture addressing (§6.1), soft range and env-map strength (§6.1),
 depth / culling defaults (§6.3), frame step (1.0 per frame), strip limits (§6.2), the
-common-resource match (`common-resources.md`). Settled in session 6: the owner's
+common-resource match (`common-resources.md`). Settled in session 6: kjjkjjzyayufqza's
 common-resource decisions, the converter (§7), stale `EIDX` records, NUD vertex-colour range.
 Left (`plan.md`):
 
-1. Visual fidelity. The owner's in-game test (MB African Desert, session 8 delivery): the packs
+1. Visual fidelity. kjjkjjzyayufqza's in-game test (MB African Desert, session 8 delivery): the packs
    load and the effects play, but they look about 10% like MB. No converted effect has been
    compared with an MB render yet (`in-game-tests.md`, `plan.md` B8).
 2. Triggers: how MB starts unit effects (unit scripts, bullet depiction) and the OB

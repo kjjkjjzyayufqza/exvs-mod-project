@@ -192,7 +192,7 @@ fn nust_entry(label: &str, key: &MaterialKey) -> Result<MatlEntryData, String> {
                 }),
             );
         }
-        // `vsngSkydomeFog` adds the stage fog of `graphic_param.csv` (owner's
+        // `vsngSkydomeFog` adds the stage fog of `graphic_param.csv` (kjjkjjzyayufqza's
         // in-game test: far too bright and blue); shipped sky domes use
         // `vsngSkydome`, which shows the map as authored.
         return entry(

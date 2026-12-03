@@ -1,12 +1,12 @@
 # GVS workspace: complete editor set (plan and process)
 
 Status: implemented (2026-10-04); open research items under Remaining.
-Owner request (kjjkjjzyayufqza): implement the whole GVS workspace with the
+kjjkjjzyayufqza's request: implement the whole GVS workspace with the
 EXVS2 Workspace editor set (Pack: Structure / Effect / Motion / Camera;
 Character: ID table / Cost / Striker / List / Series / Navi; Sound: Path /
 Slot / BGM / HUD / Bank; Stage: Card icons / Stage icons / Stages; Mission:
 Triad; MSC: MSC; Param: Param). Game data: `E:\shadps4\PKG\GundamV\archives`
-(256 sub folders `00`..`FF`, 5273 archives; the owner's stored GVS workspace
+(256 sub folders `00`..`FF`, 5273 archives; kjjkjjzyayufqza's stored GVS workspace
 was `archives\00`). UI/UX and operation style follow the EXVS2 Workspace;
 there must not be two separate UI systems. The right info panel goes away in
 the EXVS2, GVS and MBON workspaces. The top-left corner shows only the game
@@ -14,7 +14,7 @@ badge (no "Format research ..." credit line, no "Gundam Versus workspace"
 title). Research with ida-pro-mcp on the GVS eboot. No TDD and no new test
 code.
 
-Added by the owner during the task (same goal, for ease of use):
+Added by kjjkjjzyayufqza during the task (same goal, for ease of use):
 
 * The GVS workspace is a separately chosen new folder that stores the mod
   files (extracted packages and edits). It is never the game folder
@@ -236,4 +236,4 @@ Commands and results are recorded above with the date. Samples stay under
 * `34A3BA6D` reaches 120 while `AF71FF9A` has 95 members; the archive the
   unlock code receives as `a2` may be a sibling of `AF71FF9A`.
 * The two workspace page tests asserted the removed title, credit line and
-  info panel and were deleted (no new tests, per the owner).
+  info panel and were deleted (no new tests, per kjjkjjzyayufqza).

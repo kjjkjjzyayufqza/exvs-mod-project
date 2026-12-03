@@ -3,11 +3,11 @@
 Status: in progress. Branch `mbon_gvs` (session 1 also mirrored to
 `claude/blissful-ramanujan-33cuu9`; session 2 pushed to `mbon_gvs` only).
 Session 2 commits: `bda4dbe` (backend), `d2cedc8` (UI), then docs. No PR yet:
-open one only if the owner asks. Decision record:
+open one only if kjjkjjzyayufqza asks. Decision record:
 `docs/adr/0010-mbon-gvs-isolated-workspaces.md`. User guide:
 `docs/mbon-gvs/README.md`.
 
-## Goal (owner requests, kjjkjjzyayufqza)
+## Goal (kjjkjjzyayufqza's requests)
 
 1. Add PS4 **MBON** (FHM) and **GVS** (FHM2D-style, uncompressed) modding
    workspaces, isolated from Over Boost (OB): separate folders for frontend
@@ -117,7 +117,7 @@ dark and en-US light.
 
 ## Session 4: EXVS2 Workspace parity, lists instead of scans (done)
 
-Owner request: MBON / GVS must look and work like the OB EXVS2 Workspace, with
+kjjkjjzyayufqza's request: MBON / GVS must look and work like the OB EXVS2 Workspace, with
 the game title clearly shown; no "Game files" tab and no scanning of any kind;
 everything comes from the init list and the lists the game ships.
 
@@ -202,7 +202,7 @@ plural keys; fails on a clean tree; do not fix OB).
 
 ## Sample data (needed for Rust sample tests)
 
-Download the owner's archive `https://dogpan.com/f/GZGBfA/mbon_gvs_file.7z` into
+Download the sample archive `https://dogpan.com/f/GZGBfA/mbon_gvs_file.7z` into
 `tmp/mbon_gvs/` (the cloud environment needs network access to dogpan.com;
 `7z` comes from `apt-get install p7zip-full`), then `7z x mbon_gvs_file.7z`,
 `unzip -q mbon.zip -d mbon`, `unzip -q gvs.zip -d gvs`. Besides the samples the
@@ -299,7 +299,7 @@ Add each to `RouterItems` (`game: "mbon"`, grouped after `/MbonWorkspace`) and t
 `AGENTS.md` pointer (ADR 0010, this note, stamper command), update ADR 0010 when
 routes change, update this note's status.
 
-### Research-gated (ask the owner before starting)
+### Research-gated (ask kjjkjjzyayufqza before starting)
 
 MBON stage placement / collision data, GVS havok collision editing, GVS MSC
 (reusing the OB toolchain would couple OB code), animation playback (skinning),

@@ -2,9 +2,9 @@
 
 ## Scope and finding
 
-The owner reported additional BD jet positions on both units and excessive spread around
+kjjkjjzyayufqza reported additional BD jet positions on both units and excessive spread around
 Extreme Gundam Mk-II's forward special-shot effects after Claude session
-`5a805034-6125-4a16-916e-00df455d9b6c`. The owner explicitly reported map effects were fine.
+`5a805034-6125-4a16-916e-00df455d9b6c`. kjjkjjzyayufqza explicitly reported map effects were fine.
 
 That session ran `local-note/mbon-unit-port/tools/unit_effect_fix.py`, merging fresh spawn
 geometry into calibrated unit EFXBN files. The sphere/ring merge guard used zero spawn length
@@ -52,7 +52,7 @@ Pre-repair sources and both destination packages:
 The original Claude-session backups remain untouched. The repair command refuses reuse of its
 existing output directory, preventing accidental backup replacement.
 
-Runtime remains unverified. Owner acceptance: reload the repaired resources, test ground/air BD
+Runtime remains unverified. kjjkjjzyayufqza's acceptance: reload the repaired resources, test ground/air BD
 and release/restart on both units, then Mk-II forward special shot. Extra detached jets or
 continued excessive surrounding spread falsify the expected restoration. Map visuals are outside
 this repair and should retain their current behavior.

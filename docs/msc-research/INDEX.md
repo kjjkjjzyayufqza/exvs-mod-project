@@ -425,7 +425,7 @@ Existing research notes are not rewritten by this index.
 
 - **kind:** global
 - **aliases:** `sys_51`, `strikertable`, `striker table`, `516001001`, `0xFEEB79F0`, `independent striker`, `CBattleStrikerManager`, `完全独立援护`, `独立机体召唤`, `d0001`, `d000b`, `0xd0001`, `0xd000b`, `ACTION_AB_SUB`, `0x53554243`, `d0003`, `0xd0003`, `ACTION_MASK_UNKNOWN`, `0x4ac375c7`, `0x2a253f72`, `sys_51 type`, `action index`, `7CE3B6`, `0x7CE3B6`, `7CE240`, `sub_1407CE240`, `CAcSeqBattleFlow_Player`, `0x2C284`, `CBattleStatusManager`, `sub_1405BF290`, `sub_1405C1750`, `11格`, `对战费用表`, `vs HUD crash`, `对战崩溃`, `对战崩`, `召唤就崩`, `rank_root`
-- **notes:** Owner-settled 2026-08-29 after a routing mix-up with native-unit-task. Vs HUD OOB crash pinned 2026-09-07 (E2 IDA).
+- **notes:** Settled by kjjkjjzyayufqza 2026-08-29 after a routing mix-up with native-unit-task. Vs HUD OOB crash pinned 2026-09-07 (E2 IDA).
 - **settled:**
   - Independent 5xxxxxxxx strikers have their own model/MSC/param packs and are spawned only by MSC sys_51(0x20000, 0, 0x2, slot_index, type). They do not need a host bulletparam summon row.
   - Weapon automata (CUnitTaskAutomata) are a second system: host weapons, no striker id, not strikertable.

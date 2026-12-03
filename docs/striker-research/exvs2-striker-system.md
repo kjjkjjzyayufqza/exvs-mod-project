@@ -308,7 +308,7 @@ vanilla OB v27 里 strikertable 引用的 154 台援护，**153 台**都是这�
 > 2. **武器 automata**（`CUnitTaskAutomata*`）：宿主的一件武器，没有 striker id、
 >    不进 strikertable，由宿主 `armsparam` / `bulletparam` 驱动。
 >
-> Owner-settled 2026-08-29：独立机体 **不是**「只靠 `CBattleStrikerManager`、MSC
+> Settled by kjjkjjzyayufqza 2026-08-29：独立机体 **不是**「只靠 `CBattleStrikerManager`、MSC
 > 不用 `sys_51`」。详见
 > `docs/msc-research/sys51-independent-striker-vs-automata.md`。
 > 包扫描「主机体 fhm2d 里没有另一台机体的 numdlb」仍是 **[PROVEN]**。

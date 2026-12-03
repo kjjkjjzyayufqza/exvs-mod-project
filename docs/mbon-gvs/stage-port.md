@@ -865,7 +865,7 @@ texture variants) is in `local-note/mbon-stage/backup/20261010-before-refix/`.
 | `stage_list` row | entry `2111950099`, "MBON プラクティスステージ" | entry `2111950100`, "MBON ヘリオポリス" |
 | `rehearse` | valid, 3 models, 37 files | valid, 13 models, 237 files |
 
-* Both rows clone the `パリ` row (`2111950098`) and continue the owner's
+* Both rows clone the `パリ` row (`2111950098`) and continue kjjkjjzyayufqza's
   custom id run; `fileName` is the pack hash. The other 121 rows parse
   unchanged; the string pool is rebuilt in row order, so later strings shift.
 * `resource_registry.json` gains two `stage` / `fileName` entries
@@ -877,7 +877,7 @@ texture variants) is in `local-note/mbon-stage/backup/20261010-before-refix/`.
 
 ### 9.2 Scene Editor review of the first delivery
 
-The owner's Scene Editor review of the first Heliopolis delivery found
+kjjkjjzyayufqza's Scene Editor review of the first Heliopolis delivery found
 scattered objects, white surfaces and missing translucency. Causes:
 
 | Symptom | Cause | Fix |
@@ -890,7 +890,7 @@ scattered objects, white surfaces and missing translucency. Causes:
 The converted textures themselves match the NTP3 source pixel for pixel
 (139 of 139 compared after decoding both).
 
-### 9.2a First in-game test (owner)
+### 9.2a First in-game test (kjjkjjzyayufqza)
 
 | Symptom | Cause | Fix |
 | --- | --- | --- |
@@ -901,7 +901,7 @@ The converted textures themselves match the NTP3 source pixel for pixel
 | Sky too bright and blue (in game only) | `vsngSkydomeFog` adds the template's stage fog; shipped sky domes (`stage252`, `201stage201`, `210stage210`, `0x16F73C97`) use `vsngSkydome`. Texture formats match the shipped ones (sRGB BC3 / BC7) | sky domes use `vsngSkydome` |
 | Some Heliopolis objects misplaced | object table read one entry early: every `obj` line drew the kind before it (9.2c) | parser fixed 2026-10-19; stages need a re-port |
 
-### 9.2b Second in-game test (owner, 2026-10-10)
+### 9.2b Second in-game test (kjjkjjzyayufqza, 2026-10-10)
 
 Collision, shadows (objects cast on the floor) and the outer floor are fixed.
 Open:
@@ -917,7 +917,7 @@ numshb carry the behaviour.
 
 ### 9.2c Object index off by one (2026-10-19)
 
-Owner report: MB / MBON stages with few objects look right, stages with many
+kjjkjjzyayufqza's report: MB / MBON stages with few objects look right, stages with many
 objects place the wrong models.
 
 Cause: the object pack (root entry 2) starts with an alias header (5.5). The
@@ -971,7 +971,7 @@ to `E:\XB\mod\001stage` and the game folder `E:\OBHK0.3_v27\data\x64\mod`
 folders in `.../objfix-20261019/backup/`). The 42 MBON stages are still the old
 ports.
 
-Owner's in-game result (2026-10-19): African Desert about 80% right with two tanks
+kjjkjjzyayufqza's in-game result (2026-10-19): African Desert about 80% right with two tanks
 reported missing (static data has all eight; open); all MB stages: placements and
 effects about 70% right, some still slightly off. Measured candidates (none
 confirmed in game) are listed in `docs/olea-effect-research/in-game-tests.md`

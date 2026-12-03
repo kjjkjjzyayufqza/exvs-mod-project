@@ -11,15 +11,15 @@ This folder is the tracked research record. It is updated as the work progresses
 |---|---|
 | `README.md` | this hub: status, sources, anchors, open questions |
 | `report.md` | **research report**: summary, format, runtime model, OB target, conversion rules, converter design, corrections, open items, evidence index |
-| `plan.md` | work plan for the remaining items, with check boxes; the owner's porting direction |
-| `common-resources.md` | MB common → OB common: usage census, cross-pack references, texture and model match tables, owner decisions |
+| `plan.md` | work plan for the remaining items, with check boxes; kjjkjjzyayufqza's porting direction |
+| `common-resources.md` | MB common → OB common: usage census, cross-pack references, texture and model match tables, kjjkjjzyayufqza's decisions |
 | `converter-design.md` | the `ale_port` converter: inputs / outputs, shared pack, reader, tree, fields, resources, gates, implementation state |
 | `aleo-format.md` | container formats: `EIDX`, `ALEO` header, element, sub-records, MB vs MBON layout |
 | `aleo-runtime.md` | what the engine does with each field: classes, element kinds, emitter and particle semantics, spawn shapes |
 | `aleo-shaders.md` | MB shader pack (`NSP3`), shader-id feature bits, render flags → shader / render state, PS Vita reference shaders |
 | `aleo-to-efxbn.md` | OB target: fully named `SEfxElementData` (EFXBN block), EFX element types and spawn shapes, ALE → EFX field map |
 | `research-log.md` | dated process log: what was tried, what was proven, what failed |
-| `in-game-tests.md` | the owner's in-game tests: deliveries, results, what is verified and what is not, known losses, candidate causes |
+| `in-game-tests.md` | kjjkjjzyayufqza's in-game tests: deliveries, results, what is verified and what is not, known losses, candidate causes |
 
 Game data, decrypted packs, IDA databases and full listings stay outside git
 (`local-note/olea-research/`, excluded through `.git/info/exclude`).
@@ -66,10 +66,10 @@ file names, which makes it useful for naming, not for field layout (see `researc
 | Effect name dictionary | 5,070 of 5,218 MB effect hashes named (local, `local-note/olea-research/mb/names/`) | `research-log.md` |
 | OB EFXBN target | every field of `SEfxElementData` named (shader reflection); element types 1/3/5/6/8/9/10/11; key arrays, random model, time unit, `actionFlags` / `delete_settings` / `extraFlags` bits, `blendState` presets, billboard modes, texture parameters decoded | `aleo-to-efxbn.md` §2–§8 |
 | ALEO → EFXBN mapping | table with conversions for every ALE field; addressing, soft range, env map, depth / culling defaults, strip limits settled; remaining losses listed | `aleo-to-efxbn.md` §5, `report.md` §6 |
-| MB common → OB common | census, cross-pack references, texture / model matches, owner decisions; 26 swaps checked against the boot package `0x1587139A` | `common-resources.md` |
+| MB common → OB common | census, cross-pack references, texture / model matches, kjjkjjzyayufqza's decisions; 26 swaps checked against the boot package `0x1587139A` | `common-resources.md` |
 | Converter | `ale_port` built; the whole MB corpus converts and passes the static gates; in-game test pending | `converter-design.md` §8, `plan.md` Phase B |
 | Stage effects | MB `eff` placements → OB EFFECT rows + stage effect folder `0/1` (`ale_port stage`); all 24 MB stages with `eff` lines delivered (184 rows) | `converter-design.md` §9, `aleo-runtime.md` §5a, `aleo-to-efxbn.md` §8a |
-| In-game result | all 63 MB stages load (objects fixed in session 9); owner: placements and effects about 70% right, some still slightly off; effect likeness rated about 10% in test 2, visual conversion never compared with an MB render | `in-game-tests.md` (test 4, open items) |
+| In-game result | all 63 MB stages load (objects fixed in session 9); kjjkjjzyayufqza: placements and effects about 70% right, some still slightly off; effect likeness rated about 10% in test 2, visual conversion never compared with an MB render | `in-game-tests.md` (test 4, open items) |
 | PS Vita IBMB format (EXVS-Force) | container, node tree, pointer fix-up, pools, global params, schedule block decoded; 445 / 445 files parse with every byte claimed; per-type scalar words and curve targets still unnamed | `ibmb-format.md`, `local-note/force-unit-port/tools/ibmb.py` |
 
 ## Sources
@@ -121,7 +121,7 @@ See `report.md` §9 and `plan.md`. In short:
 1. Visual fidelity (`plan.md` B8, `in-game-tests.md`): the converted effects play but look
    about 10% like MB. Needs an MB reference and a per-effect comparison, starting with
    `EFF_STAGE05_EXP_004` (22 of 25 placements, directed-ring emission dropped). The
-   "slightly off" spots of test 4 need the owner's list; candidates (rotation order, dropped
+   "slightly off" spots of test 4 need kjjkjjzyayufqza's list; candidates (rotation order, dropped
    `obj` scale, object programs, program-started effects, breakables) are in
    `in-game-tests.md` "Open items after test 4".
 2. How MB triggers unit effects (unit scripts, bullet depiction) and how that maps to OB

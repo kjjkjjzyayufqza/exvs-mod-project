@@ -19,7 +19,7 @@ It does not build, create commits/tags, access GitHub, or change dependency
 versions. Setting the same version again succeeds without rewriting files.
 All inputs are checked before the first write.
 
-## One-shot lazy release (owner)
+## One-shot lazy release (kjjkjjzyayufqza)
 
 When release code is already committed and the tracked worktree is clean:
 
@@ -40,13 +40,13 @@ Review and commit the version change and the code intended for release, then:
 
 ```powershell
 pnpm release:publish
-# Short custom release notes (preferred — ask the owner what changed first):
+# Short custom release notes (preferred — ask kjjkjjzyayufqza what changed first):
 pnpm release:publish -NotesFile tmp/release-notes.md
 # Build and sign locally without uploading:
 pnpm release:publish -SkipUpload
 ```
 
-Agents: do not auto-write long release bodies from `git log`. Ask the owner
+Agents: do not auto-write long release bodies from `git log`. Ask kjjkjjzyayufqza
 what changed; default to a one-line `chore:` note unless they want more.
 Rule: `.cursor/rules/release-notes-english.mdc`.
 

@@ -272,7 +272,7 @@ callers.
 | A. Patch the loader in place (section 9) | 280 bytes inside `sub_515A70` | Yes: mod file first, stock file when absent | Recommended. No new imports, no layout change, stock behaviour when `mod\` is empty |
 | B. Fios2 overlay | Call `sceFiosOverlayAdd(lower=/app0/archives, upper=/app0/mod/archives)` after `sceFiosInitialize`, obtained through `sceKernelLoadStartModule` + `sceKernelDlsym` | Yes, for every Fios op | Not chosen: needs a code cave, depends on how an already loaded module and `Dlsym` resolve, and the overlay structure layout is unverified |
 | C. Edit the template string | One string | No: every archive would load from the new folder | Rejected |
-| D. Emulator overlay | None in the game | Yes | shadPS4 already maps a sibling `<game>-mods` folder over `/app0`. Not pursued here: the owner wants the game itself to do it |
+| D. Emulator overlay | None in the game | Yes | shadPS4 already maps a sibling `<game>-mods` folder over `/app0`. Not pursued here: kjjkjjzyayufqza wants the game itself to do it |
 
 ## 9. Loader patch design (option A)
 

@@ -60,7 +60,7 @@ sys_51(0x20000, 0, 0x2, slot_index, action_index)
 `sys_4F(0x7, slot, 1)` is ammo consume after spawn. It does not pick the
 character and it does not pick the action.
 
-Owner-settled 2026-08-29: this is **not** automata / host `bulletparam` summon.
+Settled by kjjkjjzyayufqza 2026-08-29: this is **not** automata / host `bulletparam` summon.
 
 ---
 

@@ -10,7 +10,7 @@
 
 ## auth
 - status: granted
-- basis: owner-operated
+- basis: kjjkjjzyayufqza-operated
 - evidence_of_auth: user explicitly named the local MSC target and requested analysis and repair
 
 ## in_scope

@@ -4,7 +4,7 @@ State on 2026-10-19 (after session 6): the ALEO byte layout is complete for MB a
 every element word has a consumer, the OB `SEfxElementData` is fully named, the field map
 exists (`aleo-to-efxbn.md` §5) and the converter converts every MB pack.
 
-## Direction (set by the owner, 2026-10-19)
+## Direction (set by kjjkjjzyayufqza, 2026-10-19)
 
 The goal is a **port with minimal changes**, not a faithful recreation of the PS3 look:
 
@@ -12,7 +12,7 @@ The goal is a **port with minimal changes**, not a faithful recreation of the PS
 - where needed, adapt into or bridge to OB's own effects; a mixed MB / OB result is accepted;
 - wherever an MB effect uses MB **common** resources (the shared `common` effect pack), the
   converted effect uses the **OB common** equivalents instead of ported MB copies;
-- MB resources without an OB common equivalent are listed and decided with the owner.
+- MB resources without an OB common equivalent are listed and decided with kjjkjjzyayufqza.
 
 Consequences: research is ranked by what the converter needs. Exact PS3 render state and
 shader calibration become approximations or documented losses.
@@ -24,7 +24,7 @@ MBON `CUSA15006_mapped.elf.i64`, OB `ob/vsac27_Release.exe.i64`. Start them with
 ## Order of work
 
 Phase A and C1–C5 are done (2026-10-19, session 5). Phase B is built and passes its static
-gates on the whole MB corpus (session 6); what remains is the owner's in-game test (B7), C6,
+gates on the whole MB corpus (session 6); what remains is kjjkjjzyayufqza's in-game test (B7), C6,
 then D.
 
 ## Phase A — MB common → OB common
@@ -47,7 +47,7 @@ Results: `common-resources.md`.
       have no OB equivalent.
 - [x] A5 Effect-level reuse: MB common effects are system effects; OB uses its own, they are
       not converted. Script / depiction references map by role (C6).
-- [x] A6 Owner review (2026-10-19): recoloured and similar textures swap to OB; everything
+- [x] A6 kjjkjjzyayufqza's review (2026-10-19): recoloured and similar textures swap to OB; everything
       without an OB match (textures, models, the MB common EFXBN) goes into one shared pack
       (`common-resources.md` §6).
 
@@ -68,22 +68,22 @@ results: `converter-design.md` §8.
 - [x] B5 EFXBN writer and gates: parse → rebuild byte equality on every file, key-array rules,
       reference resolution against the staged files and `0x1587139A`.
 - [x] B6 Import into an extracted OB pack (textures → models → EFXBN, hash collisions
-      rejected); run on a copy of `0x1587139A` under `tmp/`, not on the owner's workspace.
-- [ ] B7 In-game test by the owner. Test delivery 2026-10-19 (session 7): MB African Desert
+      rejected); run on a copy of `0x1587139A` under `tmp/`, not on kjjkjjzyayufqza's workspace.
+- [ ] B7 In-game test by kjjkjjzyayufqza. Test delivery 2026-10-19 (session 7): MB African Desert
       with its stage effects + `0x1587139A` with the shared pack (`converter-design.md` §9).
       The first delivery crashed at boot (rows out of the packer's type order); fixed and
       redelivered in session 8, every pack checked with `ale_port check`. Second test
-      (2026-10-19): boots, effects play; owner rates the likeness about 10%, "looks random".
+      (2026-10-19): boots, effects play; kjjkjjzyayufqza rates the likeness about 10%, "looks random".
       Loading passes, appearance fails (`in-game-tests.md`).
       Session 9 (2026-10-19): stage objects fixed (object pack alias, `docs/mbon-gvs/stage-port.md`
       9.2c); all 63 MB stages delivered, 24 with effects, packed with `mbon_tool stage-port rehearse`.
       Test 3 (African Desert): ~80%, two tanks missing (open). Test 4 (all MB): placements and
       effects ~70% right, some still slightly off; open items listed in `in-game-tests.md`.
-- [ ] B8 Visual fidelity. Get an MB reference of the test spots and the owner's description of
+- [ ] B8 Visual fidelity. Get an MB reference of the test spots and kjjkjjzyayufqza's description of
       the differences; compare `EFF_STAGE05_EXP_004` element by element (directed ring and ring
       height first), then the field rules shared by every effect (curve resampling, velocity ÷
       scale, colour factors, size / pivot, billboard and blend modes); fix, approximate or
-      accept each finding with the owner.
+      accept each finding with kjjkjjzyayufqza.
 
 ## Phase C — remaining research, ranked by converter need
 

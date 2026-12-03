@@ -33,7 +33,7 @@ older FHM asset hashes for its own data; descatal's BoostStudio
 This tool joins:
 
 * ``src/assets/fhm2d-name-map.generated.json`` (this project's VS2 / OB name map),
-* the local archive catalogs of the owner's game dumps (``catalog-archives.tsv``,
+* the local archive catalogs of the game dumps (``catalog-archives.tsv``,
   one row per archive; kept under the gitignored ``tmp/`` tree), and
 * BoostStudio's ``ExvsCommonAssets`` hashes (MBON only, credited below),
 

@@ -2,7 +2,7 @@
 
 ## Problem and evidence
 
-The owner's `stage_batch.py build --all --jobs 8` completed 155 stages successfully, but took
+kjjkjjzyayufqza's `stage_batch.py build --all --jobs 8` completed 155 stages successfully, but took
 2763.4 seconds wall time and 20809.7 cumulative stage seconds. Existing logs at
 `local-note/stage-batch/work/full-build-20261104.log` and per-stage `result.json` files showed
 18098.26 seconds in MB/MBON `port`. File timestamp gaps between material output and UV animation

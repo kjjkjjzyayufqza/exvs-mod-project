@@ -1,6 +1,6 @@
 # In-game tests of converted effects
 
-The owner runs every in-game test; this file records what was delivered, what the owner saw,
+kjjkjjzyayufqza runs every in-game test; this file records what was delivered, what kjjkjjzyayufqza saw,
 and what is known and unknown about the gap. State on 2026-10-19 (end of session 9).
 
 ## Current state in one paragraph
@@ -8,7 +8,7 @@ and what is known and unknown about the gap. State on 2026-10-19 (end of session
 All 63 MB stages are in the game folder with fixed objects, and the 24 stages that have `eff`
 lines carry their converted effects (184 EFFECT rows). Session 9 found and fixed the stage-port
 bug that drew every object with the model of the kind before it (object pack alias header,
-`docs/mbon-gvs/stage-port.md` 9.2c). The owner's verdict after test 4: placements and effects
+`docs/mbon-gvs/stage-port.md` 9.2c). kjjkjjzyayufqza's verdict after test 4: placements and effects
 are mostly right now, about 70% overall; some effects and some placements are still slightly
 off. Separately, effect appearance was rated about 10% like MB in test 2 and the converter's
 visual rules have not changed since. B7 (`plan.md`) is open: loading passes, appearance and the
@@ -49,7 +49,7 @@ Delivered 2026-10-19 to `E:\XB\mod` and `E:\OBHK0.3_v27\data\x64\mod`:
 | `0x1587139A.fhm2d` | `553233e04891a634aa4650c48649e9a0` | vanilla boot effect package (1,041 files) + shared pack (61 textures, 50 models, 133 EFXBN) |
 | `0x260A3F80.fhm2d` | `d9dd22aba7050fdd5a7b9358a2d6add4` | the stage + `0/1`: 6 EFXBN, 4 own textures, 1 own model; EFFECT rows above |
 
-Owner's result: the game boots, the stage loads, effects appear; they look about 10% like the
+kjjkjjzyayufqza's result: the game boots, the stage loads, effects appear; they look about 10% like the
 originals and seem random. Which aspects differ (shape, motion, size, colour, texture, timing,
 position) is not broken down yet.
 
@@ -60,7 +60,7 @@ Rollback: delete both files from `E:\OBHK0.3_v27\data\x64\mod` (neither existed 
 Separate from the effects: every MB / MBON stage port read the object table one entry early,
 so each `obj` line drew the model of the kind before it (`docs/mbon-gvs/stage-port.md` 9.2c).
 The African Desert editing folder now holds the fixed re-port of `0/0`; `0/1` and the 25 EFFECT
-rows are unchanged (subtree and hashes compared). The owner's first retest still ran the pre-fix
+rows are unchanged (subtree and hashes compared). kjjkjjzyayufqza's first retest still ran the pre-fix
 pack (packed 19:19, fix 20:34) and showed the old symptom: Archangel hulls in the map centre.
 
 Delivered 2026-10-19 20:50 to `E:\XB\mod\001stage` and `E:\OBHK0.3_v27\data\x64\mod`:
@@ -72,11 +72,11 @@ bytes). Test-2 pack (`d9dd22ab…`) backed up in `local-note/stage-effects-test/
 
 ## Test 3 — objects fixed (2026-10-19)
 
-Owner: "looks good, about 80% right, but two tanks seem to be missing". Open TODO (kept on
+kjjkjjzyayufqza: "looks good, about 80% right, but two tanks seem to be missing". Open TODO (kept on
 purpose): not located yet. Static data has all eight cylinder tanks of MB and of the vanilla OB
 remake `209stage209` (six `tank_l` at x −670 / −970, z 225 / −25 / −275; two small `tank01` /
 `tank02` at (−350, −165) and (−350, −235)), with matching geometry, opaque materials, all
-textures and no hiding program on the MB lines. Next: the owner's location or screenshot of the
+textures and no hiding program on the MB lines. Next: kjjkjjzyayufqza's location or screenshot of the
 gap. Known remaining gaps of the stage port: animated objects frozen (Archangel `pid 4`,
 fighters `pid 1`), breakables ported as one unbreakable model (OB uses before / after / break).
 
@@ -103,7 +103,7 @@ id, position and delay (all `EFF_STAGE363_LIGHT_001`); `0/1` holds 4 EFXBN, 1 te
 
 ## Test 4 — all MB stages (2026-10-19)
 
-Owner: placements and effects are both being fixed and are mostly right, about 70% overall; some
+kjjkjjzyayufqza: placements and effects are both being fixed and are mostly right, about 70% overall; some
 effects and some placements are still slightly off. No load failure reported for the Rust-packed
 stages. Which spots are off is not listed yet.
 
@@ -122,7 +122,7 @@ for "slightly off", none is confirmed in game:
 | Breakables | every `dur ORDINARY` kind | one unbreakable model of the intact NUDs; OB uses before / after / break folders and `VDK_HITPOINT` |
 | Two tanks missing (African Desert) | test 3 report | static data has all eight; location not given yet |
 
-Next: the owner's list of the wrong spots (stage, place, what looks wrong); then per item decide
+Next: kjjkjjzyayufqza's list of the wrong spots (stage, place, what looks wrong); then per item decide
 converter fix, OB approximation or accepted loss. The 42 MBON stages still have the old object
 bug and no effects.
 
@@ -181,15 +181,15 @@ Ranked by how many placements they touch:
 
 ## What the next step needs
 
-- The owner's description of how the effects differ (or screenshots), and an MB reference of
+- kjjkjjzyayufqza's description of how the effects differ (or screenshots), and an MB reference of
   the same spots (MB video or emulator capture of African Desert).
 - One effect at a time: `EFF_STAGE05_EXP_004` first (22 placements), compared element by
   element against its MB definition (`ale_port inspect`, `aleo-runtime.md`).
 - Decide per finding whether it is a converter rule to fix, an OB limit to approximate
-  differently, or a loss to accept (owner's direction: minimal-change port, mixed result
+  differently, or a loss to accept (kjjkjjzyayufqza's direction: minimal-change port, mixed result
   accepted).
 
-## Delivery 2026-11-04 (session 13 audit, awaiting the owner's test)
+## Delivery 2026-11-04 (session 13 audit, awaiting kjjkjjzyayufqza's test)
 
 Offline only, no game run. Delivered to `E:\XB\mod` / `E:\XB\mbon_test` and the game mod folder:
 

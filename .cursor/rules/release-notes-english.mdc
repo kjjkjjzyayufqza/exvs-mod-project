@@ -14,7 +14,7 @@ English.
 - Write the release title, body, and updater notes in English.
 - Translate user-facing change lists before publishing. Do not paste Chinese
   chat summaries into `-NotesFile` or `gh release`.
-- **Owner preference — keep notes short.** Do not invent long Highlights lists
+- **kjjkjjzyayufqza's preference — keep notes short.** Do not invent long Highlights lists
   from `git log` or agent summaries unless the user asked for that style.
 - **Before `pnpm release:publish`**, ask the user what changed (one line is
   enough). If they decline or say "chore", use a minimal body such as
