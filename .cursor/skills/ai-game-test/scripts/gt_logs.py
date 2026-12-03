@@ -20,7 +20,8 @@ CRASH_LINE = re.compile(r"\[CrashReport\] (.+?), faulting rva=(0x[0-9A-Fa-f]+) \
 # Training Setting page, so it says nothing about a crash.
 ENGINE_FAILURE = re.compile(r"\[CrashReport\] (std::_X\S+?\(.*?\)) called from rva=(0x[0-9A-Fa-f]+)")
 CPP_THROW = re.compile(r"\[CrashReport\] C\+\+ throw (\S+) -- (.+?) \| game-module callers: (.+)$")
-FAULT_LINE = re.compile(r"code=0xC0000005 rva=(0x[0-9A-Fa-f]+) (.+?) rsp=\S+ callers: (.+)$")
+# Registers (rax..r9) sit between rsp and the callers since 2026-11-21.
+FAULT_LINE = re.compile(r"code=0xC0000005 rva=(0x[0-9A-Fa-f]+) (.+?) rsp=.*? callers: (.+)$")
 RVA = re.compile(r"0x[0-9A-Fa-f]+")
 MAX_CALLERS = 8
 # The log is written through a buffer: its time stamps are exact, but in a quiet menu a line can

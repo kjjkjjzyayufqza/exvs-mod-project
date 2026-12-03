@@ -87,7 +87,9 @@ def client_overrides(n: int, render_scale: int) -> dict[str, dict[str, str | Non
     """The keys a lab client changes in the user's config.ini (None removes the key)."""
     return {
         "config": {
+            # The lab HomeHost is both the card server and the matching server (POC 2026-12-03 split).
             "Server": f"{SERVER_HOST}:{SERVER_PORT}",
+            "ServerMatch": f"{SERVER_HOST}:{SERVER_PORT}",
             "InterfaceName": None,
             "IpAddress": "127.0.0.1",
             "BindAddress": f"127.0.0.{n}",

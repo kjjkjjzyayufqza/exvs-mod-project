@@ -19,7 +19,8 @@ E:\OBHK0.3_v27\
 ```
 
 Lab client N runs `vsac27_Release.exe E:\OBHK0.3_v27\lab\pN` with the game folder as working directory. Its
-config overrides: `[config] Server = 127.0.0.1:28080`, `IpAddress = 127.0.0.1` (loopback interface, no
+config overrides: `[config] Server = 127.0.0.1:28080` (card server) and `ServerMatch = 127.0.0.1:28080` (matching
+server; without it every online play is greyed), `IpAddress = 127.0.0.1` (loopback interface, no
 `InterfaceName`), `BindAddress = 127.0.0.N`, `Serial = 3600 + N`, no `CardFileBasePath`; `[home] OnlineMatching = true`,
 `ServerLog = true`, no `LastUnit` / `FavoriteUnit`; `[gamedebuginfo] PublishSharedMemory = false`; tests run at
 1080p: `[display] Resolution = 1080p`, `[graphics] Resolution = auto`, `WindowSize = 1920x1080` (shoot with
@@ -181,5 +182,5 @@ leg's `seen at`. Node ids follow the clients' first registration after a HomeHos
 - Four 1.8 GB clients can leave the PC with ~2.5 GB free; Claude Code reaps an idle session's background walk at that
   point (2026-11-21, `team-split`). Two clients are safe. A four-client walk passed with the session kept busy
   (foreground waits on the log) and a guard that stops the walk and the lab below 1 GB free (lowest 1.9 GB).
-- Two PCs on a LAN: same HomeHost on one PC, `[config] Server = <its LAN IP>:28080`, each client `IpAddress` /
+- Two PCs on a LAN: same HomeHost on one PC, `[config] Server` and `ServerMatch = <its LAN IP>:28080`, each client `IpAddress` /
   `BindAddress` = its own LAN address, StunConfig `Host` = the HomeHost PC's LAN address (xDocs 10 in EXVS2-POC).

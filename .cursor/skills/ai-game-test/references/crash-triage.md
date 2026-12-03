@@ -21,6 +21,14 @@ read at=0xA0: at 0x140646b52, called from 0x140682fb8 <- 0x14030ed6c <- ...
 The cumulative fault log is `E:\OBHK0.3_v27\EXVS2-fault.log`; `code=0xE06D7363` lines there are C++
 exceptions, most of them handled, so `crash` shows only `0xC0000005`.
 
+Since 2026-12-01 every build writes it (no logToken needed, so a public player's file reads the same) and every record
+starts `YYYYMMDD-HHMMSS pid=N tid=N`. Besides the `code=` faults it holds: `session start` / `session ready` /
+`session end` (a session with no end record died: fast fail, kill, power loss), `unhandled exception` (the fault that
+ended the process), `fatal:` / `startup failed`, CRT reports and `abort() called`, `freeze:` (no frame for 20 s, with
+the stuck thread's stack as image+offset), `gpu…` / `swap chain` / `gpu device lost`, `net-error <code>`, and
+`desync` blocks. A fault outside the game module shows `site: <image>+0x<offset>` instead of `rva=`.
+`first-chance breakpoint` and `execute-av` detail records appear only in sessions with the debug log on (logToken).
+
 ## Known signatures (Over Boost `vsac27_Release.exe`)
 
 | Report | Cause | Fix |
