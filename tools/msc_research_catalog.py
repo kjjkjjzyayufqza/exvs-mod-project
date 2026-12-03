@@ -1658,11 +1658,10 @@ CLUSTERS: tuple[Cluster, ...] = (
               R("units/33002001-age-2/phoenix-weapons/result-win.md"),
               R("units/33002001-age-2/phoenix-weapons/implementation-plan.md")),
         related=(R("units/33004001-age-fx/README.md"),
-                 "docs/agent-sessions/2026-11-02-age2-phoenix-weapons.md",
                  "docs/agent-sessions/2026-10-24-age2-phoenix-funnels.md",
                  "docs/agent-sessions/2026-10-24-age2-phoenix-idle-aim.md"),
         settled=(
-            "2026-11-02 E1/E2 implementation built and deployed: Phoenix main, five-direction sub, special melee, side-entry and back awakening use nine custom projectile ids, 86 bullet rows and three arms rows. Main emits from a no-body-action tick; native arms owns reload. Forced recall flies home rather than teleporting. First mode-1 side-entry test is E3-: all fourteen residents register, then initial motion writes through a missing service. Native animated shell-service type 2 repair is built/deployed and awaiting retest; other gameplay remains untested. Registry N5. This supersedes the older firing-unimplemented state, not the older in-game failure evidence. Owner: docs/agent-sessions/2026-11-02-age2-phoenix-weapons.md.",
+            "2026-11-02 E1/E2 implementation built and deployed: Phoenix main, five-direction sub, special melee, side-entry and back awakening use nine custom projectile ids, 86 bullet rows and three arms rows. Main emits from a no-body-action tick; native arms owns reload. Forced recall flies home rather than teleporting. First mode-1 side-entry test is E3-: all fourteen residents register, then initial motion writes through a missing service. Native animated shell-service type 2 repair is built/deployed and awaiting retest; other gameplay remains untested. Registry N5. This supersedes the older firing-unimplemented state, not the older in-game failure evidence. Owner: local-only session note local-note/age2-phoenix/2026-11-02-age2-phoenix-weapons.md.",
             "E1: body_normal 0x6ABAC5E0, body_tr 0x2B87E06B, and body_db 0x7CF2E25E are the three type-0 shells.",
             "E1: func_1182, func_1183, and func_1185 write global143 0/1/2/3 alongside body_normal, body_tr, and body_db.",
             "E1 untested 2026-10-24: form 4 is phoenix mode. Hash 0x50485831 is left or right special shot from global39 0 and 1. Entry retains func_1182 setup, clears old parts, selects existing body_px 0x58505831 with global20 synchronized, then sets global143 to 4. func_1176 and func_1178 treat 4 as mode 1. func_72 returns 0 when global39 is 4. Phoenix gameplay is not yet confirmed in game.",
@@ -1681,7 +1680,7 @@ CLUSTERS: tuple[Cluster, ...] = (
         ),
         do_not=(
             "Do not copy body_tr ATH_S_DB_* / ATH_S_NO_* hashes onto body_db.",
-            "Do not run the Phoenix resident identity-motion step with the inherited non-animated FunnelModel shell service. 2026-11-02 E3- side-entry crash after all fourteen register; native animated-service repair awaits retest. Registry N5 and docs/agent-sessions/2026-11-02-age2-phoenix-weapons.md.",
+            "Do not run the Phoenix resident identity-motion step with the inherited non-animated FunnelModel shell service. 2026-11-02 E3- side-entry crash after all fourteen register; native animated-service repair awaits retest. Registry N5 and the local-only session note local-note/age2-phoenix/2026-11-02-age2-phoenix-weapons.md.",
             "Do not reuse body_normal small bone hashes 0x8/0xE/0x19 on body_tr; the same numbers are different bones.",
             "Do not treat this note as in-game proof that the idle suit shows wep_head00 or wep_mune200.",
             "Do not mix this cluster with unit-age-fx.",

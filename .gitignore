@@ -49,6 +49,9 @@ yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
+# MSC decompiler run logs written into the working directory
+/log.txt
+/tools/log.txt
 
 node_modules
 dist
@@ -56,6 +59,7 @@ dist-ssr
 tmp/
 
 # Local agent harness / session artifacts — never publish
+.claude/scheduled_tasks.lock
 .grok/
 **/.grok/
 tmp/history-purge-backup/
