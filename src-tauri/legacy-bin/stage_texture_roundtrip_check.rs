@@ -22,19 +22,13 @@ use app_lib::format::fhm2d_stage::{
 
 pub fn run_with_args(arguments: &[String]) {
     let preview: Vec<String> = arguments.iter().cloned().collect();
-    if app_lib::cli_attribution::is_help_request(&preview) {
+    if arguments.len() < 2 || app_lib::cli_attribution::is_help_request(&preview) {
         app_lib::cli_attribution::print_help(
             "Usage: asset_check stage-textures <input.fhm2d> <new_work_dir>",
         );
     }
-    let input = arguments
-        .get(0)
-        .cloned()
-        .unwrap_or_else(|| r"e:\XB\解包\com\test\0x16F73C97.fhm2d".to_string());
-    let workdir = arguments
-        .get(1)
-        .cloned()
-        .unwrap_or_else(|| r"e:\XB\解包\com\test\_roundtrip_check".to_string());
+    let input = arguments[0].clone();
+    let workdir = arguments[1].clone();
 
     if Path::new(&workdir).exists() {
         eprintln!("Work directory already exists; select a new work directory: {workdir}");

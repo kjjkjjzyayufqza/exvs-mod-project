@@ -8,7 +8,7 @@
 //! Usage:
 //!   cargo run --release --bin asset_check -- hkt-preview <model.fbx> [hull_faces]
 //!
-//! Defaults: path = d:\output\minecraft\test3_plane.fbx, hull_faces = 80
+//! Default hull_faces = 80.
 //! ("balanced" budget — the "外框 + 平均" strategy = ConvexHull + balanced).
 
 use std::io::Write;
@@ -29,9 +29,7 @@ pub fn run_with_args(arguments: &[String]) {
         );
     }
     let mut args = arguments.iter().cloned();
-    let path = args
-        .next()
-        .unwrap_or_else(|| r"d:\output\minecraft\test3_plane.fbx".to_string());
+    let path = args.next().expect("input model path");
     let hull_faces: usize = args.next().and_then(|s| s.parse().ok()).unwrap_or(80);
     let review_target_tris = std::env::var("HKT_REVIEW_TARGET_TRIS")
         .ok()

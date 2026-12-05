@@ -28,7 +28,7 @@ pub fn run_with_args(arguments: &[String]) {
     let input = args
         .next()
         .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(r"D:\output\minecraft\test3_plane_clear2.fbx"));
+        .expect("input model path");
     let output = args.next().map(PathBuf::from).unwrap_or_else(|| {
         input.with_file_name(format!(
             "{}_authored_collision.hkt",

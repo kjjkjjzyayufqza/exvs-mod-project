@@ -23,11 +23,7 @@
 //!   comparison.md            Markdown comparison table
 //!
 //! Usage:
-//!   cargo run --release --bin hkt_tool -- compress-compare [model.fbx] [out_dir]
-//!
-//! Defaults:
-//!   model   = d:\output\minecraft\slic\Stationary_Water.fbx
-//!   out_dir = E:\TAURI_PROJECT\output\hkt_compare\<stem>
+//!   cargo run --release --bin hkt_tool -- compress-compare <model.fbx> <out_dir>
 
 use std::fs;
 use std::io::Write as _;
@@ -43,8 +39,6 @@ use app_lib::havok_mesh_encode::build_authored_collision_set_xml_faithful_scaled
 use app_lib::numshb_collision::numshb_bytes_to_collision_trimesh;
 use app_lib::ssbh_dae::{convert_fbx_file, DaeConvertConfig};
 
-const DEFAULT_FBX: &str = r"d:\output\minecraft\slic\Stationary_Water.fbx";
-const DEFAULT_OUT_ROOT: &str = r"E:\TAURI_PROJECT\output\hkt_compare";
 /// Tolerance scale passed to the faithful XML encoder (1.0 = no rescale).
 const TOLERANCE_SCALE: f64 = 1.0;
 
@@ -434,25 +428,18 @@ struct SourceInfo {
 
 pub fn run_with_args(arguments: &[String]) {
     let preview: Vec<String> = arguments.iter().cloned().collect();
-    if app_lib::cli_attribution::is_help_request(&preview) {
+    if arguments.len() < 2 || app_lib::cli_attribution::is_help_request(&preview) {
         app_lib::cli_attribution::print_help(
             "Usage: hkt_tool compress-compare <model.fbx> <out_dir>",
         );
     }
-    let mut args = arguments.iter().cloned();
-    let fbx = args
-        .next()
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(DEFAULT_FBX));
+    let fbx = PathBuf::from(&arguments[0]);
     let stem = fbx
         .file_stem()
         .and_then(|s| s.to_str())
         .unwrap_or("model")
         .to_string();
-    let out_dir = args
-        .next()
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(DEFAULT_OUT_ROOT).join(&stem));
+    let out_dir = PathBuf::from(&arguments[1]);
 
     if !fbx.exists() {
         eprintln!("FBX not found: {}", fbx.display());

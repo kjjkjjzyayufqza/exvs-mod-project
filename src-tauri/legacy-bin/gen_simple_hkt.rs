@@ -29,35 +29,20 @@ use app_lib::havok_mesh_encode::{build_mesh_collision_xml_sample_template, fit_t
 use app_lib::havok_mesh_export::havok_xml_to_obj;
 use app_lib::numshb_collision::numshb_bytes_to_collision_trimesh;
 
-const DEFAULT_NUMSHB: &str = r"e:\XB\解包\com\test\0x16F73C97\0\0\sssssccccc\0\sssssccccc.numshb";
-const DEFAULT_TEMPLATE: &str =
-    r"e:\TAURI_PROJECT\test\211stage211_object_build_b_before\map_hit.xml";
-const DEFAULT_OUT_DIR: &str = r"e:\TAURI_PROJECT\test\sssssccccc_simple_replace";
 const OUTPUT_STEM: &str = "map_hit_sssssccccc";
 
 pub fn run_with_args(arguments: &[String]) {
     let preview: Vec<String> = arguments.iter().cloned().collect();
-    if app_lib::cli_attribution::is_help_request(&preview) {
+    if arguments.len() < 3 || app_lib::cli_attribution::is_help_request(&preview) {
         app_lib::cli_attribution::print_help(
             "Usage: hkt_tool simple <numshb> <template_xml> <out_dir>",
         );
     }
-    let numshb = arguments
-        .get(0)
-        .cloned()
-        .unwrap_or_else(|| DEFAULT_NUMSHB.to_string());
-    let template = arguments
-        .get(1)
-        .cloned()
-        .unwrap_or_else(|| DEFAULT_TEMPLATE.to_string());
-    let out_dir = PathBuf::from(
-        arguments
-            .get(2)
-            .cloned()
-            .unwrap_or_else(|| DEFAULT_OUT_DIR.to_string()),
-    );
+    let numshb = &arguments[0];
+    let template = &arguments[1];
+    let out_dir = PathBuf::from(&arguments[2]);
 
-    if let Err(err) = run(&numshb, &template, &out_dir) {
+    if let Err(err) = run(numshb, template, &out_dir) {
         eprintln!("error: {err}");
         std::process::exit(1);
     }

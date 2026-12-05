@@ -175,18 +175,11 @@ fn gen(fm: &str, label: &str, mesh: &CollisionTriMesh, out_dir: &Path, name_fix:
 
 pub fn run_with_args(arguments: &[String]) {
     let preview: Vec<String> = arguments.iter().cloned().collect();
-    if app_lib::cli_attribution::is_help_request(&preview) {
+    if arguments.len() < 2 || app_lib::cli_attribution::is_help_request(&preview) {
         app_lib::cli_attribution::print_help("Usage: hkt_tool variants <numshb> <out_dir>");
     }
-    let numshb = arguments.get(0).cloned().unwrap_or_else(|| {
-        r"e:\XB\解包\com\test\0x16F73C97\0\0\sssssccccc\0\sssssccccc.numshb".to_string()
-    });
-    let out_dir = PathBuf::from(
-        arguments
-            .get(1)
-            .cloned()
-            .unwrap_or_else(|| r"e:\XB\解包\com\test\_hkt_variants".to_string()),
-    );
+    let numshb = arguments[0].clone();
+    let out_dir = PathBuf::from(&arguments[1]);
     fs::create_dir_all(&out_dir).expect("create out dir");
 
     let fm = HavokCliConfig::detect()

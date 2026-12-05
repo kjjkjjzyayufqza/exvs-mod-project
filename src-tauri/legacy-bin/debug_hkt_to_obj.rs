@@ -1,9 +1,7 @@
 //! Debug tool: extract collision mesh from DAE/FBX files and write OBJ for inspection.
 //!
 //! Usage:
-//!   cargo run --bin hkt_tool -- to-obj [<path-to-dae-or-fbx> ...]
-//!
-//! If no arguments are given, processes all .dae and .fbx files under D:\output\bigzam.
+//!   cargo run --bin hkt_tool -- to-obj <path-to-dae-or-fbx> [more inputs]
 //!
 //! For each input file the tool:
 //!  1. Parses the scene (DAE or FBX)
@@ -24,8 +22,6 @@ use app_lib::collision_mesh::{
 };
 use app_lib::havok_mesh_encode::build_mesh_collision_xml;
 
-const DEFAULT_DIR: &str = r"D:\output\bigzam";
-
 pub fn run_with_args(arguments: &[String]) {
     let preview: Vec<String> = arguments.iter().cloned().collect();
     if app_lib::cli_attribution::is_help_request(&preview) {
@@ -33,28 +29,15 @@ pub fn run_with_args(arguments: &[String]) {
             "Usage: hkt_tool to-obj <path-to-dae-or-fbx> [more inputs]",
         );
     }
-    let args: Vec<String> = arguments.iter().cloned().collect();
-
-    let files: Vec<PathBuf> = if args.is_empty() {
-        eprintln!("No arguments — scanning {DEFAULT_DIR} for .dae / .fbx files...\n");
-        collect_import_files(Path::new(DEFAULT_DIR))
-    } else {
-        args.iter().map(PathBuf::from).collect()
-    };
-
-    if files.is_empty() {
-        eprintln!("No import files found.");
-        std::process::exit(1);
-    }
-
+    let files = arguments.iter().map(PathBuf::from);
     let mut any_error = false;
 
-    for path in &files {
+    for path in files {
         eprintln!("{}", "=".repeat(72));
         eprintln!("  FILE: {}", path.display());
         eprintln!("{}", "=".repeat(72));
 
-        if let Err(e) = process_file(path) {
+        if let Err(e) = process_file(&path) {
             eprintln!("  ERROR: {e}\n");
             any_error = true;
         }
@@ -63,26 +46,6 @@ pub fn run_with_args(arguments: &[String]) {
     if any_error {
         std::process::exit(1);
     }
-}
-
-fn collect_import_files(dir: &Path) -> Vec<PathBuf> {
-    let mut files: Vec<PathBuf> = std::fs::read_dir(dir)
-        .unwrap_or_else(|e| {
-            eprintln!("Cannot read directory {}: {e}", dir.display());
-            std::process::exit(1);
-        })
-        .filter_map(|e| e.ok())
-        .map(|e| e.path())
-        .filter(|p| {
-            p.is_file()
-                && matches!(
-                    p.extension().and_then(|x| x.to_str()),
-                    Some("dae") | Some("fbx")
-                )
-        })
-        .collect();
-    files.sort_by(|a, b| a.file_name().cmp(&b.file_name()));
-    files
 }
 
 fn process_file(path: &Path) -> Result<(), String> {
