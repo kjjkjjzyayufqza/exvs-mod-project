@@ -624,6 +624,7 @@ pub fn materialize_embedded_compose_script(dir: &Path) -> Result<PathBuf, Motion
 
 fn compose_script_disk_candidates() -> Vec<PathBuf> {
     let mut candidates = Vec::new();
+    #[cfg(debug_assertions)]
     if let Some(manifest_dir) = option_env!("CARGO_MANIFEST_DIR") {
         let manifest = Path::new(manifest_dir);
         candidates.push(manifest.join("..").join("tools").join(COMPOSE_SCRIPT_NAME));
