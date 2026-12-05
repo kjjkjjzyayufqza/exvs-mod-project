@@ -26,6 +26,7 @@ import {
 import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
 import type { BufferGeometry } from "three";
+import type { PreviewRenderStyle } from "./previewRenderStyle";
 import {
   buildDrawListFromBundle,
   applyMatlPreviewProfileToBundle,
@@ -111,15 +112,7 @@ export type BoneTransformMode = "translate" | "rotate" | "scale";
 export type PreviewInstanceViewMode = "all" | "single";
 export type PreviewControlScope = "all" | "single";
 
-/** Physical PBR preview vs stylized look inspired by cortiz2894/stylized-components (bloom + warm lights). */
-/**
- * "anime" is the hand-tuned cel shading that predates the renderer port.
- * "exvs2" is the reconstructed Over Boost deferred pipeline.
- */
-export type PreviewRenderStyle = "standard" | "anime" | "exvs2";
-
-/** Deferred EXVS2 pipeline — default for Unit Model Editor and Scene Editor viewports. */
-export const DEFAULT_EDITOR_PREVIEW_RENDER_STYLE: PreviewRenderStyle = "exvs2";
+export { DEFAULT_EDITOR_PREVIEW_RENDER_STYLE, type PreviewRenderStyle } from "./previewRenderStyle";
 
 /** Blender Dark theme 3D Viewport grid background high (0.22, 0.22, 0.22). */
 export const DEFAULT_PREVIEW_3D_BACKGROUND = "#383838";

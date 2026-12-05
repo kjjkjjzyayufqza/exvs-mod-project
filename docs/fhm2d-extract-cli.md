@@ -112,3 +112,12 @@ a `HashName` writes `<HashName>.fhm2d` beside `--output`, so give an output
 path inside its own `tmp/` folder. Check: repacking an unedited extract of a
 pack must reproduce the original bytes (verified on `0x036B9E67`, the
 `character_id_table` pack: identical MD5).
+
+## Textures to PNG (`texture-png`)
+
+`fhm2d_tool texture-png <file.nutexb>... --output <dir>` decodes extracted
+textures (mip 0, RGBA) to `<dir>/<stem>.png` with the editor's exporter
+(`nutexb_lib::export_nutexb_to_png`: nutexb -> DDS -> image, which handles the
+OB effect textures that the standalone `nutexb_cli` rejects with
+`NotEnoughData`). Example: the 13 textures of the 00 Qan[T] / Full Saber effect
+packs `0xC35953AB` / `0xFCBE49B7` (BC formats, 256..1024 px) all decode.

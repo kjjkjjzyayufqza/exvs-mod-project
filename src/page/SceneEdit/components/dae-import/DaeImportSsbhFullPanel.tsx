@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Copy, FileJson } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -44,7 +44,7 @@ interface DaeImportSsbhFullPanelProps {
   lockedOutputBaseName?: string | null;
 }
 
-export function DaeImportSsbhFullPanel({
+export const DaeImportSsbhFullPanel = memo(function DaeImportSsbhFullPanel({
   analysis,
   sourcePath,
   stageRoot,
@@ -73,6 +73,7 @@ export function DaeImportSsbhFullPanel({
   useEffect(() => {
     if (!unitModelMode && !replaceNumshbMode) return;
     const state = useDaeSsbhSessionStore.getState();
+    if (replaceFullMode && state.sourcePath === sourcePath && state.analysis !== null) return;
     state.setWriteNumdlb(true);
     state.setWriteNumshb(true);
     state.setWriteNusktb(true);
@@ -83,7 +84,7 @@ export function DaeImportSsbhFullPanel({
       state.setImportKind("fbx");
       state.setFlipUv(true);
     }
-  }, [sourcePath, unitModelMode, replaceNumshbMode]);
+  }, [sourcePath, unitModelMode, replaceNumshbMode, replaceFullMode]);
 
   const lockedName = lockedOutputBaseName?.trim() || null;
 
@@ -107,9 +108,12 @@ export function DaeImportSsbhFullPanel({
     }
 
     loadedAnalysisKeyRef.current = analysisKey;
+    const state = useDaeSsbhSessionStore.getState();
+    // Keep user edits when a failed stage reopens configuration for the same import.
+    if (replaceFullMode && state.sourcePath === sourcePath && state.analysis === analysis) return;
     setSourcePath(sourcePath);
     loadAnalysis(analysis as unknown as SsbhDaeAnalysisReport, { resetMaterialProfiles: true });
-  }, [analysis, sourcePath, loadAnalysis, setSourcePath]);
+  }, [analysis, sourcePath, loadAnalysis, setSourcePath, replaceFullMode]);
 
   const selectedGeometrySet = useMemo(() => new Set(session.includeGeometryNames), [session.includeGeometryNames]);
 
@@ -445,4 +449,4 @@ export function DaeImportSsbhFullPanel({
       />
     </div>
   );
-}
+});

@@ -1691,13 +1691,15 @@ pub async fn replace_unit_model_model(
     structure_json_path: Option<String>,
     target_model_name: String,
     source_dir: String,
+    preserve_source_jnttbl: Option<bool>,
 ) -> Result<unit_model_models::UnitModelMutationResult, String> {
     let result = tauri::async_runtime::spawn_blocking(move || {
-        unit_model_models::replace_unit_model_model(
+        unit_model_models::replace_unit_model_model_with_jnttbl(
             &model_root,
             structure_json_path.as_deref(),
             &target_model_name,
             &source_dir,
+            preserve_source_jnttbl.unwrap_or_default(),
         )
     })
     .await
@@ -1743,6 +1745,25 @@ pub async fn preview_unit_model_numshb_replacement(
     .await
     .map_err(|e| format!("Task join error: {e}"))??;
     Ok(result)
+}
+
+#[tauri::command]
+pub async fn prepare_unit_model_fbx_joint_mapping(
+    model_root: String,
+    structure_json_path: Option<String>,
+    target_model_name: String,
+    bone_names: Vec<String>,
+) -> Result<unit_model_models::UnitModelJointMappingPlan, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        unit_model_models::load_unit_model_joint_template(
+            &model_root,
+            structure_json_path.as_deref(),
+            &target_model_name,
+        )?
+        .plan(&bone_names)
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))?
 }
 
 #[tauri::command]

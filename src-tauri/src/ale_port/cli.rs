@@ -110,6 +110,13 @@ enum Command {
         #[arg(required = true)]
         paths: Vec<PathBuf>,
     },
+    /// Author an effect set from a JSON spec (`author.rs` module doc) into a new staging folder
+    /// that `import` appends to an effect pack; every EFXBN is read back against the spec.
+    Author {
+        spec: PathBuf,
+        /// Staging folder to create.
+        output: PathBuf,
+    },
     /// Print EFXBN files as JSON: every block's fields with its 18 key arrays resolved to
     /// `[percent, value]` pairs, and the texture parameters (comparison with shipped OB files).
     EfxJson {
@@ -314,6 +321,14 @@ pub fn run(args: impl Iterator<Item = String>) -> Result<String, String> {
             to_json(&results)
         }
         Command::SpawnMerge { deployed, fresh, output } => to_json(&spawn_merge(&deployed, &fresh, &output)?),
+        Command::Author { spec, output } => {
+            let manifest = super::author::author(&spec, &output)?;
+            to_json(&serde_json::json!({
+                "output": output.display().to_string(),
+                "effects": manifest.effects.iter().map(|entry| serde_json::json!({"stem": entry.stem, "hash": entry.hash, "blocks": entry.blocks})).collect::<Vec<_>>(),
+                "textures": manifest.textures.iter().map(|entry| serde_json::json!({"stem": entry.stem, "hash": entry.hash, "origin": entry.origin})).collect::<Vec<_>>(),
+            }))
+        }
         Command::EfxJson { files } => {
             let mut results = Vec::with_capacity(files.len());
             for file in files {

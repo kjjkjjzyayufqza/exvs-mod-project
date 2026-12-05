@@ -1,5 +1,6 @@
 use std::collections::HashMap;
-use std::io;
+use std::fs;
+use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 
 use app_lib::format::param_bin_format::{
@@ -8,11 +9,13 @@ use app_lib::format::param_bin_format::{
 };
 use app_lib::format::param_entry_schema::{expected_field_specs_ordered, KIND_I32};
 use app_lib::format::vernier_table::{
-    load_vernier_table, parse_vernier_table, prepare_vernier_table_save,
+    list_vernier_table_files, load_vernier_table, parse_vernier_table, prepare_vernier_table_save,
     VERNIER_TABLE_COMMAND_POOL,
 };
 use serde_json::json;
 
+#[path = "vernier_table/extraction.rs"]
+mod extraction;
 #[path = "vernier_table/repair.rs"]
 mod repair;
 
@@ -193,4 +196,177 @@ fn check_editor_round_trip(
         assert_eq!(after.commands, expected_commands);
     }
     Ok((rows, fields as u32))
+}
+
+fn local_xb_root() -> PathBuf {
+    PathBuf::from(std::env::var_os("EXVS_XB_ROOT").expect("Set EXVS_XB_ROOT to the XB workspace"))
+}
+
+fn collect_samples(root: &Path, dedicated: bool, samples: &mut Vec<PathBuf>) -> io::Result<()> {
+    for entry in fs::read_dir(root)? {
+        let entry = entry?;
+        let path = entry.path();
+        if entry.file_type()?.is_dir() {
+            collect_samples(&path, dedicated, samples)?;
+            continue;
+        }
+        let Some(ext) = path.extension().and_then(|ext| ext.to_str()) else {
+            continue;
+        };
+        if !matches!(ext.to_ascii_lowercase().as_str(), "bin" | "shl" | "vgsht2") {
+            continue;
+        }
+        if dedicated || is_corpus_table(&path)? {
+            samples.push(path);
+        }
+    }
+    Ok(())
+}
+
+fn is_corpus_table(path: &Path) -> io::Result<bool> {
+    let mut file = fs::File::open(path)?;
+    let mut header = [0u8; 32];
+    if file.read_exact(&mut header).is_err() || header[..4] != PARAM_BIN_MAGIC.to_le_bytes() {
+        return Ok(false);
+    }
+    let fields = u32::from_le_bytes(header[20..24].try_into().unwrap());
+    if !matches!(fields, 34 | 36) {
+        return Ok(false);
+    }
+    let mut hashes = [0; 36 * 4];
+    let hashes = &mut hashes[..fields as usize * 4];
+    file.read_exact(hashes)?;
+    Ok(hashes
+        .chunks_exact(4)
+        .any(|hash| hash == EFFECT_ID.to_le_bytes()))
+}
+
+fn check_samples(label: &str, mut paths: Vec<PathBuf>) {
+    assert!(!paths.is_empty(), "empty {label} corpus");
+    paths.sort();
+    let mut layouts = HashMap::new();
+    let mut rows = 0;
+    let mut failures = Vec::new();
+    for path in &paths {
+        let source = fs::read(path).unwrap();
+        match check_editor_round_trip(path, path, &source, |_| Ok(source.clone())) {
+            Ok((count, fields)) => {
+                rows += count;
+                *layouts.entry(fields).or_insert(0) += 1;
+            }
+            Err(error) => failures.push(format!("{}: {error}", path.display())),
+        }
+    }
+    println!(
+        "{label}: {} files, {rows} rows, field counts {layouts:?}",
+        paths.len()
+    );
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
+#[ignore = "requires local VS2, XB and OB extracted assets"]
+fn local_corpus_round_trips_without_writing_assets() {
+    let xb = local_xb_root();
+    let unpacked = xb.join("\u{89e3}\u{5305}");
+    let mut paths = Vec::new();
+    collect_samples(
+        &unpacked.join("vs2/x64/006effect/vernier_table"),
+        true,
+        &mut paths,
+    )
+    .unwrap();
+    check_samples("VS2", paths);
+
+    let mut paths = Vec::new();
+    collect_samples(&xb.join("mod/002chara"), false, &mut paths).unwrap();
+    check_samples("XB mod", paths);
+
+    let numbered = unpacked.join("xb/Data");
+    let paths = [
+        "0x0BF41AE9/140.bin",
+        "0x1EADF945/146.bin",
+        "0x1EADF945_structure/147.bin",
+        "0x432BBC26/158.bin",
+        "0x7C45E54C/142.bin",
+        "0xD58D15FC/179.bin",
+        "0xF42A664D/164.bin",
+    ]
+    .into_iter()
+    .map(|relative| numbered.join(relative))
+    .collect();
+    check_samples("XB numbered files", paths);
+
+    let ob = Path::new(env!("CARGO_MANIFEST_DIR")).join("../tmp/fhm2d-extract");
+    let mut paths = Vec::new();
+    for relative in [
+        "shader-census",
+        "2026-10-24-age2-phoenix-body-px",
+        "psychoframe-rgb/ob-faunig",
+        "jesta-orig",
+    ] {
+        collect_samples(&ob.join(relative), false, &mut paths).unwrap();
+    }
+    check_samples("OB", paths);
+}
+
+#[test]
+#[ignore = "requires local XB and OB character workspaces"]
+fn local_legacy_aliases_open_and_save_the_verified_member() {
+    let xb = local_xb_root().join("mod/002chara");
+    let ob =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../tmp/fhm2d-extract/shader-census/27001001/0");
+    let cases = [
+        (
+            xb.join("003zzgndm_012zznrml_001"),
+            "003zzgndm_012zznrml_001",
+            "effect_project",
+            "bin",
+        ),
+        (
+            xb.join("026gnbelt_003delatkai_001"),
+            "015gndmuc_004deltpl_001",
+            "effect_project",
+            "bin",
+        ),
+        (
+            xb.join("066suisei_001aerial_001"),
+            "066suisei_001aerial_001",
+            "shell",
+            "shl",
+        ),
+        (ob, "027gn00aw_001quanta_001", "effect_project", "bin"),
+    ];
+    for (root, suffix, prefix, extension) in cases {
+        let alias = root.join(format!("vernier_table_{suffix}.bin"));
+        let actual = root.join(format!("{prefix}_{suffix}.{extension}"));
+        assert!(list_vernier_table_files(&root).unwrap().contains(&actual));
+        assert!(!list_vernier_table_files(&root).unwrap().contains(&alias));
+        let source = fs::read(&actual).unwrap();
+        check_editor_round_trip(&alias, &actual, &source, |path| fs::read(path)).unwrap();
+    }
+    let numbered = xb.join("015gndmuc_013stkjgn_001");
+    assert!(list_vernier_table_files(&numbered)
+        .unwrap()
+        .contains(&numbered.join("63.bin")));
+}
+
+#[test]
+#[ignore = "requires local XB character workspaces"]
+fn local_control_name_repair_detects_only_the_legacy_members() {
+    use app_lib::format::unit_model_control_repair::inspect_unit_model_control_repair;
+
+    let root = local_xb_root().join("mod/002chara");
+    for (unit, expected) in [
+        ("003zzgndm_012zznrml_001", 3),
+        ("026gnbelt_003delatkai_001", 2),
+        ("066suisei_001aerial_001", 2),
+        ("015gndmuc_013stkjgn_001", 0),
+    ] {
+        let manifest = root.join(format!("{unit}_structure.json"));
+        let original = fs::read(&manifest).unwrap();
+        let preview = inspect_unit_model_control_repair(&manifest).unwrap();
+        assert_eq!(preview.file_count, expected, "{unit}");
+        assert_eq!(fs::read(&manifest).unwrap(), original, "{unit}");
+    }
 }

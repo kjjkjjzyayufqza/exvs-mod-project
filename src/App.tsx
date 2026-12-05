@@ -8,10 +8,10 @@ import { useEffect } from "react";
 import { AppUpdatePromptHost } from "./components/AppUpdatePromptHost";
 
 function App() {
-  const { initStore } = useConfigStore();
+  const initStore = useConfigStore((state) => state.initStore);
   useEffect(() => {
-    initStore()
-  }, [])
+    void initStore();
+  }, [initStore]);
 
   return (
     <HashRouter>

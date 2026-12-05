@@ -5,6 +5,9 @@ use std::time::Instant;
 use tauri::{ipc::Channel, Emitter, State};
 
 use crate::format::fhm2d_stage;
+use crate::format::unit_model_models::{
+    load_unit_model_joint_template, UnitModelJointAssignment, UnitModelJointMappingTemplate,
+};
 use crate::havok_cli;
 use crate::jnttbl_format::serialize_jnttbl;
 use crate::scene_memory_session::{
@@ -2778,6 +2781,15 @@ pub struct UnitModelStaticMeshStageOptions {
     pub source_path: String,
     pub config: ImportConfig,
     pub include_geometry_names: Vec<String>,
+    pub joint_mapping: Option<UnitModelFbxJointMappingOptions>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UnitModelFbxJointMappingOptions {
+    pub target_model_name: String,
+    pub structure_json_path: Option<String>,
+    pub rows: Vec<UnitModelJointAssignment>,
 }
 
 #[derive(Debug, Serialize)]
@@ -2879,6 +2891,7 @@ fn stage_unit_model_source_folder(
     base: &str,
     artifacts: &SsbhArtifactPaths,
     resolved_textures: &[(String, PathBuf)],
+    joint_mapping: Option<(&UnitModelJointMappingTemplate, &[UnitModelJointAssignment])>,
 ) -> Result<usize, String> {
     copy_required_artifact(
         &artifacts.numdlb,
@@ -2905,10 +2918,13 @@ fn stage_unit_model_source_folder(
         &staging.join(format!("{base}__maya__.numatb")),
         "Maya numatb",
     )?;
-    write_identity_jnttbl_for_nusktb(
-        &staging.join(format!("{base}.nusktb")),
-        &staging.join(format!("{base}.jnttbl")),
-    )?;
+    let skeleton = staging.join(format!("{base}.nusktb"));
+    let jnttbl = staging.join(format!("{base}.jnttbl"));
+    if let Some((template, rows)) = joint_mapping {
+        template.write_staged(&skeleton, &jnttbl, rows)?;
+    } else {
+        write_identity_jnttbl_for_nusktb(&skeleton, &jnttbl)?;
+    }
 
     let mut staged_texture_targets = std::collections::HashMap::new();
     for (reference, resolved_path) in resolved_textures {
@@ -2967,6 +2983,7 @@ fn convert_and_stage_unit_model_source_folder(
     include_geometry_names: &[String],
     resolved_textures: &[(String, PathBuf)],
     model_type: UnitModelStaticMeshModelType,
+    joint_mapping: Option<(&UnitModelJointMappingTemplate, &[UnitModelJointAssignment])>,
 ) -> Result<usize, String> {
     let artifacts = convert_import_path_to_ssbh_artifact_paths_with_material_writer(
         source_path,
@@ -2980,6 +2997,7 @@ fn convert_and_stage_unit_model_source_folder(
         &ssbh_config.base_filename,
         &artifacts,
         resolved_textures,
+        joint_mapping,
     );
     let _ = std::fs::remove_dir_all(artifact_root);
     staged
@@ -3068,7 +3086,7 @@ pub async fn unit_model_import_static_mesh(
                 .map_err(|e| format!("Failed to create Unit model import staging folder: {e}"))?;
             let staging = staging_root.path();
             let staged_file_count =
-                stage_unit_model_source_folder(staging, &base, &artifacts, &resolved_textures)?;
+                stage_unit_model_source_folder(staging, &base, &artifacts, &resolved_textures, None)?;
 
             send_static_mesh_progress(
                 Some(&progress_for_task),
@@ -3163,6 +3181,11 @@ pub async fn unit_model_stage_static_mesh(
         send_static_mesh_source_progress(Some(&on_progress), &source_path, "read")?;
     let source_format = static_mesh_format_label(source_ext);
 
+    if options.joint_mapping.is_some()
+        && (!matches!(options.model_type, UnitModelStaticMeshModelType::Exvs2) || source_ext != "fbx")
+    {
+        return Err("A JNTT mapping requires a full EXVS2 FBX replacement.".to_string());
+    }
     let resolved_textures = match options.model_type {
         UnitModelStaticMeshModelType::Exvs2 => resolve_unit_model_static_mesh_textures(
             options.model_root.trim(), options.source_path.trim(), &ssbh_config,
@@ -3196,8 +3219,20 @@ pub async fn unit_model_stage_static_mesh(
     let ssbh_for_convert = ssbh_config.clone();
     let include_geometry_names = options.include_geometry_names.clone();
     let model_type = options.model_type;
+    let model_root = options.model_root;
+    let joint_mapping = options.joint_mapping;
     let progress_for_task = on_progress.clone();
     let staged_file_count = tauri::async_runtime::spawn_blocking(move || {
+        let joint_mapping = joint_mapping
+            .map(|mapping| {
+                let template = load_unit_model_joint_template(
+                    &model_root,
+                    mapping.structure_json_path.as_deref(),
+                    &mapping.target_model_name,
+                )?;
+                Ok::<_, String>((template, mapping.rows))
+            })
+            .transpose()?;
         let staged_file_count = convert_and_stage_unit_model_source_folder(
             &source_for_convert,
             &output_for_stage,
@@ -3205,6 +3240,7 @@ pub async fn unit_model_stage_static_mesh(
             &include_geometry_names,
             &resolved_textures,
             model_type,
+            joint_mapping.as_ref().map(|(template, rows)| (template, rows.as_slice())),
         )?;
         send_static_mesh_progress(
             Some(&progress_for_task),
@@ -5108,7 +5144,7 @@ mod tests {
         let artifact_root = artifacts.root_dir.clone();
         let staging = tempfile::tempdir().unwrap();
         let staged_count =
-            stage_unit_model_source_folder(staging.path(), base, &artifacts, &[]).unwrap();
+            stage_unit_model_source_folder(staging.path(), base, &artifacts, &[], None).unwrap();
         assert_eq!(staged_count, 6);
         crate::format::unit_model_models::validate_unit_model_source_folder(
             staging.path().to_string_lossy().as_ref(),
@@ -5218,7 +5254,7 @@ mod tests {
         };
         let staging = tempfile::tempdir().unwrap();
         let staged_count =
-            stage_unit_model_source_folder(staging.path(), base, &artifacts, &[]).unwrap();
+            stage_unit_model_source_folder(staging.path(), base, &artifacts, &[], None).unwrap();
         assert_eq!(staged_count, 6);
         for name in [
             format!("{base}.numdlb"),

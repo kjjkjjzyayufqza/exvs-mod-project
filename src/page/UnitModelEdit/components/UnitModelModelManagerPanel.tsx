@@ -67,6 +67,7 @@ import {
 import {
   addUnitModelModel,
   importUnitModelStaticMesh,
+  prepareUnitModelFbxJointMapping,
   previewUnitModelModelReplacement,
   previewUnitModelNumshbReplacement,
   removeUnitModelModel,
@@ -74,6 +75,7 @@ import {
   replaceUnitModelNumshb,
   stageUnitModelStaticMesh,
   validateUnitModelSourceFolder,
+  type UnitModelJointMappingPlan,
   type UnitModelNumshbReplacePreview,
   type UnitModelReplacePreview,
   type UnitModelSourceValidation,
@@ -81,6 +83,7 @@ import {
 import { createNumatbTemplateFromUnitModel } from "../utils/unitModelNumatbTemplateService";
 import { listUnitModelTextures } from "../utils/unitModelTextureService";
 import { UnitModelModelListRow } from "./UnitModelModelListRow";
+import { UnitModelJointMappingEditor, validateUnitModelJointMapping } from "./UnitModelJointMappingEditor";
 import { ExvsCommonModelIdDialog } from "./ExvsCommonModelIdDialog";
 import { resolveUnitModelRevealAbsPath } from "../utils/unitModelNodePaths";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
@@ -127,6 +130,11 @@ interface UnitModelModelManagerPanelProps {
   onBusyChange?: (busy: boolean) => void;
   onDirtyChange?: (dirty: boolean) => void;
 }
+
+type JointMappingLoadResult = { key: string } & (
+  | { plan: UnitModelJointMappingPlan; edits: Readonly<Record<number, string>>; error?: never }
+  | { error: string; plan?: never }
+);
 
 interface ModelSummary {
   node: UnitModelTreeNode;
@@ -356,6 +364,7 @@ export function UnitModelModelManagerPanel({
     source: string;
     preview: UnitModelReplacePreview;
     tempDir?: string;
+    preserveSourceJnttbl?: boolean;
   } | null>(null);
   const [replaceNumshbPreview, setReplaceNumshbPreview] = useState<{
     source: string;
@@ -366,6 +375,8 @@ export function UnitModelModelManagerPanel({
   const [importEntries, setImportEntries] = useState<DaeImportEntry[]>([]);
   const [importWorkflow, setImportWorkflow] = useState<DaeImportWorkflowMode>("unitModel");
   const [showImportConfig, setShowImportConfig] = useState(false);
+  const [jointMappingLoad, setJointMappingLoad] = useState<JointMappingLoadResult | null>(null);
+  const [jointMappingRetry, setJointMappingRetry] = useState(0);
   const [importProgress, setImportProgress] = useState<UnitImportProgressState>({
     open: false,
     progress: 0,
@@ -377,6 +388,46 @@ export function UnitModelModelManagerPanel({
 
   const canMutate = Boolean(modelRoot && (formatAdapter || structureJsonPath)) && !disabled;
   const documentPath = formatAdapter?.documentPath ?? structureJsonPath;
+  const importEntry = importEntries[0];
+  const importId = importEntry?.importId;
+  const replacementAnalysis = importEntry?.analysis;
+  const replaceTargetLabel = replaceTarget?.label;
+  const needsJointMapping = !formatAdapter && !isExvsCommon &&
+    importWorkflow === "unitModelReplaceFull" && importEntry?.sourceFormat === "fbx";
+  const jointMappingKey = needsJointMapping && importId && modelRoot && structureJsonPath && replaceTargetLabel
+    ? JSON.stringify([importId, modelRoot, structureJsonPath, replaceTargetLabel])
+    : null;
+  const jointMapping = jointMappingLoad?.key === jointMappingKey ? jointMappingLoad : null;
+  const jointPlan = jointMapping?.plan;
+  const jointMappingEdits = jointMapping?.plan ? jointMapping.edits : undefined;
+  const jointMappingRows = useMemo(
+    () => jointPlan && jointMappingEdits ? validateUnitModelJointMapping(jointPlan, jointMappingEdits).rows : null,
+    [jointPlan, jointMappingEdits],
+  );
+  const editJointId = useCallback((rowIndex: number, text: string) => {
+    setJointMappingLoad((current) => current?.plan
+      ? { ...current, edits: { ...current.edits, [rowIndex]: text } }
+      : current,
+    );
+  }, []);
+
+  useEffect(() => {
+    if (!jointMappingKey || !replacementAnalysis?.canConvert || !modelRoot ||
+      !structureJsonPath || !replaceTargetLabel) return;
+
+    let active = true;
+    void prepareUnitModelFbxJointMapping({
+      modelRoot,
+      structureJsonPath,
+      targetModelName: replaceTargetLabel,
+      boneNames: replacementAnalysis.boneNames,
+    }).then(
+      (plan) => { if (active) setJointMappingLoad({ key: jointMappingKey, plan, edits: {} }); },
+      (error: unknown) => { if (active) setJointMappingLoad({ key: jointMappingKey, error: String(error) }); },
+    );
+    return () => { active = false; };
+  }, [jointMappingKey, replacementAnalysis, modelRoot, structureJsonPath, replaceTargetLabel, jointMappingRetry]);
+
   const dirty = addFolderPreview !== null || replaceTarget !== null || removeTarget !== null || showImportConfig || commonStaticMeshIdOpen;
   useEffect(() => { onBusyChange?.(busy !== null); }, [busy, onBusyChange]);
   useEffect(() => () => { onBusyChange?.(false); }, [onBusyChange]);
@@ -795,7 +846,7 @@ export function UnitModelModelManagerPanel({
   };
 
   const handleOpenReplace = async (label: string, index: number) => {
-    if (!await allowAction()) return;
+    if (showImportConfig || importProgress.open || !await allowAction()) return;
     if (!modelRoot || (!formatAdapter && !structureJsonPath)) {
       toast.error(t("manager.errors.openFolder"));
       return;
@@ -1117,6 +1168,7 @@ export function UnitModelModelManagerPanel({
       }
 
       suppressReplaceCloseRef.current = true;
+      setJointMappingLoad(null);
       setImportWorkflow("unitModelReplaceFull");
       setImportEntries([entry]);
       setShowImportConfig(true);
@@ -1264,6 +1316,13 @@ export function UnitModelModelManagerPanel({
       toast.error(t("manager.errors.replaceTargetMissing"));
       return;
     }
+    if (needsJointMapping && jointMappingRows === null) {
+      toast.error(t("manager.jointMapping.review"));
+      return;
+    }
+    const jointMappingForStage = needsJointMapping && structureJsonPath && jointMappingRows
+      ? { targetModelName: target.label, structureJsonPath, rows: jointMappingRows }
+      : undefined;
     const session = useDaeSsbhSessionStore.getState();
     const baseFilename = sanitizeBaseFilename(target.label);
     session.setOutputBaseName(baseFilename);
@@ -1275,10 +1334,11 @@ export function UnitModelModelManagerPanel({
       steps: createUnitImportSteps(entry.fileName, t),
     });
     const stamp = `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
-    const outputDir = await join(await tempDir(), "unit-model-replace-full", stamp);
-    ownedReplaceTempDirsRef.current.add(outputDir);
-    holdReplaceTempDir(outputDir);
+    let outputDir: string | undefined;
     try {
+      outputDir = await join(await tempDir(), "unit-model-replace-full", stamp);
+      ownedReplaceTempDirsRef.current.add(outputDir);
+      holdReplaceTempDir(outputDir);
       await mkdir(outputDir, { recursive: true });
       await assertSsbhSessionTextureReferencesResolvable({
         sessionState: session,
@@ -1317,6 +1377,7 @@ export function UnitModelModelManagerPanel({
           sourcePath: entry.filePath,
           config: importConfig,
           includeGeometryNames: [...session.includeGeometryNames],
+          jointMapping: jointMappingForStage,
         },
         handleStaticMeshProgress,
       );
@@ -1329,9 +1390,15 @@ export function UnitModelModelManagerPanel({
       const previousTemp = replaceFolderPreview?.tempDir;
       setReplaceTarget(target);
       setReplaceScope("fullFbx");
-      setReplaceFolderPreview({ source: outputDir, preview, tempDir: outputDir });
+      setReplaceFolderPreview({
+        source: outputDir,
+        preview,
+        tempDir: outputDir,
+        preserveSourceJnttbl: jointMappingForStage !== undefined,
+      });
       await cleanupReplaceTempDir(previousTemp);
       setImportEntries([]);
+      setJointMappingLoad(null);
       suppressReplaceCloseRef.current = false;
     } catch (error) {
       toast.error(t("manager.errors.convertFullFailed"), {
@@ -1401,6 +1468,7 @@ export function UnitModelModelManagerPanel({
         source,
         structureJsonPath,
         isExvsCommon,
+        replaceFolderPreview.preserveSourceJnttbl,
       );
       toast.success(t("manager.success.modelReplaced", { name: targetName }), {
         description: t("manager.details.replaced", {
@@ -1446,6 +1514,33 @@ export function UnitModelModelManagerPanel({
     parsed.models.some(
       (m) => m.label.toLowerCase() === addFolderPreview.validation.modelName.toLowerCase(),
     );
+
+  const jointSettings = needsJointMapping ? {
+    ready: jointMappingRows !== null,
+    reviewLabel: jointMapping && jointMappingRows === null ? t("manager.jointMapping.review") : undefined,
+    content: jointPlan && jointMappingEdits ? (
+      <UnitModelJointMappingEditor plan={jointPlan} edits={jointMappingEdits} onEdit={editJointId} />
+    ) : jointMapping?.error ? (
+      <div className="space-y-2">
+        <p role="alert" className="break-words text-sm text-destructive">
+          {t("manager.jointMapping.loadFailed", { error: jointMapping.error })}
+        </p>
+        <Button type="button" variant="outline" size="sm" onClick={() => {
+          setJointMappingLoad(null);
+          setJointMappingRetry((current) => current + 1);
+        }}>
+          {t("manager.jointMapping.retry")}
+        </Button>
+      </div>
+    ) : importEntry.analyzing || replacementAnalysis?.canConvert ? (
+      <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+        <Loader2 className="size-4 motion-safe:animate-spin" aria-hidden />
+        {t("manager.jointMapping.loading")}
+      </p>
+    ) : (
+      <p className="text-sm text-muted-foreground">{t("manager.errors.analysisNotReady")}</p>
+    ),
+  } : undefined;
 
   return (
     <div className={cn("flex h-full min-h-0 flex-col bg-card/40", className)}>
@@ -1620,6 +1715,7 @@ export function UnitModelModelManagerPanel({
           havokInfo={null}
           stageRoot={modelRoot ?? null}
           workflowMode={importWorkflow}
+          jointSettings={jointSettings}
           lockedOutputBaseName={
             (importWorkflow === "unitModelReplaceNumshb" ||
               importWorkflow === "unitModelReplaceFull") &&
@@ -1640,6 +1736,7 @@ export function UnitModelModelManagerPanel({
             suppressReplaceCloseRef.current = false;
             setShowImportConfig(false);
             setImportEntries([]);
+            setJointMappingLoad(null);
           }}
         />
         </NumatbTextureOptionsProvider>

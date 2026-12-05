@@ -11,6 +11,7 @@
 //! The in-game test is kjjkjjzyayufqza's step.
 
 pub mod aleo;
+pub mod author;
 pub mod cli;
 pub mod convert;
 pub mod curve;

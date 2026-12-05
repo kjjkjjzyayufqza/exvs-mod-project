@@ -46,6 +46,7 @@ vi.mock("@tauri-apps/plugin-clipboard-manager", () => ({ writeText: vi.fn(async 
 vi.mock("@tauri-apps/plugin-store", () => ({
   Store: {
     load: vi.fn(async () => ({
+      entries: vi.fn(async () => []),
       get: vi.fn(async () => undefined),
       set: vi.fn(async () => undefined),
       save: vi.fn(async () => undefined),
@@ -95,6 +96,8 @@ describe("EXVS2 model editor format isolation", () => {
     expect(await screen.findByRole("tab", { name: "Structure" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Textures" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Icons" })).toBeInTheDocument();
+    await user.click(await screen.findByRole("button", { name: /Package root/ }));
+    expect(await screen.findAllByText("body")).not.toHaveLength(0);
     expect(document.body.textContent).toContain("wing");
     expect(screen.queryByTestId("gvs-session")).toBeNull();
   });

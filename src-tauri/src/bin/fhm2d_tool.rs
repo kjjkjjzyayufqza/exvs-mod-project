@@ -38,6 +38,38 @@ fn pack(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+const TEXTURE_PNG_USAGE: &str = "Usage: fhm2d_tool texture-png <file.nutexb>... --output <dir> \
+(each texture is written as <dir>/<stem>.png, RGBA, mip 0)";
+
+/// Decode extracted `.nutexb` textures to PNG with the editor's texture exporter.
+fn texture_png(args: &[String]) -> Result<(), String> {
+    let flag = args
+        .iter()
+        .position(|arg| arg == "--output" || arg == "-o")
+        .ok_or(TEXTURE_PNG_USAGE)?;
+    let output = std::path::Path::new(args.get(flag + 1).ok_or("--output needs a folder")?);
+    let inputs: Vec<&String> = args
+        .iter()
+        .enumerate()
+        .filter(|(index, _)| *index != flag && *index != flag + 1)
+        .map(|(_, arg)| arg)
+        .collect();
+    if inputs.is_empty() {
+        return Err(TEXTURE_PNG_USAGE.to_string());
+    }
+    for input in inputs {
+        let stem = std::path::Path::new(input)
+            .file_stem()
+            .ok_or_else(|| format!("{input} has no file name"))?;
+        let target = output.join(stem).with_extension("png");
+        let target_text = target.to_str().ok_or("output path is not UTF-8")?;
+        app_lib::nutexb_lib::export_nutexb_to_png(input, target_text)
+            .map_err(|error| format!("{input}: {error}"))?;
+        println!("texture-png: {input} -> {target_text}");
+    }
+    Ok(())
+}
+
 /// Glyph table, atlas and charset coverage of an extracted font pack.
 fn font_inspect(args: &[String]) -> Result<(), String> {
     let info = app_lib::gui_font::inspect_font_pack(std::path::Path::new(&args[0]))?;
@@ -73,6 +105,11 @@ fn main() {
             name: "pack", description: "Rebuild an .fhm2d from its _structure.json with the project's packer",
             usage: PACK_USAGE,
             required_args: 1, run: pack,
+        },
+        cli_group::Command {
+            name: "texture-png", description: "Decode extracted .nutexb textures to PNG files",
+            usage: TEXTURE_PNG_USAGE,
+            required_args: 3, run: texture_png,
         },
         cli_group::Command {
             name: "font-inspect", description: "Show the glyph table, atlas and charset coverage of an extracted font pack",

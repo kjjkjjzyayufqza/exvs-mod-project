@@ -1,5 +1,4 @@
-import type { PreviewRenderStyle } from "@/components/ssbh-model-preview/SsbhModelPreviewContext";
-import { DEFAULT_EDITOR_PREVIEW_RENDER_STYLE } from "@/components/ssbh-model-preview/SsbhModelPreviewContext";
+import { DEFAULT_EDITOR_PREVIEW_RENDER_STYLE, type PreviewRenderStyle } from "@/components/ssbh-model-preview/previewRenderStyle";
 
 export const SCENE_GIZMO_SIZE_SETTING_KEY = "sceneEditGizmoSize";
 export const SCENE_TEXTURES_ENABLED_SETTING_KEY = "sceneEditTexturesEnabled";

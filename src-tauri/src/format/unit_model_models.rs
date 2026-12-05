@@ -18,8 +18,13 @@ use ssbh_data::prelude::MatlData;
 use ssbh_data::prelude::{MeshData, ModlData, SkelData};
 
 use crate::format::fhm2d::SubFileStructureEntry;
-use crate::jnttbl_format::{identity_jnttbl, parse_jnttbl_bytes, serialize_jnttbl};
+use crate::jnttbl_format::{identity_jnttbl, parse_jnttbl_bytes, serialize_jnttbl, JnttblDocument};
 use crate::ssbh_dae::decode_exported_mesh_object_identity;
+
+mod joint_mapping;
+pub use joint_mapping::{
+    UnitModelJointAssignment, UnitModelJointMappingPlan, UnitModelJointMappingTemplate,
+};
 
 const UNIT_MODEL_BASE_MATERIAL_VARIANT: i32 = 1;
 
@@ -1280,6 +1285,69 @@ pub fn validate_unit_model_source_folder(
     build_source_validation_report(&source_path, &source)
 }
 
+pub fn load_unit_model_joint_template(
+    model_root: &str,
+    structure_json_path: Option<&str>,
+    target_model_name: &str,
+) -> Result<UnitModelJointMappingTemplate, String> {
+    let root_path = validate_dir(model_root)?;
+    let structure_path = resolve_structure_path(&root_path, structure_json_path)?;
+    let json_dir = structure_path.parent().unwrap_or_else(|| Path::new("."));
+    let raw = fs::read_to_string(&structure_path)
+        .map_err(|e| format!("Failed to read structure JSON {}: {e}", structure_path.display()))?;
+    let mut value: Value = serde_json::from_str(&raw)
+        .map_err(|e| format!("Failed to parse structure JSON {}: {e}", structure_path.display()))?;
+    let sub_file_structure: Vec<SubFileStructureEntry> = serde_json::from_value(
+        value
+            .get_mut("SubFileStructure")
+            .map(Value::take)
+            .ok_or("Structure JSON missing SubFileStructure")?,
+    )
+    .map_err(|e| format!("Failed to parse SubFileStructure: {e}"))?;
+    let sub_file_data = value
+        .get("SubFileData")
+        .and_then(Value::as_array)
+        .ok_or("Structure JSON missing SubFileData array")?;
+    let ext_by_index = build_ext_by_index(sub_file_data);
+    let mut root = parse_root(&sub_file_structure)?;
+    let models = find_models_container(&mut root, &ext_by_index)
+        .ok_or("Could not locate the models container in the structure.")?;
+    let target = models
+        .iter()
+        .find(|model| {
+            folder_has_direct_ext(model, ".numdlb", &ext_by_index)
+                && model_group_name(model, &ext_by_index).as_deref()
+                    == Some(target_model_name.trim())
+        })
+        .ok_or_else(|| format!("Model '{target_model_name}' was not found in the structure."))?;
+    read_unit_model_joint_template(target, &ext_by_index, sub_file_data, json_dir)
+}
+
+fn read_unit_model_joint_template(
+    target: &Node,
+    ext_by_index: &HashMap<i32, String>,
+    sub_file_data: &[Value],
+    json_dir: &Path,
+) -> Result<UnitModelJointMappingTemplate, String> {
+    let direct_files = direct_file_indices_by_ext(target, ext_by_index);
+    let original = if direct_files.contains_key(".jnttbl") {
+        let jnttbl_path = first_path_for_ext(&direct_files, ".jnttbl", sub_file_data, json_dir)
+            .ok_or("Original model has no file path for its JNTT item.")?;
+        read_jnttbl(&jnttbl_path)?
+    } else {
+        None
+    }
+    .unwrap_or_else(|| identity_jnttbl(0));
+    let names = if original.entries.is_empty() {
+        Vec::new()
+    } else {
+        let skeleton_path = first_path_for_ext(&direct_files, ".nusktb", sub_file_data, json_dir)
+            .ok_or("Original model has no NUSKTB path for the JNTT template.")?;
+        read_skel_bone_names(&skeleton_path)?
+    };
+    UnitModelJointMappingTemplate::new(original, names)
+}
+
 pub fn preview_unit_model_model_replacement(
     model_root: &str,
     structure_json_path: Option<&str>,
@@ -1361,17 +1429,20 @@ pub fn preview_unit_model_model_replacement(
     );
 
     let source_bone_names = read_skel_bone_names(&source.nusktb)?;
-    let target_nusktb_path = target_nusktb
+    let target_joint_table = target_jnttbl.as_deref().map(read_jnttbl).transpose()?.flatten();
+    let target_has_joint_rows = target_joint_table
         .as_ref()
-        .ok_or_else(|| format!("Target model '{target_name}' is missing a .nusktb item."))?;
-    let target_bone_names = read_skel_bone_names(target_nusktb_path)?;
+        .is_some_and(|doc| !doc.entries.is_empty());
+    let target_bone_names = match &target_nusktb {
+        Some(path) if !target_has_joint_rows && matches!(path.try_exists(), Ok(false)) => Vec::new(),
+        Some(path) => read_skel_bone_names(path)?,
+        None if !target_has_joint_rows => Vec::new(),
+        None => return Err(format!("Target model '{target_name}' is missing a .nusktb item.")),
+    };
     let skeleton = compare_bone_names(&source_bone_names, &target_bone_names);
 
-    let source_jnttbl_count = read_jnttbl_bone_count(&source.jnttbl)?;
-    let target_jnttbl_count = match target_jnttbl.as_ref() {
-        Some(path) => Some(read_jnttbl_bone_count(path)?),
-        None => None,
-    };
+    let source_jnttbl_count = read_jnttbl(&source.jnttbl)?.ok_or("Source JNTT is empty.")?.bone_count;
+    let target_jnttbl_count = target_joint_table.map(|doc| doc.bone_count);
 
     let source_materials = material_labels_from_numatbs(&source.numatbs)?;
     let target_materials = material_labels_from_numatbs(&target_numatbs)?;
@@ -1984,6 +2055,22 @@ pub fn replace_unit_model_model(
     target_model_name: &str,
     source_dir: &str,
 ) -> Result<UnitModelMutationResult, String> {
+    replace_unit_model_model_with_jnttbl(
+        model_root,
+        structure_json_path,
+        target_model_name,
+        source_dir,
+        false,
+    )
+}
+
+pub fn replace_unit_model_model_with_jnttbl(
+    model_root: &str,
+    structure_json_path: Option<&str>,
+    target_model_name: &str,
+    source_dir: &str,
+    preserve_source_jnttbl: bool,
+) -> Result<UnitModelMutationResult, String> {
     let root_path = validate_dir(model_root)?;
     let structure_path = resolve_structure_path(&root_path, structure_json_path)?;
     let json_dir = structure_path
@@ -2043,6 +2130,20 @@ pub fn replace_unit_model_model(
                     && model_group_name(mg, &ext_by_index).as_deref() == Some(old_name.as_str())
             })
             .ok_or_else(|| format!("Model '{old_name}' was not found in the structure."))?
+    };
+
+    let staged_jnttbl = if preserve_source_jnttbl {
+        let models = find_models_container(&mut root, &ext_by_index)
+            .ok_or("Could not locate the models container in the structure.")?;
+        let template = read_unit_model_joint_template(
+            &models[target_idx],
+            &ext_by_index,
+            &sub_file_data,
+            &json_dir,
+        )?;
+        Some(template.validate_staged(&source.nusktb, &source.jnttbl)?)
+    } else {
+        None
     };
 
     // The target group's direct model files (nusktb/numshb/numdlb/jnttbl/numatb) — staged aside on
@@ -2145,12 +2246,15 @@ pub fn replace_unit_model_model(
         &mut copies,
         &mut next_file_index,
     )?;
-    // The incoming skeleton replaces the target, so the old bone-hash map no longer
-    // applies. Write a blank identity table sized to that skeleton, same as FBX import.
-    let identity_jnttbl_path = numdlb_temp.path().join(format!("{old_name}.jnttbl"));
-    write_identity_jnttbl_for_nusktb(&source.nusktb, &identity_jnttbl_path)?;
+    let target_jnttbl_path = numdlb_temp.path().join(format!("{old_name}.jnttbl"));
+    if let Some(bytes) = staged_jnttbl {
+        fs::write(&target_jnttbl_path, bytes)
+            .map_err(|e| format!("Failed to write mapped JNTT {}: {e}", target_jnttbl_path.display()))?;
+    } else {
+        write_identity_jnttbl_for_nusktb(&source.nusktb, &target_jnttbl_path)?;
+    }
     let jnttbl_fi = add_pool_file(
-        &identity_jnttbl_path,
+        &target_jnttbl_path,
         &model_rel_dir,
         ".jnttbl",
         &mut sub_file_data,
@@ -3459,12 +3563,15 @@ fn write_identity_jnttbl_for_nusktb(nusktb_path: &Path, output_path: &Path) -> R
     })
 }
 
-fn read_jnttbl_bone_count(path: &Path) -> Result<u32, String> {
+fn read_jnttbl(path: &Path) -> Result<Option<JnttblDocument>, String> {
     let bytes =
         fs::read(path).map_err(|e| format!("Failed to read jnttbl {}: {e}", path.display()))?;
-    Ok(parse_jnttbl_bytes(&bytes)
-        .map_err(|e| format!("Failed to parse jnttbl {}: {e}", path.display()))?
-        .bone_count)
+    if bytes.is_empty() {
+        return Ok(None);
+    }
+    parse_jnttbl_bytes(&bytes)
+        .map(Some)
+        .map_err(|e| format!("Failed to parse jnttbl {}: {e}", path.display()))
 }
 
 fn material_labels_from_numatbs(paths: &[PathBuf]) -> Result<Vec<String>, String> {

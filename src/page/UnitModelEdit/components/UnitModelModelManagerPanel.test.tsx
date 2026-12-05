@@ -4,13 +4,14 @@ import { UnitModelModelManagerPanel } from "./UnitModelModelManagerPanel";
 import type { UnitModelManagerFormatAdapter } from "../utils/unitModelManagerFormatAdapter";
 import { useNumatbTextureOptionsOverride } from "@/components/ssbh-model-preview/numatbTextureOptionsContext";
 
-const mocks = vi.hoisted(() => ({ open: vi.fn(), validate: vi.fn(), textures: vi.fn(), add: vi.fn(), import: vi.fn(), analyze: vi.fn(), removeDirectory: vi.fn(), assertTextureRefs: vi.fn(), readTextureOptions: vi.fn() }));
+const mocks = vi.hoisted(() => ({ open: vi.fn(), validate: vi.fn(), textures: vi.fn(), add: vi.fn(), import: vi.fn(), analyze: vi.fn(), removeDirectory: vi.fn(), assertTextureRefs: vi.fn(), readTextureOptions: vi.fn(), prepareJointMapping: vi.fn(), stage: vi.fn(), preview: vi.fn(), replace: vi.fn() }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: mocks.open }));
 vi.mock("@tauri-apps/api/path", () => ({ join: async (...parts: string[]) => parts.join("/"), tempDir: async () => "temp" }));
 vi.mock("@tauri-apps/plugin-fs", () => ({ mkdir: vi.fn(), remove: mocks.removeDirectory }));
 vi.mock("@tauri-apps/plugin-opener", () => ({ revealItemInDir: vi.fn() }));
 vi.mock("@/utils/dialogDefaultPathStore", () => ({ getStoredDialogDefaultPath: async () => null, rememberStoredDialogSelection: vi.fn() }));
-vi.mock("../utils/unitModelModelService", () => ({ validateUnitModelSourceFolder: mocks.validate, addUnitModelModel: mocks.add, importUnitModelStaticMesh: mocks.import }));
+vi.mock("../utils/unitModelModelService", () => ({ validateUnitModelSourceFolder: mocks.validate, addUnitModelModel: mocks.add, importUnitModelStaticMesh: mocks.import, prepareUnitModelFbxJointMapping: mocks.prepareJointMapping, stageUnitModelStaticMesh: mocks.stage, previewUnitModelModelReplacement: mocks.preview, replaceUnitModelModel: mocks.replace }));
+vi.mock("../utils/unitModelStructureTree", () => ({ buildUnitModelStructureTree: (fixture: unknown) => fixture }));
 vi.mock("../utils/unitModelTextureService", () => ({ listUnitModelTextures: mocks.textures }));
 vi.mock("@/components/ssbh-model-preview/ssbhDaeIoService", () => ({ ssbhAnalyzeFbx: mocks.analyze, ssbhAnalyzeDae: mocks.analyze }));
 vi.mock("@/page/SceneEdit/utils/sceneDaeSessionImport", () => ({ assertSsbhSessionTextureReferencesResolvable: mocks.assertTextureRefs, buildSsbhSessionImportConfig: () => ({ ssbhConfig: {} }) }));
@@ -22,10 +23,10 @@ vi.mock("./UnitModelAddFolderModal", () => ({ UnitModelAddFolderModal: ({ open, 
 vi.mock("./UnitModelRemoveModelModal", () => ({ UnitModelRemoveModelModal: ({ open, onConfirm, onCancel }: any) => open ? <div><button onClick={onConfirm}>confirm remove</button><button onClick={onCancel}>cancel remove</button></div> : null }));
 vi.mock("./UnitModelReplaceFolderModal", () => ({ UnitModelReplaceFolderModal: ({ open, onScopeChange, onChooseFullFolder, onConvertFbx, onConfirm, fullPreview, numshbPreview, onCancel }: any) => open ? <div><button onClick={() => onScopeChange("full")}>full scope</button><button onClick={() => onScopeChange("fullFbx")}>full FBX scope</button><button onClick={onChooseFullFolder}>choose replacement</button><button onClick={onConvertFbx}>convert replacement</button><button disabled={!(fullPreview || numshbPreview)} onClick={onConfirm}>confirm replace</button><button onClick={onCancel}>cancel replace</button></div> : null }));
 vi.mock("./ExvsCommonModelIdDialog", () => ({ ExvsCommonModelIdDialog: () => null }));
-vi.mock("@/page/SceneEdit/components/dae-import/DaeImportConfigModal", () => ({ DaeImportConfigModal: ({ entries, onImport, onCancel }: any) => {
+vi.mock("@/page/SceneEdit/components/dae-import/DaeImportConfigModal", () => ({ DaeImportConfigModal: ({ entries, jointSettings, onImport, onCancel }: any) => {
   const options = useNumatbTextureOptionsOverride();
   mocks.readTextureOptions(options);
-  return <div><output aria-label="conversion texture candidates">{options?.entries.map((entry) => entry.filename).join(", ")}</output><button disabled={entries[0]?.analyzing || !entries[0]?.analysis} onClick={onImport}>confirm conversion</button><button onClick={onCancel}>cancel conversion</button></div>;
+  return <div><output aria-label="conversion texture candidates">{options?.entries.map((entry) => entry.filename).join(", ")}</output>{jointSettings?.content}<button disabled={entries[0]?.analyzing || !entries[0]?.analysis || jointSettings?.ready === false} onClick={onImport}>confirm conversion</button><button onClick={onCancel}>cancel conversion</button></div>;
 } }));
 vi.mock("@/page/SceneEdit/components/StageImportProgressDialog", () => ({ StageImportProgressDialog: ({ open }: any) => open ? <div>conversion running</div> : null }));
 
@@ -54,6 +55,45 @@ async function beginReplacementConversion(scope: "fullFbx" | "numshb" = "fullFbx
 }
 
 describe("UnitModelModelManagerPanel format adapters", () => {
+  it("stages the edited EXVS2 FBX joint IDs and preserves the staged JNTTBL on commit", async () => {
+    mocks.open.mockResolvedValue("user/source.fbx");
+    mocks.analyze.mockResolvedValue({ canConvert: true, geometryNames: ["mesh"], upAxis: "y_up", boneNames: ["root", "wing"] });
+    mocks.prepareJointMapping.mockResolvedValue({
+      rows: [
+        { boneName: "root", hashId: 0x20, inherited: true },
+        { boneName: "wing", hashId: 0x02, inherited: false },
+      ],
+      reservedIds: [0x01, 0x20],
+    });
+    mocks.preview.mockResolvedValue({ target: { modelName: "body" }, blockers: [] });
+    mocks.replace.mockResolvedValue(summary);
+    const structure = { root: { children: [{ role: "models", children: [{ id: "body", kind: "folder", label: "body", role: "model-group" }] }] } };
+    render(<UnitModelModelManagerPanel modelRoot="ob" structureJsonPath="ob/structure.json" structureJson={structure} />);
+
+    fireEvent.click(screen.getByText("replace body"));
+    fireEvent.click(await screen.findByText("full FBX scope"));
+    fireEvent.click(screen.getByText("convert replacement"));
+    await waitFor(() => expect(mocks.prepareJointMapping).toHaveBeenCalledExactlyOnceWith({
+      modelRoot: "ob", structureJsonPath: "ob/structure.json", targetModelName: "body", boneNames: ["root", "wing"],
+    }));
+
+    const newId = await screen.findByDisplayValue(/0x0*2/i);
+    fireEvent.change(newId, { target: { value: "0x01" } });
+    expect(screen.getByText("confirm conversion")).toBeDisabled();
+    fireEvent.change(newId, { target: { value: "0x42" } });
+    expect(screen.getByText("confirm conversion")).toBeEnabled();
+    fireEvent.click(screen.getByText("confirm conversion"));
+
+    await waitFor(() => expect(mocks.stage).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      jointMapping: { targetModelName: "body", structureJsonPath: "ob/structure.json", rows: [
+        { boneName: "root", hashId: 0x20 }, { boneName: "wing", hashId: 0x42 },
+      ] },
+    }), expect.any(Function)));
+    await waitFor(() => expect(screen.getByText("confirm replace")).toBeEnabled());
+    fireEvent.click(screen.getByText("confirm replace"));
+    await waitFor(() => expect(mocks.replace).toHaveBeenCalledExactlyOnceWith("ob", "body", expect.any(String), "ob/structure.json", false, true));
+  });
+
   it("injects GVS candidates and the same validator into full replacement and its final gate", async () => {
     const formatAdapter = adapter();
     const validateReferences = vi.fn().mockResolvedValue({ unresolvedReferences: [] });
@@ -68,6 +108,7 @@ describe("UnitModelModelManagerPanel format adapters", () => {
     await waitFor(() => expect(screen.getByText("confirm conversion")).toBeEnabled());
     fireEvent.click(screen.getByText("confirm conversion"));
     await waitFor(() => expect(formatAdapter.stageStaticMesh).toHaveBeenCalledOnce());
+    expect(mocks.prepareJointMapping).not.toHaveBeenCalled();
     expect(mocks.assertTextureRefs).toHaveBeenCalledWith(expect.objectContaining({ sourcePath: "user/source.fbx", stageRoot: "package", validateReferences }));
     expect(mocks.textures).not.toHaveBeenCalled();
   });

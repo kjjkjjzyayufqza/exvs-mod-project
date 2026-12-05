@@ -11,8 +11,7 @@ import {
   normalizeSceneTexturesEnabled,
 } from "@/page/SceneEdit/utils/sceneEditorSettings";
 import { UNIT_MODEL_PREVIEW_RENDER_STYLE_SETTING_KEY } from "@/page/UnitModelEdit/utils/unitModelEditorSettings";
-import { DEFAULT_EDITOR_PREVIEW_RENDER_STYLE } from "@/components/ssbh-model-preview/SsbhModelPreviewContext";
-import type { PreviewRenderStyle } from "@/components/ssbh-model-preview/SsbhModelPreviewContext";
+import { DEFAULT_EDITOR_PREVIEW_RENDER_STYLE, type PreviewRenderStyle } from "@/components/ssbh-model-preview/previewRenderStyle";
 import {
   CAMERA_PREVIEW_VIEW_ZOOM_SETTING_KEY,
   normalizeCameraPreviewViewZoom,
@@ -87,66 +86,42 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
   initStore: () => {
     if (initStoreInFlight) return initStoreInFlight;
     initStoreInFlight = (async () => {
-    const _store = await Store.load("settings.json");
-    set({ store: _store });
+      const store = await Store.load("settings.json");
+      set({ store });
 
-    // Load saved settings if they exist
-    const obDplCachePath = await _store.get("obDplCachePath") || "";
-    const obModPath = await _store.get("obModPath") || "";
-    const testEditorFolder = await _store.get(TEST_EDITOR_FOLDER_STORE_KEY) || "";
-    const extractOutputPath = await _store.get("extractOutputPath") || "";
-    const characterIdDebugMscOutputPath = await _store.get(CHARACTER_ID_DEBUG_MSC_OUTPUT_PATH_SETTING_KEY) || "";
-    const unitModelOutputPath = await _store.get("unitModelOutputPath") || "";
-    const imgToNutexbOutputPath = await _store.get("imgToNutexbOutputPath") || "";
-    const repackInputPath = await _store.get("repackInputPath") || "";
-    const sceneEditGizmoSize = normalizeSceneGizmoSize(
-      await _store.get(SCENE_GIZMO_SIZE_SETTING_KEY),
-    );
-    const sceneEditTexturesEnabled = normalizeSceneTexturesEnabled(
-      await _store.get(SCENE_TEXTURES_ENABLED_SETTING_KEY),
-    );
-    const sceneEditPreviewRenderStyle = normalizePreviewRenderStyle(
-      await _store.get(SCENE_PREVIEW_RENDER_STYLE_SETTING_KEY),
-    );
-    const unitModelPreviewRenderStyle = normalizePreviewRenderStyle(
-      await _store.get(UNIT_MODEL_PREVIEW_RENDER_STYLE_SETTING_KEY),
-    );
-    const cameraPreviewViewZoom = normalizeCameraPreviewViewZoom(
-      await _store.get(CAMERA_PREVIEW_VIEW_ZOOM_SETTING_KEY),
-    );
-    writeCameraPreviewViewZoomMirror(cameraPreviewViewZoom);
-    const guiPackThumbSize = normalizeGuiPackThumbSize(await _store.get(GUI_PACK_THUMB_SIZE_SETTING_KEY));
-    writeGuiPackThumbSizeMirror(guiPackThumbSize);
-    const storedSidebarOpen = await _store.get(SIDEBAR_OPEN_STORE_KEY);
-    const sidebarOpen = storedSidebarOpen === undefined ? true : Boolean(storedSidebarOpen);
-    writeSidebarOpenMirror(sidebarOpen);
-    const locale = normalizeAppLocale(
-      (await _store.get(APP_LOCALE_STORE_KEY)) ?? readAppLocaleMirror(),
-    );
-    writeAppLocaleMirror(locale);
-    await _store.set(APP_LOCALE_STORE_KEY, locale);
+      const settings = new Map(await store.entries<unknown>());
+      const cameraPreviewViewZoom = normalizeCameraPreviewViewZoom(settings.get(CAMERA_PREVIEW_VIEW_ZOOM_SETTING_KEY));
+      const guiPackThumbSize = normalizeGuiPackThumbSize(settings.get(GUI_PACK_THUMB_SIZE_SETTING_KEY));
+      const storedSidebarOpen = settings.get(SIDEBAR_OPEN_STORE_KEY);
+      const sidebarOpen = storedSidebarOpen === undefined ? true : Boolean(storedSidebarOpen);
+      const locale = normalizeAppLocale(settings.get(APP_LOCALE_STORE_KEY) ?? readAppLocaleMirror());
 
-    // Update state with loaded values
-    set({
-      obDplCachePath: obDplCachePath as string,
-      obModPath: obModPath as string,
-      testEditorFolder: testEditorFolder as string,
-      extractOutputPath: extractOutputPath as string,
-      characterIdDebugMscOutputPath: characterIdDebugMscOutputPath as string,
-      unitModelOutputPath: unitModelOutputPath as string,
-      imgToNutexbOutputPath: imgToNutexbOutputPath as string,
-      repackInputPath: repackInputPath as string,
-      sceneEditGizmoSize,
-      sceneEditTexturesEnabled,
-      sceneEditPreviewRenderStyle,
-      unitModelPreviewRenderStyle,
-      cameraPreviewViewZoom,
-      guiPackThumbSize,
-      sidebarOpen,
-      locale,
-    });
+      writeCameraPreviewViewZoomMirror(cameraPreviewViewZoom);
+      writeGuiPackThumbSizeMirror(guiPackThumbSize);
+      writeSidebarOpenMirror(sidebarOpen);
+      writeAppLocaleMirror(locale);
+      await store.set(APP_LOCALE_STORE_KEY, locale);
 
-    await _store.save();
+      set({
+        obDplCachePath: (settings.get("obDplCachePath") || "") as string,
+        obModPath: (settings.get("obModPath") || "") as string,
+        testEditorFolder: (settings.get(TEST_EDITOR_FOLDER_STORE_KEY) || "") as string,
+        extractOutputPath: (settings.get("extractOutputPath") || "") as string,
+        characterIdDebugMscOutputPath: (settings.get(CHARACTER_ID_DEBUG_MSC_OUTPUT_PATH_SETTING_KEY) || "") as string,
+        unitModelOutputPath: (settings.get("unitModelOutputPath") || "") as string,
+        imgToNutexbOutputPath: (settings.get("imgToNutexbOutputPath") || "") as string,
+        repackInputPath: (settings.get("repackInputPath") || "") as string,
+        sceneEditGizmoSize: normalizeSceneGizmoSize(settings.get(SCENE_GIZMO_SIZE_SETTING_KEY)),
+        sceneEditTexturesEnabled: normalizeSceneTexturesEnabled(settings.get(SCENE_TEXTURES_ENABLED_SETTING_KEY)),
+        sceneEditPreviewRenderStyle: normalizePreviewRenderStyle(settings.get(SCENE_PREVIEW_RENDER_STYLE_SETTING_KEY)),
+        unitModelPreviewRenderStyle: normalizePreviewRenderStyle(settings.get(UNIT_MODEL_PREVIEW_RENDER_STYLE_SETTING_KEY)),
+        cameraPreviewViewZoom,
+        guiPackThumbSize,
+        sidebarOpen,
+        locale,
+      });
+
+      await store.save();
     })().finally(() => {
       initStoreInFlight = null;
     });

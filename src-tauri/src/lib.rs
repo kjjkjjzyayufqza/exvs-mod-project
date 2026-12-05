@@ -324,6 +324,7 @@ pub fn run() {
             stage_commands::add_unit_model_model,
             stage_commands::replace_unit_model_model,
             stage_commands::replace_unit_model_numshb,
+            stage_commands::prepare_unit_model_fbx_joint_mapping,
             stage_commands::preview_unit_model_model_replacement,
             stage_commands::preview_unit_model_numshb_replacement,
             stage_commands::validate_unit_model_source_folder,

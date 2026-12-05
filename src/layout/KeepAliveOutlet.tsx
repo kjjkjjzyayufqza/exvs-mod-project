@@ -1,7 +1,7 @@
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation } from "react-router-dom";
-import { findMatchedRouteUrl, pathMatchesRoute } from "@/router/pathMatch";
+import { findMatchedRouteUrl } from "@/router/pathMatch";
 import { RouterItems } from "@/router/router";
 import { KeepAliveProvider } from "./KeepAliveContext";
 import { PageErrorBoundary } from "./PageErrorBoundary";
@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 function PageLoadingFallback() {
   const { t } = useTranslation("shared");
   return (
-    <div className="flex flex-1 items-center justify-center p-8 text-sm text-muted-foreground">
+    <div role="status" className="flex flex-1 items-center justify-center p-8 text-sm text-muted-foreground">
       {t("layout.loading")}
     </div>
   );
@@ -25,27 +25,18 @@ export function KeepAliveOutlet() {
   const { pathname } = useLocation();
   const matchedUrl = findMatchedRouteUrl(pathname);
 
-  const [visited, setVisited] = useState<Set<string>>(() => {
-    const initial = findMatchedRouteUrl(pathname);
-    return initial ? new Set([initial]) : new Set();
-  });
-
-  useEffect(() => {
-    if (!matchedUrl) return;
-    setVisited((prev) => {
-      if (prev.has(matchedUrl)) return prev;
-      const next = new Set(prev);
-      next.add(matchedUrl);
-      return next;
-    });
-  }, [matchedUrl]);
+  const [visited, setVisited] = useState(() => new Set(matchedUrl ? [matchedUrl] : []));
+  // Include a cold destination before committing so Suspense can start loading immediately.
+  if (matchedUrl && !visited.has(matchedUrl)) {
+    setVisited(new Set(visited).add(matchedUrl));
+  }
 
   return (
     <KeepAliveProvider activeMatchedUrl={matchedUrl}>
       <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
       {RouterItems.map((item) => {
         if (!visited.has(item.url)) return null;
-        const active = matchedUrl !== null && pathMatchesRoute(pathname, item.url);
+        const active = matchedUrl === item.url;
         const activeOverflow =
           item.url === "/SceneEdit" || item.url === "/MissionNodeEditor" ? "overflow-hidden" : "overflow-auto";
         return (

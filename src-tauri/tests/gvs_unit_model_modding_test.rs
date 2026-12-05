@@ -632,6 +632,7 @@ fn stage_dae(root: &Path, package: &Path, materials: &Path) -> PathBuf {
         source_path: text(&dae),
         config,
         include_geometry_names: vec!["Triangle".into()],
+        joint_mapping: None,
     };
     run(unit_model_stage_static_mesh(
         options,

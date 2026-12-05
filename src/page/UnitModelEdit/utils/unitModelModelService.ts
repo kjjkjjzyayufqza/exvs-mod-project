@@ -233,6 +233,7 @@ export async function replaceUnitModelModel(
   sourceDir: string,
   structureJsonPath?: string,
   exvsCommon = false,
+  preserveSourceJnttbl?: boolean,
 ): Promise<UnitModelMutationResult> {
   const trimmedRoot = modelRoot.trim();
   const trimmedName = targetModelName.trim();
@@ -260,6 +261,7 @@ export async function replaceUnitModelModel(
     structureJsonPath: structureJsonPath ? toWindowsPath(structureJsonPath) : null,
     targetModelName: trimmedName,
     sourceDir: toWindowsPath(trimmedSource),
+    ...(preserveSourceJnttbl ? { preserveSourceJnttbl: true } : {}),
   });
   return await syncAllModelTextureContainers(mutation, trimmedRoot, structureJsonPath);
 }
@@ -392,6 +394,37 @@ export interface UnitModelStaticMeshStageResult {
   fileCount: number;
 }
 
+export interface UnitModelJointMappingBinding {
+  boneName: string;
+  hashId: number;
+}
+
+export interface UnitModelJointMappingRow extends UnitModelJointMappingBinding {
+  inherited: boolean;
+}
+
+export interface UnitModelJointMappingPlan {
+  rows: UnitModelJointMappingRow[];
+  reservedIds: number[];
+}
+
+interface UnitModelJointMappingTarget {
+  structureJsonPath: string;
+  targetModelName: string;
+}
+
+export async function prepareUnitModelFbxJointMapping(params: UnitModelJointMappingTarget & {
+  modelRoot: string;
+  boneNames: string[];
+}): Promise<UnitModelJointMappingPlan> {
+  return invoke<UnitModelJointMappingPlan>("prepare_unit_model_fbx_joint_mapping", {
+    modelRoot: toWindowsPath(params.modelRoot),
+    structureJsonPath: toWindowsPath(params.structureJsonPath),
+    targetModelName: params.targetModelName,
+    boneNames: params.boneNames,
+  });
+}
+
 export async function stageUnitModelStaticMesh(
   params: {
     modelRoot: string;
@@ -400,6 +433,7 @@ export async function stageUnitModelStaticMesh(
     sourcePath: string;
     config: ImportConfig;
     includeGeometryNames: string[];
+    jointMapping?: UnitModelJointMappingTarget & { rows: UnitModelJointMappingBinding[] };
   },
   onProgress: (progress: StaticMeshImportProgress) => void,
 ): Promise<UnitModelStaticMeshStageResult> {
@@ -413,6 +447,12 @@ export async function stageUnitModelStaticMesh(
       sourcePath: toWindowsPath(params.sourcePath),
       config: params.config,
       includeGeometryNames: params.includeGeometryNames,
+      ...(params.jointMapping && {
+        jointMapping: {
+          ...params.jointMapping,
+          structureJsonPath: toWindowsPath(params.jointMapping.structureJsonPath),
+        },
+      }),
     },
     onProgress: channel,
   });

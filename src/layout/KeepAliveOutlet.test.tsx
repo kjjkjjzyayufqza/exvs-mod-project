@@ -1,4 +1,5 @@
-import { createMemoryRouter, RouterProvider } from "react-router-dom";
+import { useLayoutEffect, useRef } from "react";
+import { createMemoryRouter, RouterProvider, useLocation } from "react-router-dom";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
@@ -29,8 +30,10 @@ const mocks = vi.hoisted(() => {
     throw new Error("unit-model boom");
   }
 
+  const coldPage = React.lazy(() => new Promise<never>(() => {}));
   return {
     secondRoute,
+    coldRoute: "/MiscTools" as const,
     boomRoute: "/UnitModelEdit" as const,
     RouterItems: [
       {
@@ -48,6 +51,11 @@ const mocks = vi.hoisted(() => {
         url: "/UnitModelEdit",
         element: React.createElement(BoomPage),
       },
+      {
+        title: "Misc Tools",
+        url: "/MiscTools",
+        element: React.createElement(coldPage),
+      },
     ],
   };
 });
@@ -57,6 +65,29 @@ vi.mock("@/router/router", () => ({
 }));
 
 describe("KeepAliveOutlet", () => {
+  it("shows the loading fallback in the first commit of a cold navigation", async () => {
+    const foregroundOnNavigation: string[] = [];
+
+    function ObserveOutlet() {
+      const { pathname } = useLocation();
+      const host = useRef<HTMLDivElement>(null);
+      useLayoutEffect(() => {
+        if (pathname === mocks.coldRoute) {
+          const foreground = host.current?.querySelector('[aria-hidden="false"]');
+          foregroundOnNavigation.push(foreground?.textContent ?? "");
+        }
+      }, [pathname]);
+      return <div ref={host}><KeepAliveOutlet /></div>;
+    }
+
+    const router = createMemoryRouter([{ path: "*", element: <ObserveOutlet /> }]);
+    render(<RouterProvider router={router} />);
+
+    await act(async () => { await router.navigate(mocks.coldRoute); });
+
+    expect(foregroundOnNavigation[0]).toMatch(/loading/i);
+  });
+
   it("keeps local state when navigating away and back", async () => {
     const user = userEvent.setup();
     const router = createMemoryRouter(

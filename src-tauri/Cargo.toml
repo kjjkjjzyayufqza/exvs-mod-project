@@ -209,6 +209,10 @@ name = "replace_unit_model_numshb"
 path = "tests/replace_unit_model_numshb.rs"
 
 [[test]]
+name = "unit_model_fbx_joint_mapping_test"
+path = "tests/unit_model_fbx_joint_mapping_test.rs"
+
+[[test]]
 name = "import_scene_tangents_test"
 path = "tests/import_scene_tangents_test.rs"
 

@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import {
@@ -11,7 +11,7 @@ import {
 import { open } from "@tauri-apps/plugin-dialog";
 import { useShallow } from "zustand/react/shallow";
 import { Button } from "@/components/ui/button";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
 import { DaeImportAnalysisPanel } from "./DaeImportAnalysisPanel";
 import { DaeImportConfigProfileSelector } from "./DaeImportConfigProfileSelector";
@@ -133,6 +133,12 @@ function getDaeImportSizeStorageKey(mode: DaeImportPrimaryMode) {
     : SCENE_EDIT_RND_SIZE_KEYS.daeImportPreview;
 }
 
+interface JointSettingsTab {
+  content: ReactNode;
+  ready: boolean;
+  reviewLabel?: string;
+}
+
 interface DaeImportConfigModalProps {
   entries: DaeImportEntry[];
   havokInfo: HavokInstallInfo | null;
@@ -142,6 +148,7 @@ interface DaeImportConfigModalProps {
   replaceFolderName?: string | null;
   /** Model slot name shown read-only during a unit-model replace import. */
   lockedOutputBaseName?: string | null;
+  jointSettings?: JointSettingsTab;
   onConfigChange: (importId: string, config: DaeImportConfig) => void;
   onImport: () => void;
   onCancel: () => void;
@@ -162,6 +169,7 @@ interface DaeImportConfigModalBodyProps {
   workflowMode: DaeImportWorkflowMode;
   replaceFolderName?: string | null;
   lockedOutputBaseName?: string | null;
+  jointSettings?: JointSettingsTab;
   onConfigChange: (importId: string, config: DaeImportConfig) => void;
   onImport: () => void;
   onCancel: () => void;
@@ -176,6 +184,7 @@ const DaeImportConfigModalBody = memo(function DaeImportConfigModalBody({
   workflowMode,
   replaceFolderName,
   lockedOutputBaseName = null,
+  jointSettings,
   onConfigChange,
   onImport,
   onCancel,
@@ -188,6 +197,8 @@ const DaeImportConfigModalBody = memo(function DaeImportConfigModalBody({
   const primaryMode = getPrimaryMode(config);
   const hktAvailable = isHktGenerationAvailable(havokInfo);
   const [hktValidationError, setHktValidationError] = useState<string | null>(null);
+  const [settingsTab, setSettingsTab] = useState("numatb");
+  const jointTabRef = useRef<HTMLButtonElement>(null);
 
   const handleHktValidationChange = useCallback((error: string | null) => {
     setHktValidationError(error);
@@ -311,6 +322,7 @@ const DaeImportConfigModalBody = memo(function DaeImportConfigModalBody({
       (candidate.analysis?.canConvert ?? false),
   );
   const canImport =
+    (jointSettings?.ready ?? true) &&
     (batchDiskMode ? allEntriesReady : !entry.analyzing) &&
     !blockedByHkt &&
     (!config.generateHkt || hktAvailable) &&
@@ -322,9 +334,8 @@ const DaeImportConfigModalBody = memo(function DaeImportConfigModalBody({
           ? true
           : (entry.analysis?.canConvert ?? false) && ssbhReady);
 
-  return (
-    <div className="flex h-full min-h-0 flex-col">
-        <div className="min-h-0 flex-1 overflow-y-auto">
+  const conversionSettings = (
+        <>
           {unitModelMode && !replaceNumshbMode ? (
             <DaeImportConfigProfileSelector
               captureSnapshot={captureImportConfigProfile}
@@ -538,9 +549,38 @@ const DaeImportConfigModalBody = memo(function DaeImportConfigModalBody({
               textureReferencesValidating={textureReferenceValidation.validating}
             />
           )}
-        </div>
+        </>
+  );
 
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+        {jointSettings ? (
+          <Tabs value={settingsTab} onValueChange={setSettingsTab} className="flex min-h-0 flex-1 flex-col">
+            <div className="shrink-0 border-b px-4 py-2">
+              <TabsList aria-label={t("modal.importOptions")}>
+                <TabsTrigger value="numatb" className="transition-none">NUMATB</TabsTrigger>
+                <TabsTrigger ref={jointTabRef} value="jnttbl" className="transition-none">JNTTBL</TabsTrigger>
+              </TabsList>
+            </div>
+            <TabsContent value="numatb" forceMount className="m-0 min-h-0 flex-1 overflow-y-auto data-[state=inactive]:hidden">
+              {conversionSettings}
+            </TabsContent>
+            <TabsContent value="jnttbl" className="m-0 min-h-0 flex-1 overflow-y-auto p-4">
+              {jointSettings.content}
+            </TabsContent>
+          </Tabs>
+        ) : (
+          <div className="min-h-0 flex-1 overflow-y-auto">{conversionSettings}</div>
+        )}
         <div className="flex shrink-0 justify-end gap-2 border-t bg-muted/20 px-4 py-3">
+          {jointSettings?.reviewLabel && settingsTab !== "jnttbl" ? (
+            <Button type="button" variant="ghost" size="sm" className="mr-auto" onClick={() => {
+              setSettingsTab("jnttbl");
+              jointTabRef.current?.focus();
+            }}>
+              {jointSettings.reviewLabel}
+            </Button>
+          ) : null}
           <Button type="button" variant="outline" size="sm" onClick={onCancel}>
             {t("actions.cancel")}
           </Button>
@@ -571,6 +611,7 @@ export function DaeImportConfigModal({
   workflowMode = "standard",
   replaceFolderName,
   lockedOutputBaseName = null,
+  jointSettings,
   onConfigChange,
   onImport,
   onCancel,
@@ -643,6 +684,7 @@ export function DaeImportConfigModal({
           workflowMode={workflowMode}
           replaceFolderName={replaceFolderName}
           lockedOutputBaseName={lockedOutputBaseName}
+          jointSettings={jointSettings}
           onConfigChange={onConfigChange}
           onImport={onImport}
           onCancel={onCancel}

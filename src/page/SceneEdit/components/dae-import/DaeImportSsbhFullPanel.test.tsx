@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useDaeSsbhSessionStore } from "@/components/ssbh-model-preview/store/daeSsbhSessionStore";
 import { DaeImportSsbhFullPanel } from "./DaeImportSsbhFullPanel";
@@ -202,6 +202,27 @@ describe("DaeImportSsbhFullPanel", () => {
     expect(screen.getByTestId("numdlb-mapping-editor")).toBeInTheDocument();
     expect(screen.getByRole("checkbox", { name: ".numdlb" })).toBeChecked();
     expect(screen.getByRole("checkbox", { name: ".jnttbl" })).toBeDisabled();
+  });
+
+  it("retains the same FBX replacement settings when configuration reopens after staging fails", () => {
+    const settings = (
+      <DaeImportSsbhFullPanel
+        analysis={analysis}
+        sourcePath="E:\\unit\\body.fbx"
+        stageRoot="E:\\unit\\0"
+        directToDisk
+        unitModelMode
+        replaceFullMode
+      />
+    );
+    const first = render(settings);
+    fireEvent.click(screen.getByRole("checkbox", { name: /flip uv/i }));
+    act(() => useDaeSsbhSessionStore.getState().setUpAxis("none"));
+    first.unmount();
+
+    render(settings);
+
+    expect(useDaeSsbhSessionStore.getState()).toMatchObject({ flipUv: false, upAxis: "none" });
   });
 
   it("locks mesh-and-material outputs and shows mapping editors in replace-numshb mode", async () => {
