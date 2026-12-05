@@ -196,7 +196,7 @@
       },
       "hints": {
         "gvsRoot": "Folder with archives/ and the <sha1>.nus3audio streams",
-        "workspace": "090sound, raw_path_id and 012list extracted (E:\\XB\\mod)",
+        "workspace": "Workspace containing extracted 090sound, raw_path_id and 012list",
         "gameData": "Holds dplcache_release; the BNSF streams are copied here",
         "modDir": "Packs are written here (data/x64/mod)",
         "audioEditor": "exvs2_audio_editor.exe with its tools folder"

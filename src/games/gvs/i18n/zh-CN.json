@@ -196,7 +196,7 @@
       },
       "hints": {
         "gvsRoot": "含 archives/ 和 <sha1>.nus3audio 音频流的文件夹",
-        "workspace": "已解包 090sound、raw_path_id 和 012list（E:\\XB\\mod）",
+        "workspace": "包含已解包的 090sound、raw_path_id 和 012list 的工作区",
         "gameData": "含 dplcache_release；BNSF 音频流会复制到这里",
         "modDir": "包写入这里（data/x64/mod）",
         "audioEditor": "带 tools 文件夹的 exvs2_audio_editor.exe"

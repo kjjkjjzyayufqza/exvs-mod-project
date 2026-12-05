@@ -63,7 +63,7 @@
     "sourceFolder": "Source Folder",
     "sourceFolderPlaceholder": "Select source folder...",
     "workspaceFolder": "EXVS2 Workspace Folder (workspace root)",
-    "workspacePlaceholder": "e.g. E:\\XB\\mod",
+    "workspacePlaceholder": "Select the extracted EXVS2 workspace",
     "configDescription": "Uses Tauri config {{configKey}} (same as the EXVS2 Workspace open folder), not {{gamePath}} (game inject) or {{outputPath}}. Packs write under {{routes}}."
   },
   "stats": {

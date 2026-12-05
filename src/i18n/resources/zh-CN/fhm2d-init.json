@@ -63,7 +63,7 @@
     "sourceFolder": "源文件夹",
     "sourceFolderPlaceholder": "选择源文件夹……",
     "workspaceFolder": "EXVS2 工作区文件夹（工作区根目录）",
-    "workspacePlaceholder": "例如 E:\\XB\\mod",
+    "workspacePlaceholder": "选择已解包的 EXVS2 工作区",
     "configDescription": "使用 Tauri 配置 {{configKey}}（与 EXVS2 工作区打开文件夹相同），而不是 {{gamePath}}（游戏注入）或 {{outputPath}}。资源包写入 {{routes}}。"
   },
   "stats": {
