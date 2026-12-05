@@ -70,7 +70,10 @@ pub fn read_param_binary(data: &[u8]) -> Result<ParamBinaryFile, String> {
     let desc_base = hash_base + cmd_count * 4;
     let ids_base = desc_base + cmd_count * 12;
     let entries_base = ids_base + entry_count * 4;
-    let entries_end = entries_base + entry_count * entry_size;
+    let entries_end = entry_count
+        .checked_mul(entry_size)
+        .and_then(|bytes| entries_base.checked_add(bytes))
+        .ok_or("Param binary row extent exceeds addressable memory")?;
 
     if entries_end > data.len() {
         return Err(format!(

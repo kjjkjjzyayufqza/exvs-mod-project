@@ -54,6 +54,13 @@
     "noModel": "尚未加载模型",
     "autoFixTitle": "根据 shader_label 检测 maya/nust，并重命名不匹配的 .numatb 与结构 JSON",
     "autoFix": "自动修复配置",
+    "repairControls": "修复控制文件名",
+    "repairControlsTitle": "更正错标的机体控制文件名并更新结构清单",
+    "repairControlsCloseEditors": "请先关闭当前资源包的 SHL 和 Vernier 编辑器",
+    "repairControlsConfirm": "要备份当前资源包的原文件，并修复 {{count}} 个控制文件的名称及其结构清单条目吗？",
+    "repairControlsComplete": "已修复 {{count}} 个控制文件名",
+    "repairControlsBackup": "备份保存于 {{backupDirectory}}",
+    "repairControlsFailed": "修复控制文件名失败",
     "copyStructure": "复制结构到 AI",
     "parseFailed": "解析结构 JSON 失败",
     "empty": "请解包或打开机体模型文件夹以查看结构树。"

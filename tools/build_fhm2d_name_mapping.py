@@ -8,7 +8,7 @@ import re
 import zlib
 from collections import Counter, defaultdict
 from datetime import datetime, timezone
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 
@@ -1488,6 +1488,33 @@ def build_mapping(args: argparse.Namespace) -> dict[str, Any]:
     }
 
 
+def portable_provenance(value: Any, source_label: str = "") -> Any:
+    if isinstance(value, dict):
+        return {
+            key: portable_provenance(child, f"{source_label}/{key}" if source_label else "")
+            for key, child in value.items()
+        }
+    if isinstance(value, list):
+        return [
+            portable_provenance(child, f"{source_label}/{index}" if source_label else "")
+            for index, child in enumerate(value, 1)
+        ]
+    if isinstance(value, str):
+        path = value.replace("\\", "/")
+        if path.startswith("/") or re.match(r"^[A-Za-z]:/", path):
+            return f"provenance/{source_label or PurePosixPath(path).name or 'input'}"
+    return value
+
+
+def sanitize_mapping_provenance(mapping: dict[str, Any]) -> None:
+    """Keep portable provenance without serializing paths to local build inputs."""
+    mapping["sources"] = portable_provenance(mapping["sources"], "sources")
+    mapping["unresolvedObStructures"] = portable_provenance(mapping["unresolvedObStructures"])
+    for entry in mapping["entries"]:
+        if "evidence" in entry:
+            entry["evidence"] = portable_provenance(entry["evidence"])
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Build FHM2D hash-to-readable-name mapping JSON.")
     parser.add_argument("--reference-root", action="append", required=True, help="EXVS2 unpacked root, e.g. vs2/x64 or vs2/bak.")
@@ -1502,6 +1529,7 @@ def main() -> int:
     args = parser.parse_args()
 
     mapping = build_mapping(args)
+    sanitize_mapping_provenance(mapping)
     output = Path(args.output)
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps(mapping, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")

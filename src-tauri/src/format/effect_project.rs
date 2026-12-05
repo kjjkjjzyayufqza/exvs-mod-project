@@ -15,8 +15,8 @@ use crate::format::param_bin_format::{
 };
 use crate::format::param_entry_schema::{
     entry_commands_from_named_json, entry_commands_to_named_json, entry_row_matches_command_map,
-    expected_field_specs_ordered, min_entry_data_size_for_specs, parse_commands_map_from_entry_row,
-    validate_file_specs_kind_match_pool, ParamCommandPool,
+    expected_field_specs_ordered, is_hash_in_pool, min_entry_data_size_for_specs,
+    parse_commands_map_from_entry_row, validate_file_specs_kind_match_pool, ParamCommandPool,
 };
 
 // Please keep comments for analysis.
@@ -276,6 +276,15 @@ pub const EFFECT_PROJECT_COMMAND_POOL: ParamCommandPool = &[
     (0xFD90A70F, 5, "field_3b8_param"),
     (0xFE147361, 5, "field_3bc_param"),
 ];
+
+/// Identify both the full and the shipped reduced Effect Project descriptor lists.
+pub(crate) fn has_effect_project_schema(field_specs: &[ParamFieldSpec]) -> bool {
+    matches!(field_specs.len(), 80 | 240)
+        && field_specs.windows(2).all(|pair| pair[0].hash < pair[1].hash)
+        && field_specs
+            .iter()
+            .all(|spec| is_hash_in_pool(EFFECT_PROJECT_COMMAND_POOL, spec.hash))
+}
 
 pub fn effect_project_entry_to_json_value(entry: &EffectProjectEntry) -> Value {
     entry_commands_to_named_json(entry.entry_id, &entry.commands, EFFECT_PROJECT_COMMAND_POOL)

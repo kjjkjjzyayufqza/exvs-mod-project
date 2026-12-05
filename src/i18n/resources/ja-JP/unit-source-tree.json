@@ -54,6 +54,13 @@
     "noModel": "モデルが読み込まれていません",
     "autoFixTitle": "shader_label から maya/nust を検出し、不一致の .numatb と構造 JSON を名前変更",
     "autoFix": "プロファイルを自動修正",
+    "repairControls": "制御ファイル名を修正",
+    "repairControlsTitle": "誤った制御ファイル名を修正し、構造マニフェストを更新します",
+    "repairControlsCloseEditors": "このパッケージの SHL エディターと Vernier エディターを閉じてください",
+    "repairControlsConfirm": "このパッケージの元ファイルをバックアップし、制御ファイル {{count}} 件の名前と構造マニフェストの項目を修正しますか？",
+    "repairControlsComplete": "制御ファイル名を {{count}} 件修正しました",
+    "repairControlsBackup": "バックアップ先は {{backupDirectory}} です",
+    "repairControlsFailed": "制御ファイル名を修正できませんでした",
     "copyStructure": "構造を AI にコピー",
     "parseFailed": "構造 JSON の解析に失敗しました",
     "empty": "ユニットモデルフォルダーを解凍または開いて構造ツリーを確認してください。"

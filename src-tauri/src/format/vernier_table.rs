@@ -7,17 +7,24 @@
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::collections::HashMap;
+use std::fs;
+use std::io::{self, Read};
+use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
+use crate::format::effect_project::has_effect_project_schema;
 use crate::format::param_bin_format::{
     build_param_binary, read_param_binary, ParamBinaryFile, ParamBinaryHeader, ParamFieldSpec,
+    PARAM_BIN_MAGIC,
 };
 use crate::format::param_entry_schema::{
     entry_commands_from_named_json, entry_commands_to_named_json, entry_row_matches_command_map,
     expected_field_specs_ordered, min_entry_data_size_for_specs, parse_commands_map_from_entry_row,
-    validate_file_specs_kind_match_pool, ParamCommandPool,
+    validate_file_specs_kind_match_pool, ParamCommandPool, KIND_I32, KIND_U32,
 };
+
+const MODEL_ID_FIELD: u32 = 0xEDD1_C108;
 
 // Please keep comments for analysis.
 // Layout: 36 fields, 4 bytes each, entry_size 144. cmd_count={34,36}.
@@ -156,7 +163,26 @@ fn expected_field_specs() -> Vec<ParamFieldSpec> {
 }
 
 fn validate_field_specs(field_specs: &[ParamFieldSpec]) -> Result<(), String> {
+    if !has_vernier_schema(field_specs) {
+        return Err("Not a Vernier table: missing model, joint, or effect fields".to_string());
+    }
+    if let Some(index) = field_specs
+        .iter()
+        .position(|spec| spec.hash == MODEL_ID_FIELD && spec.kind == KIND_I32)
+    {
+        // Legacy descriptors may mark this hash as i32. Keep the original kind on disk.
+        let mut normalized = field_specs.to_vec();
+        normalized[index].kind = KIND_U32;
+        return validate_file_specs_kind_match_pool(VERNIER_TABLE_COMMAND_POOL, &normalized);
+    }
     validate_file_specs_kind_match_pool(VERNIER_TABLE_COMMAND_POOL, field_specs)
+}
+
+fn has_vernier_schema(field_specs: &[ParamFieldSpec]) -> bool {
+    // Both the 34- and 36-field layouts have these four references.
+    [MODEL_ID_FIELD, 0xD32D_39ED, 0x4967_2094, 0x0FDB_D536]
+        .iter()
+        .all(|hash| field_specs.iter().any(|spec| spec.hash == *hash))
 }
 
 fn parse_entry_from_raw(
@@ -179,6 +205,13 @@ fn entry_matches_raw(
 pub fn parse_vernier_table(data: &[u8]) -> Result<VernierTableData, String> {
     let file = read_param_binary(data)?;
     validate_field_specs(&file.field_specs)?;
+    if file.field_specs.iter().any(|spec| {
+        spec.entry_offset
+            .checked_add(4)
+            .map_or(true, |end| end > file.header.entry_size)
+    }) {
+        return Err("Vernier table field offset exceeds its row size".to_string());
+    }
 
     let mut entries = Vec::with_capacity(file.entries_raw.len());
     for (i, raw) in file.entries_raw.iter().enumerate() {
@@ -257,6 +290,137 @@ pub fn build_vernier_table(b: &VernierTableData) -> Result<Vec<u8>, String> {
         trailing_data: b.trailing_data.clone(),
     };
     build_param_binary(&file)
+}
+
+fn is_vernier_extension(path: &Path) -> bool {
+    path.extension()
+        .and_then(|ext| ext.to_str())
+        .is_some_and(|ext| {
+            ["bin", "vgsht2", "shl"]
+                .iter()
+                .any(|candidate| ext.eq_ignore_ascii_case(candidate))
+        })
+}
+
+/// Find root-level controls by content for existing extracted workspaces.
+pub fn list_vernier_table_files(root: &Path) -> io::Result<Vec<PathBuf>> {
+    let mut paths = Vec::new();
+    for entry in fs::read_dir(root)? {
+        let entry = entry?;
+        let path = entry.path();
+        if !is_vernier_extension(&path) || !entry.file_type()?.is_file() {
+            continue;
+        }
+        let Ok(mut file) = fs::File::open(&path) else {
+            continue;
+        };
+        let mut magic = [0; 4];
+        if file.read_exact(&mut magic).is_err() || magic != PARAM_BIN_MAGIC.to_le_bytes() {
+            continue;
+        }
+        let mut bytes = magic.to_vec();
+        if file.read_to_end(&mut bytes).is_ok() && parse_vernier_table(&bytes).is_ok() {
+            paths.push(path);
+        }
+    }
+    paths.sort();
+    Ok(paths)
+}
+
+/// Resolve stale extracted labels without renaming archive members or changing their indexes.
+pub fn load_vernier_table(
+    path: &Path,
+    read: impl Fn(&Path) -> io::Result<Vec<u8>>,
+) -> Result<(PathBuf, VernierTableData), String> {
+    let bytes = read(path).map_err(|e| format!("Read {} failed: {e}", path.display()))?;
+    resolve_vernier_table(path, &bytes, &read)
+}
+
+fn resolve_vernier_table(
+    path: &Path,
+    bytes: &[u8],
+    read: &impl Fn(&Path) -> io::Result<Vec<u8>>,
+) -> Result<(PathBuf, VernierTableData), String> {
+    let parse_error = match parse_vernier_table(bytes) {
+        Ok(table) => return Ok((path.to_path_buf(), table)),
+        Err(error) => error,
+    };
+    let error = format!("{}: {parse_error}", path.display());
+    let Some(stem) = path.file_stem().and_then(|stem| stem.to_str()) else {
+        return Err(error);
+    };
+    let prefix = "vernier_table";
+    let Some(suffix) = stem
+        .get(prefix.len()..)
+        .filter(|suffix| suffix.is_empty() || suffix.starts_with('_'))
+    else {
+        return Err(error);
+    };
+    if !stem[..prefix.len()].eq_ignore_ascii_case(prefix)
+        || !is_vernier_extension(path)
+        || !(bytes.starts_with(b"SHLL")
+            || read_param_binary(bytes)
+                .is_ok_and(|table| has_effect_project_schema(&table.field_specs)))
+    {
+        return Err(error);
+    }
+
+    let mut resolved = None;
+    for filename in [
+        format!("shell{suffix}.shl"),
+        format!("effect_project{suffix}.bin"),
+        format!("effect_project{suffix}.vgsht2"),
+    ] {
+        let candidate = path.with_file_name(filename);
+        let Ok(candidate_bytes) = read(&candidate) else {
+            continue;
+        };
+        if let Ok(table) = parse_vernier_table(&candidate_bytes) {
+            if resolved.is_some() {
+                return Err(format!(
+                    "{}: multiple sibling Vernier tables match this legacy name",
+                    path.display()
+                ));
+            }
+            resolved = Some((candidate, table));
+        }
+    }
+    resolved.ok_or(error)
+}
+
+/// Build the editor's JSON payload in memory and return the verified write target.
+pub fn prepare_vernier_table_save(
+    path: &Path,
+    data_json: Value,
+    read: impl Fn(&Path) -> io::Result<Vec<u8>>,
+) -> Result<(PathBuf, Vec<u8>), String> {
+    let mut table: VernierTableData =
+        serde_json::from_value(data_json).map_err(|e| e.to_string())?;
+    let target = match read(path) {
+        Ok(bytes) => {
+            let (target, source) = resolve_vernier_table(path, &bytes, &read)?;
+            // JSON contains field values only. Keep unmodeled byte ranges of existing rows.
+            let source_rows: HashMap<_, _> = source
+                .entry_ids
+                .into_iter()
+                .zip(source.source_entries_raw)
+                .collect();
+            table.source_entries_raw = table
+                .entries
+                .iter()
+                .map(|entry| {
+                    source_rows
+                        .get(&entry.entry_id)
+                        .cloned()
+                        .unwrap_or_default()
+                })
+                .collect();
+            target
+        }
+        Err(error) if error.kind() == io::ErrorKind::NotFound => path.to_path_buf(),
+        Err(error) => return Err(format!("Read {} failed: {error}", path.display())),
+    };
+    Ok((target, build_vernier_table(&table)?))
 }
 
 #[cfg(test)]

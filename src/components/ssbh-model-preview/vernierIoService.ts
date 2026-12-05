@@ -7,6 +7,10 @@ import type { TypedParamFile } from "@/page/TestEditor/components/param-editor/t
  */
 export const VERNIER_PARAM_TYPE = "vernier_table";
 
+export function listUnitModelVernierFiles(unitRoot: string): Promise<string[]> {
+  return invoke<string[]>("list_unit_model_vernier_files", { unitRoot });
+}
+
 export async function vernierReadFile(filePath: string): Promise<TypedParamFile> {
   return invoke<TypedParamFile>("parse_typed_param_file", {
     path: filePath,

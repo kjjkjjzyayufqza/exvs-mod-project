@@ -1,6 +1,6 @@
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import { UnitModelModelManagerPanel } from "./UnitModelModelManagerPanel";
-import { UnitModelStructureTreeView } from "./UnitModelStructureTreeView";
+import { UnitModelStructureTreeView, type UnitModelStructureTreeViewProps } from "./UnitModelStructureTreeView";
 import type { UnitModelTreeNode } from "../utils/unitModelStructureTree";
 
 type UnitModelHierarchyPanelProps = {
@@ -8,7 +8,8 @@ type UnitModelHierarchyPanelProps = {
   structureJsonPath?: string | null;
   modelRoot?: string | null;
   onMutated?: () => void;
-  onOpenEditor?: (node: UnitModelTreeNode) => void;
+  controlEditorsOpen?: boolean;
+  onOpenEditor?: UnitModelStructureTreeViewProps["onOpenEditor"];
   onRevealNode?: (node: UnitModelTreeNode) => void;
   onCopyNodePath?: (node: UnitModelTreeNode) => void;
   onShowTextureInPanel?: (node: UnitModelTreeNode) => void;
@@ -29,6 +30,7 @@ export function UnitModelHierarchyPanel({
   structureJsonPath,
   modelRoot,
   onMutated,
+  controlEditorsOpen,
   onOpenEditor,
   onRevealNode,
   onCopyNodePath,
@@ -47,6 +49,7 @@ export function UnitModelHierarchyPanel({
           structureJsonPath={structureJsonPath}
           modelRoot={modelRoot}
           onMutated={onMutated}
+          controlEditorsOpen={controlEditorsOpen}
           className="h-full border-r-0"
           onOpenEditor={onOpenEditor}
           onRevealNode={onRevealNode}

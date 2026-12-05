@@ -1475,8 +1475,7 @@ export function useSsbhFileEditorSessions(options: UseSsbhFileEditorSessionsOpti
 
   // -------------------------------------------------------------- dispatch ----
   const openEditorForPath = useCallback(
-    (filePath: string): boolean => {
-      const kind = ssbhEditorKindForPath(filePath);
+    (filePath: string, kind = ssbhEditorKindForPath(filePath)): boolean => {
       if (kind === "numdlb") {
         openNumdlbSession(filePath);
         return true;

@@ -1,7 +1,5 @@
-import { useCallback, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { confirm } from "@tauri-apps/plugin-dialog";
-import { toast } from "sonner";
 
 import {
   Boxes,
@@ -14,11 +12,9 @@ import {
   FolderOpen,
   Image as ImageIcon,
   Layers,
-  Loader2,
   Pencil,
   ShieldHalf,
   Sparkles,
-  Wrench,
 } from "lucide-react";
 
 import { CopyInfoToAiButton } from "@/components/CopyInfoToAiButton";
@@ -29,16 +25,15 @@ import {
   stopEditorContextMenuBubble,
 } from "@/components/editor/EditorContextMenu";
 import { ContextMenu, ContextMenuSeparator, ContextMenuTrigger } from "@/components/ui/context-menu";
-import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from "@/lib/utils";
 import { UnitModelResourceTreeLabel, unitModelResourceTreeRowClassName } from "@/components/unit-model-editor/UnitModelResourceTreeRow";
-import { ssbhEditorKindForPath } from "@/components/ssbh-model-preview/useSsbhFileEditorSessions";
+import { ssbhEditorKindForPath, type SsbhEditorKind } from "@/components/ssbh-model-preview/useSsbhFileEditorSessions";
+import { listUnitModelVernierFiles } from "@/components/ssbh-model-preview/vernierIoService";
+import { UnitModelControlNameRepairButton } from "./UnitModelControlNameRepairButton";
 
-import {
-  analyzeUnitModelNumatbProfiles,
-  fixUnitModelNumatbProfiles,
-} from "../utils/unitModelNumatbProfileFixService";
+import { normalizeComparePath, resolveUnitModelNodeAbsPath } from "../utils/unitModelNodePaths";
+import { getParentDir } from "../utils/unitModelRepackService";
 import {
   buildUnitModelStructureTree,
   type UnitModelFolderRole,
@@ -47,17 +42,18 @@ import {
 } from "../utils/unitModelStructureTree";
 import { isWeaponIconFileUrl } from "../utils/unitModelWeaponIconService";
 
-interface UnitModelStructureTreeViewProps {
+export interface UnitModelStructureTreeViewProps {
   /** Parsed `_structure.json` object. `null` while no model is loaded. */
   structureJson: unknown | null;
   structureJsonPath?: string | null;
   modelRoot?: string | null;
   /** Reload structure JSON after disk/structure mutations. */
   onMutated?: () => void;
+  controlEditorsOpen?: boolean;
   selectedFileIndex?: number | null;
   onSelectNode?: (node: UnitModelTreeNode) => void;
-  /** Open the editor for an editable item node (double-click / context menu). */
-  onOpenEditor?: (node: UnitModelTreeNode) => void;
+  /** Open the editor for an editable item node (click or context menu). */
+  onOpenEditor?: (filePath: string, kind: SsbhEditorKind) => void;
   /** Reveal a node's file in the OS file explorer. */
   onRevealNode?: (node: UnitModelTreeNode) => void;
   /** Copy a node's absolute path to the clipboard. */
@@ -102,7 +98,8 @@ interface TreeRowProps {
   toggle: (id: string) => void;
   selectedFileIndex?: number | null;
   onSelectNode?: (node: UnitModelTreeNode) => void;
-  onOpenEditor?: (node: UnitModelTreeNode) => void;
+  onOpenEditor?: UnitModelStructureTreeViewProps["onOpenEditor"];
+  editorKindForPath: (filePath: string) => SsbhEditorKind | null;
   onRevealNode?: (node: UnitModelTreeNode) => void;
   onCopyNodePath?: (node: UnitModelTreeNode) => void;
   onShowTextureInPanel?: (node: UnitModelTreeNode) => void;
@@ -119,6 +116,7 @@ function TreeRow({
   selectedFileIndex,
   onSelectNode,
   onOpenEditor,
+  editorKindForPath,
   onRevealNode,
   onCopyNodePath,
   onShowTextureInPanel,
@@ -133,7 +131,14 @@ function TreeRow({
   const Icon = isFolder ? (isOpen ? FolderOpen : ROLE_ICON[node.role ?? "unknown"]) : FileBox;
 
   const fileRef = node.kind === "item" ? node.fileUrl ?? node.fileType ?? "" : "";
-  const editableKind = node.kind === "item" ? ssbhEditorKindForPath(fileRef) : null;
+  const filePath = node.kind === "item" && node.fileUrl && structureJsonPath
+    ? resolveUnitModelNodeAbsPath(structureJsonPath, node.fileUrl)
+    : null;
+  const editableKind = filePath ? editorKindForPath(filePath) : null;
+  const openEditor = editableKind && filePath && onOpenEditor
+    ? () => onOpenEditor(filePath, editableKind)
+    : undefined;
+  const cursor = isFolder || openEditor ? "cursor-pointer" : "cursor-default";
   const isNutexb = node.kind === "item" && fileRef.toLowerCase().endsWith(".nutexb");
   const compareKey = node.fileUrl ? node.fileUrl.replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase() : null;
   const hasUnsaved = Boolean(compareKey && editingPaths?.has(compareKey));
@@ -141,26 +146,24 @@ function TreeRow({
   const hasMenu = Boolean(
     onRevealNode ||
       onCopyNodePath ||
-      editableKind ||
+      openEditor ||
       isNutexb ||
       isFolder,
   );
 
   const rowInner = (
     <div
-      className={unitModelResourceTreeRowClassName(isSelected)}
+      className={cn(unitModelResourceTreeRowClassName(isSelected), cursor)}
       style={{ paddingLeft: `${depth * 14 + 4}px` }}
       onContextMenu={stopEditorContextMenuBubble}
     >
       <button
         type="button"
-        className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 text-left"
+        className={cn("flex min-w-0 flex-1 items-center gap-1.5 text-left", cursor)}
         onClick={() => {
           if (isFolder) toggle(node.id);
           onSelectNode?.(node);
-        }}
-        onDoubleClick={() => {
-          if (editableKind) onOpenEditor?.(node);
+          openEditor?.();
         }}
       >
         <UnitModelResourceTreeLabel folder={isFolder} open={isOpen} icon={Icon} label={node.label} selected={isSelected} />
@@ -223,8 +226,8 @@ function TreeRow({
                 <ContextMenuSeparator />
               </>
             ) : null}
-            {editableKind ? (
-              <EditorContextMenuItem onSelect={() => onOpenEditor?.(node)}>
+            {editableKind && openEditor ? (
+              <EditorContextMenuItem onSelect={openEditor}>
                 <Pencil className={editorContextMenuIconClassName} />
                 <span>{t("tree.edit", { kind: editableKind.toUpperCase() })}</span>
               </EditorContextMenuItem>
@@ -239,7 +242,7 @@ function TreeRow({
                 </span>
               </EditorContextMenuItem>
             ) : null}
-            {editableKind || isNutexb ? <ContextMenuSeparator /> : null}
+            {openEditor || isNutexb ? <ContextMenuSeparator /> : null}
             {onRevealNode ? (
               <EditorContextMenuItem onSelect={() => onRevealNode(node)}>
                 <ExternalLink className={editorContextMenuIconClassName} />
@@ -269,6 +272,7 @@ function TreeRow({
               selectedFileIndex={selectedFileIndex}
               onSelectNode={onSelectNode}
               onOpenEditor={onOpenEditor}
+              editorKindForPath={editorKindForPath}
               onRevealNode={onRevealNode}
               onCopyNodePath={onCopyNodePath}
               onShowTextureInPanel={onShowTextureInPanel}
@@ -293,6 +297,7 @@ export function UnitModelStructureTreeView({
   structureJsonPath,
   modelRoot,
   onMutated,
+  controlEditorsOpen = false,
   selectedFileIndex,
   onSelectNode,
   onOpenEditor,
@@ -316,7 +321,60 @@ export function UnitModelStructureTreeView({
   const [expanded, setExpanded] = useState<Set<string>>(() =>
     parsed.tree ? defaultExpanded(parsed.tree.root) : new Set(),
   );
-  const [profileFixBusy, setProfileFixBusy] = useState(false);
+  const [controlRepairBusy, setControlRepairBusy] = useState(false);
+  const [vernierDiscovery, setVernierDiscovery] = useState<{
+    unitRoot: string;
+    structurePath: string;
+    tree: UnitModelStructureTree;
+    paths: ReadonlySet<string>;
+  } | null>(null);
+
+  useEffect(() => {
+    const tree = parsed.tree;
+    if (!modelRoot || !structureJsonPath || !tree || !onOpenEditor) return;
+
+    let cancelled = false;
+    void listUnitModelVernierFiles(modelRoot).then((files) => {
+      if (cancelled) return;
+      const discovered = new Set(files.map(normalizeComparePath));
+      const paths = new Set<string>();
+      const remaining = [tree.root];
+      // An unreferenced backup should never mask the editor for a manifest member.
+      while (remaining.length && paths.size < discovered.size) {
+        const node = remaining.pop()!;
+        if (node.fileUrl) {
+          const key = normalizeComparePath(resolveUnitModelNodeAbsPath(structureJsonPath, node.fileUrl));
+          if (discovered.has(key)) paths.add(key);
+        }
+        for (const child of node.children ?? []) remaining.push(child);
+      }
+      setVernierDiscovery({ unitRoot: modelRoot, structurePath: structureJsonPath, tree, paths });
+    }).catch(() => {
+      if (!cancelled) {
+        setVernierDiscovery({ unitRoot: modelRoot, structurePath: structureJsonPath, tree, paths: new Set() });
+      }
+    });
+    return () => { cancelled = true; };
+  }, [modelRoot, structureJsonPath, parsed.tree, onOpenEditor]);
+
+  const editorKindForPath = (filePath: string): SsbhEditorKind | null => {
+    if (controlRepairBusy) return null;
+    const kind = ssbhEditorKindForPath(filePath);
+    const isRootMember = modelRoot != null
+      && normalizeComparePath(getParentDir(filePath)) === normalizeComparePath(modelRoot);
+    if (!vernierDiscovery || vernierDiscovery.unitRoot !== modelRoot
+      || vernierDiscovery.structurePath !== structureJsonPath || vernierDiscovery.tree !== parsed.tree) {
+      if (isRootMember && (kind === "vernier" || kind === "shl") && structureJsonPath && parsed.tree && onOpenEditor) {
+        return null;
+      }
+      return kind;
+    }
+    if (vernierDiscovery.paths.has(normalizeComparePath(filePath))) return "vernier";
+    if (kind === "vernier" && vernierDiscovery.paths.size > 0 && isRootMember) {
+      return null;
+    }
+    return kind;
+  };
 
   const toggle = (id: string) =>
     setExpanded((prev) => {
@@ -326,80 +384,9 @@ export function UnitModelStructureTreeView({
       return next;
     });
 
-  const handleAutoFixNumatbProfiles = useCallback(async () => {
-    if (!modelRoot?.trim() || !structureJsonPath?.trim()) {
-      toast.error(t("tree.noFolder"));
-      return;
-    }
-    if (profileFixBusy) return;
-    setProfileFixBusy(true);
-    try {
-      const analysis = await analyzeUnitModelNumatbProfiles({
-        modelRoot: modelRoot.trim(),
-        structureJsonPath: structureJsonPath.trim(),
-      });
-      if (analysis.fixed === 0) {
-        toast.success(t("tree.profileOk"), {
-          description: t("tree.profileScanNoRename", { count: analysis.scanned }),
-        });
-        for (const warning of analysis.warnings.slice(0, 3)) {
-          toast.warning(t("tree.profileWarning"), { description: warning });
-        }
-        return;
-      }
-
-      const previewLines = analysis.fixes
-        .slice(0, 8)
-        .map(
-          (fix) =>
-            `${fix.oldFilename} → ${fix.newFilename} (${fix.contentProfile})`,
-        );
-      const more =
-        analysis.fixes.length > 8 ? `\n…and ${analysis.fixes.length - 8} more` : "";
-      const ok = await confirm(
-        [
-          t("tree.fixConfirm.detected", { count: analysis.fixes.length }),
-          "",
-          t("tree.fixConfirm.contentRule"),
-          t("tree.fixConfirm.targetNames"),
-          "",
-          t("tree.fixConfirm.willNotModify"),
-          "",
-          ...previewLines,
-          more,
-        ]
-          .filter(Boolean)
-          .join("\n"),
-        {
-        title: t("tree.fixConfirm.title"),
-          kind: "warning",
-        },
-      );
-      if (!ok) return;
-
-      const result = await fixUnitModelNumatbProfiles({
-        modelRoot: modelRoot.trim(),
-        structureJsonPath: structureJsonPath.trim(),
-      });
-      toast.success(t("tree.fixed", { count: result.fixed }), {
-        description: t("tree.fixedDescription", { scanned: result.scanned, skipped: result.skipped }),
-      });
-      for (const warning of result.warnings.slice(0, 3)) {
-        toast.warning(t("tree.profileWarning"), { description: warning });
-      }
-      onMutated?.();
-    } catch (error) {
-      toast.error(t("tree.fixFailed"), {
-        description: error instanceof Error ? error.message : String(error),
-      });
-    } finally {
-      setProfileFixBusy(false);
-    }
-  }, [modelRoot, structureJsonPath, profileFixBusy, onMutated]);
-
   return (
     <div className={cn("flex h-full min-h-0 flex-col border-r bg-card/40", className)}>
-      <div className="flex items-center justify-between gap-2 border-b px-3 py-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b px-3 py-2">
         <div className="min-w-0">
           <h2 className="text-sm font-semibold tracking-tight">{t("tree.heading")}</h2>
           {parsed.tree ? (
@@ -411,23 +398,17 @@ export function UnitModelStructureTreeView({
           )}
         </div>
         {parsed.tree ? (
-          <div className="flex shrink-0 items-center gap-1">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="h-7 gap-1 px-2 text-[11px]"
-              disabled={profileFixBusy || !modelRoot || !structureJsonPath}
-              title={t("tree.autoFixTitle")}
-              onClick={() => void handleAutoFixNumatbProfiles()}
-            >
-              {profileFixBusy ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <Wrench className="h-3.5 w-3.5" />
-              )}
-              {t("tree.autoFix")}
-            </Button>
+          <div className="flex flex-wrap items-center gap-1">
+            {structureJsonPath && onMutated && (
+              <UnitModelControlNameRepairButton
+                structureJsonPath={structureJsonPath}
+                tree={parsed.tree}
+                controlEditorsOpen={controlEditorsOpen}
+                busy={controlRepairBusy}
+                onBusyChange={setControlRepairBusy}
+                onRepaired={onMutated}
+              />
+            )}
             <CopyInfoToAiButton
               label={t("tree.copyStructure")}
               buildPayload={() => ({
@@ -456,6 +437,7 @@ export function UnitModelStructureTreeView({
               selectedFileIndex={selectedFileIndex}
               onSelectNode={onSelectNode}
               onOpenEditor={onOpenEditor}
+              editorKindForPath={editorKindForPath}
               onRevealNode={onRevealNode}
               onCopyNodePath={onCopyNodePath}
               onShowTextureInPanel={onShowTextureInPanel}

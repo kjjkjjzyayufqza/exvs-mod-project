@@ -312,6 +312,12 @@ function UnitModelEditWorkspace({
         : undefined,
   });
 
+  const rootKey = workspace.activeRoot ? `${normalizeComparePath(workspace.activeRoot)}/` : null;
+  const controlEditorsOpen = rootKey != null && [
+    ...editors.hostProps.shl.sessions,
+    ...editors.hostProps.vernier.sessions,
+  ].some((session) => normalizeComparePath(session.filePath).startsWith(rootKey));
+
   // Editor `editingPaths` are absolute; the tree compares relative fileUrls.
   const editingRelPaths = useMemo(() => {
     const set = new Set<string>();
@@ -363,17 +369,6 @@ function UnitModelEditWorkspace({
     // No structure model groups yet — best-effort disk folder names only.
     return diskModelNames.length > 0 ? diskModelNames : undefined;
   }, [structureModelNames, diskModelNames]);
-
-  const handleOpenEditor = useCallback(
-    (node: UnitModelTreeNode) => {
-      if (!workspace.structurePath || !node.fileUrl) return;
-      const abs = resolveUnitModelNodeAbsPath(workspace.structurePath, node.fileUrl);
-      if (!editors.openEditorForPath(abs)) {
-        toast.message(t("errors.noEditor", { name: node.label }));
-      }
-    },
-    [workspace.structurePath, editors, t],
-  );
 
   const handleRevealNode = useCallback(
     (node: UnitModelTreeNode) => {
@@ -666,7 +661,8 @@ function UnitModelEditWorkspace({
                   structureJsonPath={workspace.structurePath}
                   modelRoot={workspace.activeRoot}
                   onMutated={handleStructureMutated}
-                  onOpenEditor={handleOpenEditor}
+                  controlEditorsOpen={controlEditorsOpen}
+                  onOpenEditor={editors.openEditorForPath}
                   onRevealNode={handleRevealNode}
                   onCopyNodePath={handleCopyNodePath}
                   onShowTextureInPanel={handleShowTextureInPanel}

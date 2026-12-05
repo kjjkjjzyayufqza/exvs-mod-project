@@ -12,6 +12,10 @@ use crate::format::fhm2d_structure_metadata::{
 use crate::format::param_bin_format::{
     build_param_binary, read_param_binary, ParamBinaryFile, ParamBinaryHeader, ParamFieldSpec,
 };
+use crate::format::unit_model_control_repair::{self, ControlNameRepairPreview, ControlNameRepairResult};
+use crate::format::vernier_table::{
+    list_vernier_table_files, load_vernier_table, prepare_vernier_table_save,
+};
 use encoding_rs::GBK;
 use notify::{Config, Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use serde::{Deserialize, Serialize};
@@ -2247,6 +2251,10 @@ pub fn build_command_table_file(
 
 #[tauri::command]
 pub fn parse_typed_param_file(path: &str, param_type: &str) -> Result<Value, String> {
+    if param_type == "vernier_table" {
+        let (_, table) = load_vernier_table(Path::new(path), |path| fs::read(path))?;
+        return serde_json::to_value(table).map_err(|e| format!("Serialize failed: {e}"));
+    }
     let data = fs::read(path).map_err(|e| format!("Failed to read file: {e}"))?;
     let v: Value = match param_type {
         "armsparam" => serde_json::to_value(crate::format::armsparam::parse_armsparam(&data)?),
@@ -2294,9 +2302,6 @@ pub fn parse_typed_param_file(path: &str, param_type: &str) -> Result<Value, Str
         "effect_project" => {
             serde_json::to_value(crate::format::effect_project::parse_effect_project(&data)?)
         }
-        "vernier_table" => {
-            serde_json::to_value(crate::format::vernier_table::parse_vernier_table(&data)?)
-        }
         _ => {
             return Err(format!(
                 "Unknown param type: {param_type} (use typed param name, e.g. armsparam)"
@@ -2305,6 +2310,42 @@ pub fn parse_typed_param_file(path: &str, param_type: &str) -> Result<Value, Str
     }
     .map_err(|e| format!("Serialize failed: {e}"))?;
     Ok(v)
+}
+
+#[tauri::command]
+pub async fn list_unit_model_vernier_files(unit_root: String) -> Result<Vec<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let paths = list_vernier_table_files(Path::new(&unit_root))
+            .map_err(|e| format!("Read {unit_root} failed: {e}"))?;
+        Ok(paths
+            .into_iter()
+            .map(|path| path.to_string_lossy().into_owned())
+            .collect())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn inspect_unit_model_control_repair(
+    structure_json_path: String,
+) -> Result<ControlNameRepairPreview, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        unit_model_control_repair::inspect_unit_model_control_repair(Path::new(&structure_json_path))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn repair_unit_model_control_names(
+    structure_json_path: String,
+) -> Result<ControlNameRepairResult, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        unit_model_control_repair::repair_unit_model_control_names(Path::new(&structure_json_path))
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -2370,9 +2411,11 @@ pub fn build_typed_param_file(
             crate::format::effect_project::build_effect_project(&d)?
         }
         "vernier_table" => {
-            let d: crate::format::vernier_table::VernierTableData =
-                serde_json::from_value(data_json).map_err(|e| e.to_string())?;
-            crate::format::vernier_table::build_vernier_table(&d)?
+            let (path, bytes) = prepare_vernier_table_save(Path::new(output_path), data_json, |path| {
+                fs::read(path)
+            })?;
+            return fs::write(&path, bytes)
+                .map_err(|e| format!("Write {} failed: {e}", path.display()));
         }
         _ => {
             return Err(format!("Unknown param type: {param_type}"));

@@ -1,6 +1,6 @@
 [package]
 name = "app"
-version = "0.1.17"
+version = "0.1.18"
 description = "EXVS Mod Project"
 authors = ["kjjkjjzyayufqza"]
 license = "LicenseRef-PolyForm-Shield-1.0.0"
@@ -219,6 +219,10 @@ path = "tests/unit_model_weapon_icons_test.rs"
 [[test]]
 name = "exvs2_json_cli_test"
 path = "tests/exvs2_json_cli_test.rs"
+
+[[test]]
+name = "vernier_table_test"
+path = "tests/vernier_table_test.rs"
 
 [[test]]
 name = "characterparam_labels_test"

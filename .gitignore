@@ -155,3 +155,6 @@ mcps/
 # Decompiled publisher code (tools/mbon_native_dump.py listings). Local disk only;
 # only the metadata summaries under docs/ are committed (ACCEPTABLE_USE.md).
 /local/mbon-native/
+
+# Local Rust Analyzer logs
+/target/rust-analyzer/
