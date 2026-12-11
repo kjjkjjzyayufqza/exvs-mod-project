@@ -7,11 +7,11 @@ a mod.
 
 | Title | Findings | Status |
 |---|---|---|
-| EXVS2 (VS2), Cross Boost (XB), Over Boost v27 (OB) | [exvs2-vs2-xb-ob.md](exvs2-vs2-xb-ob.md) | first pass done |
-| Gundam Versus (PS4) | [gvs.md](gvs.md) | id-table pass |
-| Maxi Boost ON (PS4) | [mbon.md](mbon.md) | prior work indexed |
-| Maxi Boost (arcade) | [mb.md](mb.md) | prior work indexed |
-| EXVS Force (PS Vita) | [force.md](force.md) | debug / test inventory |
+| EXVS2 (VS2), Cross Boost (XB), Over Boost v27 (OB) | [exvs2-vs2-xb-ob.md](exvs2-vs2-xb-ob.md) | data and native passes done |
+| Gundam Versus (PS4) | [gvs.md](gvs.md) | id table, debug strings, missions |
+| Maxi Boost ON (PS4) | [mbon.md](mbon.md) | unit table, debug menu, motion usage |
+| Maxi Boost (arcade) | [mb.md](mb.md) | test menu, movie table |
+| EXVS Force (PS Vita) | [force.md](force.md) | debug / test inventory, dictionaries |
 
 Native (IDA) pass: [PLAN.md](PLAN.md) (work packages, order, status).
 
@@ -45,6 +45,7 @@ under a minute per version (8 processes).
 | `motion_usage.py` | every motion pack used by an id-table row; every MSC, param and plain-data pack, extra folders (AI scripts) and the executable | `<ver>/motion_usage.json` |
 | `id_references.py` | every plain-data pack, extra folders and the executable | `<ver>/id_references.json` |
 | `ntxl_text.py` | NTXL localized-text tables (decrypts them as `Ntxl_DecryptInPlace` does) | key -> text JSON; decoded text stays under `D:\exvs_research\` |
+| `mbon_motion_usage.py` | MBON: the unit asset table embedded in the decrypted eboot, every unit's motion, param and main-script archive (`CUSA15006/archives`) | `mbon/motion_usage.json` |
 
 The id table and roster are inspected with the repo CLIs first:
 
@@ -59,6 +60,9 @@ python tools\datamine\pack_inventory.py --dplcache <dpl> --output D:\exvs_resear
 python tools\datamine\unit_registry.py --root D:\exvs_research --name-map src\assets\fhm2d-name-map.generated.json
 python tools\datamine\motion_usage.py --version <ver> --root D:\exvs_research --dplcache <dpl> --exe <exe> --extra-dir <game>\data\x64\050ai --output D:\exvs_research\<ver>\motion_usage.json
 python tools\datamine\id_references.py --version <ver> --root D:\exvs_research --dplcache <dpl> --exe <exe> --name-map src\assets\fhm2d-name-map.generated.json --extra-dir <game>\data\x64\050ai --output D:\exvs_research\<ver>\id_references.json
+
+# MBON (the eboot must be the decrypted ELF; its asset table sits at file offset 0xF10E60)
+python tools\datamine\mbon_motion_usage.py --archives <CUSA15006>\archives --eboot <mbon_eboot.elf> --output D:\exvs_research\mbon\motion_usage.json
 ```
 
 ## Method notes

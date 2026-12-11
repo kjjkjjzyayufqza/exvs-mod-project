@@ -115,6 +115,45 @@ scripts, e.g. the AGE `733gndage_*` mobs and the SEED Sky Grasper trio
 `720gnseed_007..009`) and 67 all-missing `5xx` rows (none with AI scripts);
 they are listed in `D:\exvs_research\_shared\unit_registry.json`.
 
+#### Where these rows come from: Gundam Versus (E1, second run)
+
+GVS (PS4) uses the same Character ID table (pack `036B9E67` in both games),
+and its rows carry the same model, effect and sound pack hashes. Comparing
+OB's 162 data-less rows (every range) with the GVS table and the GVS
+archives:
+
+| Range | Data-less in OB | Packs complete in GVS | GVS packs partial | GVS packs absent too | Not in the GVS table |
+|---|---:|---:|---:|---:|---:|
+| Main series | 17 | 12 | 4 | 0 | 1 |
+| Boss `6xx` | 15 | 11 | 0 | 4 | 0 |
+| Assist `5xx` | 67 | 38 | 13 | 14 | 2 |
+| Mob `7xx` | 34 | 15 | 7 | 10 | 2 |
+| `9xx` | 29 | 0 | 11 | 0 | 18 |
+
+(A few `5xx` / `7xx` rows differ in one hash, usually effect or sound.)
+
+- The 12 complete main-series rows (Gouf variant, Gundam Mk-II variant, Rick
+  Dias, Nemo, Gundam Ground Type, GN-X, Alvaaron, `slvwrt`, `gmsnwd`,
+  `mudrok`, `zakugs`, the main-series Big Zam slot) are all in GVS's
+  selectable roster (`012list/character_list`). For example, Big Zam's model
+  pack `20DE35DF` is 27 MB in GVS and absent from OB.
+- The 11 complete bosses are Big Zam, Adzam, Elmeth, Gaw, Psycho Gundam,
+  both Psycho Gundam Mk-II slots, Apsalus II, Wadom, GN Arms Type-D and
+  Alvatore. The four bosses with no data in GVS either are the reserved
+  slots above (Gallop, Apsalus III, α Azieru, `647colony_001rincrs`).
+- The four partial main rows (Phenex UC slot, G-Exes, the Origin pair) have
+  only their sound pack in GVS. Build Burning (53001001) is not in GVS.
+
+So most of section 1.1 is not cut EXVS2 content. These are GVS units and
+bosses whose id-table rows, AI scripts, move guides and voice-table records
+remain in EXVS2 (as do the matching native classes of 5.8; whether GVS's
+eboot has the same classes was not checked), while their GVS model, effect
+and sound packs were never brought into EXVS2. Truly unused
+reservations are the rows absent from GVS too: the four bosses above, the
+`9xx` placeholders and Build Burning. Output:
+`D:\exvs_research\_shared\ob_dataless_vs_gvs.json` (per row: hash
+equality, GVS pack presence, GVS roster).
+
 ### 1.2 Fully built units that are only strikers
 
 14 main-series ids have every pack present (own model, a playable-size MSC of
@@ -275,7 +314,7 @@ that the shipped game never presents:
 | Test effects | `eff_000common_006effout_001_test_001`, `eff_002zgundm_012methus_001_test_001` | — |
 | Dummy assets | `voice/dummy/onmemory_dummy_bank`, `ingame_hud/weapon_icon/000_000_001_dummy`, `*_body_dummy.rgdprm` ragdolls (V Gundam, Re-GZ) | — |
 | Prototype weapon | `002chara/713gndmsm_005gelgat_001/wep_protobrifle00` | — |
-| Navigator art variants | `009gui` paths for second-form navigator art: 30 `<navigator>_002` codenames (e.g. `001gundam_002lalah0_002`), `034extgun_001sthesi_007..009` and `099gundam_001haro00_001`. Navigator codenames share the unit id pattern but are not unit ids; not yet compared with `navi_list` (lead L7) | — |
+| Navigator art variants | `009gui` paths for second-form navigator art: 30 `<navigator>_002` codenames (e.g. `001gundam_002lalah0_002`), `034extgun_001sthesi_007..009` and `099gundam_001haro00_001`. Navigator codenames share the unit id pattern but are not unit ids; every one has a `navi_list` row (L7), so these are listed alternate forms, not cut art | yes |
 | Models without an id | GM `1018001`, Zaku II `1019001`, Zaku I `1020001`, Geara Doga `17005001` (model + motion paths and AI scripts, no id row); `717gyakch_002jgdgqs_002` model | — |
 
 `D:\exvs_research\vs2\authoring_paths.tsv` holds every path (`pack<TAB>path`).
@@ -391,6 +430,14 @@ clips, Ez8's 6-clip `assist00hissatsu`, Full Armor Gundam's 4 striker /
 backpack clips and three-clip sets for Impulse, Narrative and Kapool.
 Outputs: `ob\ida\exe_motion_refs.json`, `ob\ida\motion_orphan_sets.json`.
 
+Split by pack folder and unit range (lead L4, E1): all 130 unreferenced
+motions and all 496 executable-only ones sit in folder `0/1` of main-unit
+motion packs, the bank that projectiles and assists read. The unit's own
+body folder `0/0` has no unreferenced motion, and the `5xx`, `6xx` and `7xx`
+packs have none either. So OB's cut motions are assist and projectile
+animations (the Divider DX set, Phenex armor parts, the Ez8 special assist),
+not body moves. Output: `ob\motion_usage_split.json`.
+
 ### 5.7 Test and debug features (A7)
 
 - The five developer test missions are registered in
@@ -408,7 +455,7 @@ Outputs: `ob\ida\exe_motion_refs.json`, `ob\ida\motion_orphan_sets.json`.
   `testmode_pcb.json` by `sub_1406BE2B0`) carries `locateTestEnable`,
   `locateTestDebugValue`, a 47-slot `debugParams` array, matching group ids,
   `keyDelay`, `ipMode`, `classMatchSearchId` and `liveInitialBufferSize`; all
-  are 0 except `keyDelay` 4 in the shipped files. Their readers are lead L8.
+  are 0 except `keyDelay` 4 in the shipped files. Their readers: 5.10.
 
 ### 5.8 Native classes without data (A8)
 
@@ -452,6 +499,49 @@ classes), 39 to data-less units, 60 to codenames without id rows and 21 to
 other rows. 47 of the 155 ids appear as immediates in the executable
 (factory code; no caller traced). Output: `ob\ida\unused_cmdaction.json`.
 
+### 5.10 Test-mode debug switches (L8)
+
+`TestModeParam` lives behind the pointer at `0x142117E18`; its `debugParam`
+block starts at `+0x4F0` and the 47-slot `debugParams` array at `+0x510`.
+
+- Read by game code: `keyDelay` (five netplay functions), `ipMode` (three),
+  `classMatchSearchId`, `wanMatchingGroupId`, `liveInitialBufferSize`.
+  `locateTestEnable`, `locateTestDebugValue` and `lanMatchingGroupId` are
+  loaded and saved with the JSON file but no code reads them: the location-
+  test switch is dead in OB.
+- Every `debugParams` slot is read through one getter, `0x1406BBEF0(this, i)`,
+  which also requires a board-identity check (board id string and serial
+  number). The switches therefore act only on development boards, whatever
+  the JSON holds. 120 call sites read 44 distinct slots; slots 14, 22 and 31
+  have no reader.
+- What the slots change (from the code around each read): online matching
+  log (hole punching, STUN, entry; slot 18, 26 functions), replay recording
+  overlay and replay dump to `./27/<category>/*.bin` (16, 20), network and
+  server state readouts (15, 17, 30, 41), lifted HTTP rate limit (5), skipped
+  version and service-state checks (7, 8, 13, 27), clock and period overrides
+  for event rollovers (10, 11, 12, 32, 40), shortened timers (21, 33, 35, 44),
+  a forced value 5 in place of a class lookup in five battle-record builders
+  (28), a deliberate crash when an error counter passes 6 (29), debug key
+  combinations (34, 36), a unit-select display variant (37) and loading /
+  result-flow readouts (24, 25).
+- Outputs: `ob\ida\debugparam_summary.json` (slot table),
+  `debugparam_index_callers.json`, `debugparam_uses.json` (local).
+
+### 5.11 Voice clips nobody hears (L9)
+
+The 43 dialogue rows of 5.5 have 45 lines. Cue ids are CRC32 of the upper-
+case tone name; resolved against the tone names of every pilot
+`.nus3audio` (`091waveform/voice/pilot`), 44 lines name a clip that ships and
+one does not: the partner line of a Rick Dias exchange in `vo_0003_p03`
+exists in no bank. 12 shipped clips are used only by these unreachable rows
+and by nothing else in any voice table, so they can never play: five lines of
+`vo_0002_p02` for the Gundam Mk-II variant (defeat, lock-on, boss lines), two
+of `vo_0003_p03` for Rick Dias, one each in `vo_0010_p04` (Apsalus II),
+`vo_0013_p03` (Big Zam, a battle-start line), `vo_0014_p43` (Mk-II variant),
+`vo_0023_p05` (Gundam Ground Type) and `vo_0043_p41` (`zakugs`). The other 31
+lines reuse clips that also play elsewhere. Output:
+`ob\ida\voice_hidden_cues.json`.
+
 ## 6. Version deltas (B1-B3)
 
 - RTTI unit classes: VS2 2,515, XB 3,106, OB 3,773. VS2 -> XB removed 23,
@@ -473,16 +563,32 @@ other rows. 47 of the 155 ids appear as immediates in the executable
 
 ## 7. Leads
 
-- **L4** Run `motion_usage.py` on the `5xx` / `7xx` packs separately and on
-  folder `0/1` banks only, to separate projectile banks from cut moves.
-- **L6** VS2 `012list` tables that are encrypted `.vgsht2` in the unpack
-  (`boss_list`, `echelon_hidden_list`, `skill_list`, `stamp_list`): compare
-  them with the XB/OB plain packs.
-- **L7** Navigator art variants (section 3): compare with `012list/navi_list`
-  of each version to find navigator forms that were drawn but never listed.
-- **L8** Readers of `TestModeParam.debugParam` (`locateTestEnable`,
-  `debugParams[0..46]`): what location-test mode changes.
-- **L9** Resolve the cue ids of the 43 dialogue rows of 5.5 to voice banks and
-  check whether the audio ships.
+- **L4** (done, 5.6.)
+- **L6** (done.) The VS2 `012list/*.vgsht2` files are plain param tables
+  (magic `A9 B8 AB CD`), not encrypted. Rows VS2 / XB / OB:
+  - `boss_list` 8 / 13 / 14, none removed. XB adds Zakrello, Quin Mantha,
+    Dendrobium, `642grecon_001grach0` and `651buildf_001psycgm`; OB adds
+    `662blddrr_001eldaub`. In OB, Graze Ein, the three `654gexvs2` originals
+    and `662blddrr` have empty pilot-name strings and a set flag
+    (`0x7C009F91`).
+  - `echelon_list` 58 in every version (five tuning values changed VS2 -> XB);
+    the second table of the same pack (`echelon_hidden_list`) 19 / 20 / 20,
+    each row pointing at a rank of `echelon_list`.
+  - `skill_list` 33, identical in all versions.
+  - `stamp_list` 268 / 354 / 398, none removed. One navigator stamp (199) is
+    disabled (`0xFE2E83D0` = 0) in every version; the three 2020 seasonal
+    battle participation stamps are disabled from XB on; four OB stamps
+    (364-367) still carry a "tentative" label for friend-CPU customization
+    items.
+  - No row references a data-less unit. Output:
+    `_shared\list_table_deltas.json`, decoded tables under `<ver>\lists\`.
+- **L7** (done.) `navi_list` (`0x6FCC0FBA`) rows name a navigator's GUI
+  art packs (`009gui/flash/navi/battle` and `.../player`) by pack hash
+  (columns `0xBC9FAF15`, `0x6E3EAF61`). All 76 navigator codenames with art in the VS2 authoring
+  paths, the `_002` second-form art included, have a row: no navigator art
+  was drawn and left unlisted. Rows only grow (VS2 84, XB 109, OB 125; none
+  removed). Output: `_shared\navi_list_rows.json` (local, contains names).
+- **L8** (done, 5.10.)
+- **L9** (done, 5.11.)
 - **L10** In-game (E3): load a data-less boss's native weapon classes on a
   template unit to see whether the class code still runs.

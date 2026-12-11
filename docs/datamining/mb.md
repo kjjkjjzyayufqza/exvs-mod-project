@@ -32,10 +32,24 @@ all 60 convert to MP4 (tool in the MB research workspace).
 
 `GAME_final.elf` keeps the standard arcade test menu (display, sound, input,
 card reader, HDD tests, `testmode.dat`) and a `DEBUG INFO` entry; no
-developer menu, test mission or test unit string was found. The list-table
-consumers (`SStageList`, `SCharacterEnemyList`, `msedit_list`,
-`skill_id_list`) were not traced in this pass. Output:
+developer menu, test mission or test unit string was found. Output:
 `D:\exvs_research\mb\ida\debug_strings.json`.
+
+- **Movie table (D2).** All 60 STREAM movie hashes sit in one `.rodata`
+  table at `0xF69F4C`: 60 records of (stream hash, movie id), ids 260-293.
+  The ids appear in two runs (31 and 29 records), so most movie ids have two
+  streams (two variants of the same scene); 0x117 and 0x118 have one each and
+  ids 0x119-0x11B none. Every stream is registered, so no movie is orphaned
+  at the executable level. Which run is chosen, and which ids the
+  conquest tables (`movie_id` column, `check_movie_release`) request, was not
+  traced.
+- **List tables (D1, partial).** The list-table pack `EB3A9691` is one of 12
+  boot packs registered in a static table (hash at `0x153E5E8`, loader
+  `sub_1E7EB0`); its load callback `sub_1E76A4` stores the pack pointer at
+  manager `+0xBC`. The table names (`SStageList`, `SCharacterEnemyList`,
+  `msedit_list`, ...) do not occur in the ELF: consumers address tables by
+  child index through virtual calls, which this PPC64 IDB does not resolve
+  (TOC addressing). Per-table consumers remain open.
 
 ## Leads
 
@@ -43,5 +57,5 @@ consumers (`SStageList`, `SCharacterEnemyList`, `msedit_list`,
   units and bosses.
 - **M2** `msedit_list`, `skill_id_list`: decode the records and check whether
   any shipped mode reads them.
-- **M3** Movies: match each of the 60 movies to a caller; list the ones no
-  code or table names.
+- **M3** (partly done: every movie is in the movie table.) Read the conquest
+  tables' `movie_id` column to see which movie ids a mode can request.

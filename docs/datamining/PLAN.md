@@ -187,11 +187,17 @@ sections 5-6, [mbon.md](mbon.md), [mb.md](mb.md), [force.md](force.md),
 | A4 | done: AI = MSC bytecode, template similarity |
 | A5 | done: 43 dialogue rows on absent units |
 | A6 | done: exe-only motions attributed; 73 orphan clips |
-| A7 | done for missions and GUI; `debugParam` readers open (L8) |
+| A7 | done; `debugParam` readers (L8) done in the second run |
 | A8 | done: 139 data-less codenames with classes, PLAN classes |
 | A9 | done: 155 unselected weapon classes |
 | B1-B3 | done |
-| C1-C2 | done; C3 (MBON motion usage) open |
-| D1 | debug strings only; table consumers open; D2 open |
-| E1-E2 | eboot strings; dictionaries and test stages not named in code; E3 open |
-| F1 | data-side id-table pass only; F2 done |
+| C1-C3 | done (C3: `mbon_motion_usage.py`, no unreferenced motion); debug LAN screens traced to their HUD creators |
+| D1 | boot-pack registration traced; per-table consumers blocked by PPC TOC addressing |
+| D2 | done at executable level: all 60 movies in the movie table |
+| E1-E3 | eboot strings; E3 done (form 1 listed, never shipped) |
+| F1 | roster and mission lists done (G1, G3); cross-title: OB's data-less rows are mostly GVS units; F2 done |
+
+Second run (2026-12-11, after the session restart): L4, L8, L9, C3, B3, D2,
+E3, L7 and the OB-GVS comparison by the main session; data-only leads (Force
+F1/F4, GVS G1/G3, L6) delegated to Haiku subagents with outputs under
+`D:\exvs_research\`, each result spot-checked before it entered these pages.

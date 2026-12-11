@@ -40,11 +40,39 @@ Database: the rebased MBON eboot IDB (`local-note`, local only).
   [gvs.md](gvs.md)), so they are inherited.
 - Output: `D:\exvs_research\mbon\ida\debug_strings.json`,
   `D:\exvs_research\mbon\classes_without_unit.json`.
+- **Debug LAN battle screens (B3).** The three menu functions are virtual
+  methods of HUD creator classes in an anonymous namespace:
+  `SCreater_kHUDID_ST_LANBATTLE_TOP` (HUD 11300, `sub_4B52A0`: title plus
+  "(debug) create room" / "(debug) find room"),
+  `SCreater_kHUDID_ST_LANBATTLE_CREATE_ROOM` (`sub_4B5370`, with an option
+  table of "(debug) 1on1 / 2on2 / 3on3" and "(debug) free / shuffle / fixed")
+  and `SCreater_kHUDID_ST_LANBATTLE_ENTRANCE` (HUD 11302, `sub_4B5770`: "LAN
+  BATTLE ROOM [HOST]" / "[CLIENT]"). The static initializer `sub_C15D0`
+  registers them in the HUD creator switch `sub_43F7C0` (cases 11300,
+  11302). No code in the eboot requests these HUD ids by constant and no eboot
+  data holds them, so the screens are either opened from game data (not
+  searched) or unreachable. The room setup lists a 3on3 team size next to
+  1on1 and 2on2.
+
+## Motion usage (C3, E1)
+
+`tools/datamine/mbon_motion_usage.py` reads the eboot's unit asset table and
+every unit's motion, param and main-script archive. 356 units, 35,265
+unit-motion pairs (a motion archive shared by several units counts once per
+unit; 24 units have an empty motion archive):
+
+- 29,580 motions are named by the unit's own main script, 5,677 only by its
+  param archive (action table), 8 only by another unit: three NPC rows
+  (`71101`, `71151`, `71291`) share a motion archive with eight other NPCs and
+  do not use 2-3 of its clips themselves.
+- **No motion is unreferenced.** MBON has nothing like OB's 130 orphan
+  clips; every clip in every unit archive is addressed by a script or table.
+
+Output: `D:\exvs_research\mbon\motion_usage.json`.
 
 ## Leads
 
-- **B1** Run the motion-usage method on MBON: decompile all MBON MSC (the
-  unit-port corpus) and match motion hashes per unit, as done for OB.
+- **B1** (done: motion usage above.)
 - **B2** (done above: no data-less rows.)
-- **B3** Find the owner class and the opening condition of the debug LAN
-  battle menu (`sub_4B52A0`).
+- **B3** Search the MBON GUI / flow data for HUD ids 11300-11302 to find the
+  entry to the debug LAN battle screens, if any.

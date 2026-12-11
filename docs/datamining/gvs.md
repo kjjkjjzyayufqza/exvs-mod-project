@@ -37,12 +37,52 @@ GVS's eboot carries the debug LAN battle menu strings (`(debug) LAN BATTLE`,
 `sub_872790`) and the unreferenced text key `TXT_MENU_MS_DEVELOPMENT_TREE`,
 both later inherited by MBON. Output: `D:\exvs_research\gvs\ida\debug_strings.json`.
 
+## Roster (G1, E1)
+
+The selectable roster is `012list/character_list` (`DFD38C70`, 13 members
+for the release schedule, 132 rows each, keyed by the plain unit id). All
+124 complete main-series rows are in it: GVS has no complete but hidden
+main-series unit. Eight roster rows lack assets: the four no-data rows above
+plus `15012001` (RGZ-95), `33008001`, `50001001` and `50002001` (partial).
+An unnamed column (`0x869F08CE`) is 0 on those eight and on three complete
+rows (22004001, 22005001, 101002001) and 1 on the other 121; if it is a
+selectable flag, those three are the hidden candidates (not verified).
+Output: `D:\exvs_research\gvs\roster_split.json`.
+
+**Cross-title:** GVS and OB share the Character ID table, hashes included.
+12 of OB's 17 data-less main-series rows and 11 of its 15 data-less bosses
+are complete GVS units (the 12 main rows are in this roster), so EXVS2's
+"units with no data" are mostly GVS units whose packs EXVS2 never imported
+([exvs2-vs2-xb-ob.md](exvs2-vs2-xb-ob.md) section 1.1).
+
+## Mission scripts (G3, E1)
+
+The 295 mission script packages named by `051mission/sceneidtable` were
+scanned for every id of the id table (MSC literals are big endian; no
+little-endian hit). 350 of the 638 table ids occur in at least one mission:
+main 121 / 165, `5xx` 108 / 300, `6xx` 15 / 20, `7xx` 105 / 136, `9xx`
+0 / 16.
+
+- No mission names an id whose row has no assets. One mob with partial
+  assets, 701007001, appears in 21 missions.
+- The five `6xx` rows no mission names are exactly the five boss slots
+  without assets (Gallop, Apsalus III, α Azieru, Graze Ein,
+  `647colony_001rincrs`): reserved slots with no mission, no data.
+- 31 `7xx` rows are named by no mission (among them the runs 733016001-
+  733024001, 747001001-747005001 and 748001001-748003001).
+- 55 sceneidtable rows (R011, R012 and the `900DEVELOP*` developer scenes)
+  point at archives that do not ship, so their spawns are unknown.
+- A byte match shows that a script carries the id, not that it spawns it.
+
+Output: `D:\exvs_research\gvs\mission_spawn_ids.json` (per scene key, ids by
+range).
+
 ## Leads
 
-- **G1** Read the GVS roster with `gvs_tool` and split the 124 complete main
-  rows into playable and hidden, as for EXVS2.
+- **G1** (done, see "Roster".) Remaining: name column `0x869F08CE` and
+  read it per release-schedule member.
 - **G2** Run a motion-usage pass on GVS packs. GVS archives use the PS4 FHM
   layout (`gvs_tool`), so `fhm2d_reader.py` does not read them; extend the
   GVS reader's CLI rather than writing a second parser.
-- **G3** GVS mission scripts (`docs/mbon-gvs/mission-scripts.md`): list the
-  boss and NPC ids each mission spawns, then compare with the id table.
+- **G3** (done, see "Mission scripts" above.) Remaining: decompile the
+  scripts to tell spawn calls from other uses of an id.
