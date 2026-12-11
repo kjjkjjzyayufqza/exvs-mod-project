@@ -321,6 +321,10 @@ Use `docs/` as the first source of project truth:
   40): BC7 atlas, `NUF` glyph table, `KERN`; `fhm2d_tool font-inspect` /
   `font-extend`, the extension spec, and the **GUI → Fonts** tab. Code:
   `format/nuf_font.rs`, `gui_font/`.
+- `docs/datamining/README.md` — data-mining project: cut and reserved units,
+  unreferenced motions, test and debug leftovers across VS2 / XB / OB, GVS,
+  MBON, MB and Force; tools in `tools/datamine/`, outputs in
+  `D:\exvs_research\` (local).
 - `docs/fhm2d-extract-cli.md` — `fhm2d_tool extract` CLI for unpacking OB `.fhm2d`
   with required `--type` / `--layout`; agent outputs must stay under `tmp/`
   (see `.cursor/rules/fhm2d-extract-artifacts.mdc`).
