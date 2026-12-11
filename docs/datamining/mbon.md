@@ -18,10 +18,33 @@ Cautions carried over from that work:
   resources.
 - An input path must be traced before a move is called AI-only.
 
+## Native pass (2026-12-11, E2)
+
+Database: the rebased MBON eboot IDB (`local-note`, local only).
+
+- **Unit table versus data (C1).** The eboot's unit asset table (file offset
+  `0xF10E60`, 356 rows of 60 bytes, recorded in the local unit-port notes)
+  lists 356 units, and every one has a decompiled MSC in the unit-port
+  corpus: MBON has no registered-but-empty rows like OB's. All 257 unit tags
+  in `docs/mbon-native/class-catalog.tsv` map to a table row, so there are no
+  unit classes without a unit either.
+- **Debug and test features (C2).** The eboot still builds a debug LAN battle
+  menu: the strings `(debug) LAN BATTLE` and `(debug) LAN BATTLE ROOM
+  [CLIENT]` are written into a menu item by virtual methods (`sub_4B52A0`,
+  `sub_4B5770`, `sub_4B5E70`; vtable data at `0x123A648`), next to a
+  `[DEBUG] 1st:` .. `4th:` result printer (`sub_4BC810`), a
+  `SOutgameDataSource_DebugSelector` HUD source (out-game HUD id 12003) and
+  `CFwkSeqDebugBaseInfoForRelease`. The text key
+  `TXT_MENU_MS_DEVELOPMENT_TREE` exists with no reference. GVS's eboot has
+  the same debug LAN battle strings and the same unreferenced key (see
+  [gvs.md](gvs.md)), so they are inherited.
+- Output: `D:\exvs_research\mbon\ida\debug_strings.json`,
+  `D:\exvs_research\mbon\classes_without_unit.json`.
+
 ## Leads
 
 - **B1** Run the motion-usage method on MBON: decompile all MBON MSC (the
   unit-port corpus) and match motion hashes per unit, as done for OB.
-- **B2** Compare the MBON unit table with its roster and the 146-entry
-  inventory to find rows with no data, as in
-  [exvs2-vs2-xb-ob.md](exvs2-vs2-xb-ob.md) section 1.1.
+- **B2** (done above: no data-less rows.)
+- **B3** Find the owner class and the opening condition of the debug LAN
+  battle menu (`sub_4B52A0`).

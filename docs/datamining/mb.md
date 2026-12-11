@@ -28,6 +28,15 @@ The same list-table pack holds 74 named tables, among them
 The 60 encrypted STREAM PAC files are PAMF movies; the cipher is solved and
 all 60 convert to MP4 (tool in the MB research workspace).
 
+## Native pass (2026-12-11, E2)
+
+`GAME_final.elf` keeps the standard arcade test menu (display, sound, input,
+card reader, HDD tests, `testmode.dat`) and a `DEBUG INFO` entry; no
+developer menu, test mission or test unit string was found. The list-table
+consumers (`SStageList`, `SCharacterEnemyList`, `msedit_list`,
+`skill_id_list`) were not traced in this pass. Output:
+`D:\exvs_research\mb\ida\debug_strings.json`.
+
 ## Leads
 
 - **M1** `SCharacterEnemyList`: compare with `SCharacterList` for enemy-only

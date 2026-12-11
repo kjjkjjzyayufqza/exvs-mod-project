@@ -13,6 +13,8 @@ a mod.
 | Maxi Boost (arcade) | [mb.md](mb.md) | prior work indexed |
 | EXVS Force (PS Vita) | [force.md](force.md) | debug / test inventory |
 
+Native (IDA) pass: [PLAN.md](PLAN.md) (work packages, order, status).
+
 Revisions later than OB are out of scope (project policy, `README.md`):
 their local copies are not read and nothing sourced from them is recorded.
 
@@ -42,6 +44,7 @@ under a minute per version (8 processes).
 | `unit_registry.py` | each version's id table, roster, pack inventory, the VS2 authoring paths and `src/assets/fhm2d-name-map.generated.json` | `_shared/unit_registry.json`, `_shared/unit_registry_summary.json` |
 | `motion_usage.py` | every motion pack used by an id-table row; every MSC, param and plain-data pack, extra folders (AI scripts) and the executable | `<ver>/motion_usage.json` |
 | `id_references.py` | every plain-data pack, extra folders and the executable | `<ver>/id_references.json` |
+| `ntxl_text.py` | NTXL localized-text tables (decrypts them as `Ntxl_DecryptInPlace` does) | key -> text JSON; decoded text stays under `D:\exvs_research\` |
 
 The id table and roster are inspected with the repo CLIs first:
 

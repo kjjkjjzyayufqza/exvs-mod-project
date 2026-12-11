@@ -30,6 +30,13 @@ the param, MSC and motion columns were not part of that extract). Output:
 - **Mobs (20)** and **assists (29)**: ids in
   `D:\exvs_research\gvs\id_table_presence.json` (`anyPresent: false`).
 
+## Native pass (2026-12-11, E2)
+
+GVS's eboot carries the debug LAN battle menu strings (`(debug) LAN BATTLE`,
+`(debug) LAN BATTLE ROOM [CLIENT]`, used by `sub_872120`, `sub_872420`,
+`sub_872790`) and the unreferenced text key `TXT_MENU_MS_DEVELOPMENT_TREE`,
+both later inherited by MBON. Output: `D:\exvs_research\gvs\ida\debug_strings.json`.
+
 ## Leads
 
 - **G1** Read the GVS roster with `gvs_tool` and split the 124 complete main

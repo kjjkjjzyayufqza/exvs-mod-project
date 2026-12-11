@@ -1,14 +1,15 @@
 # EXVS2 family data mining: VS2, XB, OB
 
-First pass, 2026-12-11. Scope: the shipped data of three revisions, EXVS2
+First pass and native (IDA) pass, 2026-12-11. Scope: the shipped data and
+executables of three revisions, EXVS2
 (VS2), Cross Boost (XB) and Over Boost v27 (OB). Revisions later than OB are
 out of scope and were not read. Method, tools and output files:
 [README.md](README.md). Raw outputs live under `D:\exvs_research\` (local,
 not committed).
 
-Evidence grade used below: **E1** = static data only (a pack is present or
-absent, a hash or id is found or not found in the scanned corpus). Nothing on
-this page was checked in game. "Not referenced" means not found as a literal
+Evidence grades: **E1** = static data only (a pack is present or absent, a
+hash or id is found or not found in the scanned corpus); **E2** = read in the
+executable (section 5 onward). Nothing on this page was checked in game. "Not referenced" means not found as a literal
 in the scanned corpus (every unit MSC, every param pack, every plain-data
 pack, the AI script folder and the executable); code that builds a hash at
 run time would not be seen.
@@ -267,7 +268,7 @@ that the shipped game never presents:
 
 | Item | Path(s) | Still in XB / OB |
 |---|---|---|
-| Test stage | `001stage/805vatest5/` (one texture borrowed from stage 201) | yes / yes |
+| Test stage folder | `001stage/805vatest5/`: the only path is one texture inside stage 201's pack (`0x4D1F5138`), authored in the test-stage folder; no test-stage pack ships | yes (inside stage 201) |
 | Developer test missions | `051mission/missionscript/900developloca_test_1..5`, `outmission/900developloca_test_1_out.dat` | yes / yes |
 | Test GUI movies | `009gui/flash/test/ex35/common/ex35_cardenterdisp`, `009gui/flash/test/vsng/test/join_battle`, `.../test_hud/story_mission_title` | yes / yes |
 | Test unit | `003motion/001hito/999testxx/999testxx_001gundam_001/` (145 clip paths: kamae, boost, step, jump, land, run, hit) | yes / yes (section 2.3) |
@@ -293,22 +294,195 @@ file and the executable that contain it.
   `for_outgame`, `090sound` packs and the executable: no mission, no boss
   list, no roster.
 
-## 5. Leads for the next pass
+## 5. Native pass: OB v27 executable (IDA)
 
-- **L1** Striker-only complete units (1.2): trace whether the striker call
-  path ever reads the main-series row (IDA on the OB image; in-game check).
-- **L2** Decode the AI scripts of the all-missing units (1.1): they may
-  describe the attack sets the units were meant to have.
-- **L3** Decode the `090sound/voicetable` records keyed on absent bosses:
-  candidate unused voice lines.
+Second pass, 2026-12-11 ([PLAN.md](PLAN.md) phase A). Grade **E2** unless
+noted: read in the OB v27 executable through the headless IDA MCP, combined
+with the E1 data above. Outputs: `D:\exvs_research\ob\ida\`.
+
+### 5.1 Move-guide text (A1)
+
+- The localized text packs are NTXL tables. `Ntxl_DecryptInPlace` adds
+  -85/+86/-85/+86 to the first four bytes, inverts bytes 4..15 and removes a
+  16-bit LCG keystream from the rest; `tools/datamine/ntxl_text.py` decodes
+  them. The command-text pack `0x2FBC5CED` holds 9 languages with 989 records
+  each plus one empty placeholder table.
+- The command-list names (`800etcetera/commandlist`) are the param-table
+  string obfuscation already in `src-tauri/src/format/obf_string.rs`; decoded,
+  they are the NTXL keys (`CHR_<codename>_NN`).
+- 902 command-list rows, 851 of them with text in every language. The 8
+  data-less units of 1.1 have complete move guides (6-12 rows each, every
+  language); Gundam Ground Type's guide has two forms with six moves each.
+  `014gndm00_024arvarn_001` has seven rows whose keys have no text at all.
+  12 of the 14 striker-only units of 1.2 have full guides too.
+- 77 text keys have no command row: 26 `TEST_COMMAND_01..26` (several test
+  move sets, among them one with a ZERO System activation and one with
+  backpack switching and atmospheric entry) and 51 older-style keys without
+  the `CHR_` prefix for 15 shipped units (for example a Zeta Gundam set with a
+  Waverider charge, a Hyaku Shiki set with a Methuss-linked Mega Bazooka
+  Launcher, Crossbone Full Cloth, Banshee, Gouf Custom), i.e. move names of
+  earlier moveset drafts.
+- 51 rows have keys with no text: AGE-1 (20), Buster (8), Nightingale (8),
+  Alvaaron (7), Phantom (7), Char's Gelgoog (1).
+
+Decoded names: `ob\ida\movelist_hidden.json`, `ob\ida\orphan_move_names.tsv`,
+`ob\ida\ntxl_commandtext.json` (local; game text stays out of the repository).
+
+### 5.2 Per-id dispatch in the executable (A2)
+
+- Every hidden id of 1.1 and the test strikers occur exactly three times in
+  the executable: in `sub_14091BC40` (id -> per-unit creation function; 916
+  ids covered, and each of the 662 resolved cases returns its own function), in `sub_1408E76C0` (id -> AI
+  script path) and in the sorted id/flag table `dword_1412E3EC0` (929 pairs,
+  queried with `flags & 6`). All three cover the whole id table, so presence
+  there is registration, not special handling. The `999` ids appear nowhere
+  in the executable.
+- The executable names 527 AI script paths; 480 files ship. Paths with no
+  file include the four test strikers, `ai_CHR_599TESTXX_101SHMBLO_001`
+  (a Shamblo test striker, id 599101001), Gallop, Apsalus III, α Azieru,
+  `647colony_001rincrs_001`, a SEED mob group (`720gnseed_011fobidn`,
+  `720gnseed_012freedm`, `721destny_008strkfr`, `_009injust`, `_010destny`,
+  `_011gnzkwr`, `_012blzkwr`), `753gbftry_001theend` and
+  `768freedm_001imojus`. Files with no path: GM, Zaku I, Zaku II, Geara Doga,
+  `066suisei_004aerreb`, two Missing Link mobs and the three `PLAN` AIs.
+  `066SUISEI_005AERERY_001` has a path but no id-table row.
+
+### 5.3 Striker load path (A3)
+
+No code converts a striker id back to a main-series id: the constant
+500000000 does not occur in the executable, and no table holds the
+main-series ids of the striker-only units except the command list, title
+plates, out-game params and sound packs. Strikers run on their own `5xx`
+rows; the complete main-series rows of 1.2 are registered but nothing passes
+their ids.
+
+### 5.4 AI scripts (A4)
+
+`.aimsexcd` files are MSC bytecode (same magic as `.bscex`) and decompile
+with `tools/mscdec.py`. Byte-shingle similarity to every shipped AI shows the
+AIs of most data-less bosses are close to the generic mob AI template
+(0.5-0.7), while Alvatore (0.18), the Origin pair (0.28) and Gundam Ground
+Type (0.33) are purpose-written. Output: `ob\ida\ai_template_similarity.json`.
+
+### 5.5 Voice tables (A5)
+
+Using the `.vot` layout in `src-tauri/src/format/voice_order_table.rs`
+(condition kind 4 = unit id equals key), 43 dialogue rows in 16 pilot voice
+tables are conditioned on a data-less or striker-only unit as speaker or
+partner: Gundam Mk-II variant 8, Alvaaron 5, Throne Eins 5, GN Arms Type-D 3,
+Rick Dias 3, Big Zam 2, Psycho Gundam 2, both Psycho Gundam Mk-II slots 2
+each, Wadom 2, Vigna Ghina 2, Gundam Ground Type 2, Elmeth, Apsalus II,
+Sumo variant, Pixie variant and `zakugs` 1 each. None of these units can be a
+partner in OB, so these exchanges cannot play (E2). Two pilot tables
+(`vo_0023_p04`, `vo_0051_p01`) hold lines for most of the absent bosses.
+Output: `ob\ida\voice_hidden.json`.
+
+### 5.6 Executable-only motions (A6)
+
+414 of the 431 executable-only motion hashes sit in unit-specific native
+functions (assist and weapon code, e.g. Xi Gundam's Messer assist, Gabthley's
+EX motion, Ace guy TB's Fisher assist), 17 in `.rdata` tables: they are played
+natively, not unused. Of the 130 unreferenced motions, 57 have an in-use
+sibling of the same stem (a retake or renumbered variant: Farsia's
+`zedas00ex..a` clips are superseded by native-played `..ax` clips, Hambrabi's
+`kumonosuas11c` by `kumonosuas11a`), 73 have none. The complete orphan sets
+are Gundam X Divider's 11-clip `35gdx00` set, Phenex's 12 armed-armor part
+clips, Ez8's 6-clip `assist00hissatsu`, Full Armor Gundam's 4 striker /
+backpack clips and three-clip sets for Impulse, Narrative and Kapool.
+Outputs: `ob\ida\exe_motion_refs.json`, `ob\ida\motion_orphan_sets.json`.
+
+### 5.7 Test and debug features (A7)
+
+- The five developer test missions are registered in
+  `051mission/outgame/sceneidtable` (scene ids `0x40647374`, `0xD96D22CE`,
+  `0xAE6A1258`, `0x300E87FB`, `0x4709B76D`). The executable holds exactly
+  these five ids in one static array written by `sub_1400080D0` at start-up
+  and read by no code: the missions are unreachable through the executable.
+  Training (`0x589BA93A`) and standard battle (`0x57C27108`) are used by
+  several functions.
+- `flash/test/ex35` is registered in `009gui/hudidtable` only. The
+  `flash/test/vsng/test` movies (`join_battle`, `story_mission_title`) are
+  referenced by five UI functions and several tables: they are live UI kept
+  in a `test` folder.
+- `TestModeParam.debugParam` (read from `27/testmode_lm.json` /
+  `testmode_pcb.json` by `sub_1406BE2B0`) carries `locateTestEnable`,
+  `locateTestDebugValue`, a 47-slot `debugParams` array, matching group ids,
+  `keyDelay`, `ipMode`, `classMatchSearchId` and `liveInitialBufferSize`; all
+  are 0 except `keyDelay` 4 in the shipped files. Their readers are lead L8.
+
+### 5.8 Native classes without data (A8)
+
+3,773 RTTI classes carry a unit codename. 139 codenames whose id row has no
+data still own classes, and 14 codenames have classes but no id row.
+
+- Weapon classes for data-less bosses: Big Zam `FootClaw`, `StickerLaser`,
+  `StickerLaserSwing`; Elmeth `BitMawarikomi`, `BitStayShift`; Psycho Gundam
+  Mk-II (ZZ slot) `HandFly`, `ReflectorBit`, `StickerConnectLaser`; Adzam
+  `ThrowLeader`; Alvatore `FangShot`, `FangLaser`; Rick Dias
+  `MochiLauncher`; `726gnbelt_001psdoga` `FunnelFly`; `566suisei_703gundnd`
+  `ReleaseMA`. Every data-less unit also keeps its `CUnitTaskCharacterCHR_*`
+  class, and most of their `5xx` striker rows (Big Zam, Elmeth, Gallop, Gaw,
+  Psycho Gundam, Apsalus II/III, GN Arms, Alvatore, α Azieru, ...) do too.
+- No id row: `066SUISEI_004AERREB_001` (gun-bit swarm, guard and return
+  managers), `066SUISEI_005AERERY_001` (`DataStorm`, gund-node assists,
+  `InterPlanetaryLaser`), `551BUILDF_006SENGOK_001` (a striker class), the
+  common `000COMMON` / `034EXTGUN_000COMMON` bases, and the development
+  placeholders `999TESTXX_<series>PLANnn` / `PROG02`, whose class names show
+  the moves of the units they stood for (PLAN07 Calamity / Raider assists and
+  beam reflection; PLAN08 and PLAN26 funnel curtains and Genesis laser;
+  PLAN10 hammer shot and nuclear missile; PLAN14 Force Impulse assist and
+  tomahawk; PLAN17 God slash, X shock wave and a Fuunsaiki rush; PLAN19
+  psycho field and containers; PLAN22 Messer assists; PLAN27 Qubeley funnel
+  control). The shipped units carry their own classes, so the PLAN classes are
+  dead code. `999TESTXX_004SINANJ` and `999TESTXX_006COST01..010COST05` are
+  test units with funnel and saber-throw classes.
+
+Output: `ob\ida\class_without_data.json`, `ob\ida\unit_classes.json`.
+
+### 5.9 Weapon classes no data selects (A9)
+
+Of 1,372 unit-specific projectile class ids in
+`docs/projectile-class-research/projectile-classes.json`, 155 occur in no
+param, MSC or plain-data pack in any byte order: 36 belong to roster units
+(e.g. Zaku II J `ThrowRockLarge`, Qubeley `FunnelLaser`, Gundam X G-bit and
+Leopard assists, Sazabi `FunnelSwarm`, Strike `BeemBoomerang`, Providence
+funnel curtain and swarm classes, Blitz `GurRush`, Crossbone X3 `ThrowMaruta`,
+Quanta Full Saber `WideCutter`, Try Burning `Reppakuken`, Pharact gun-bit
+classes), 39 to data-less units, 60 to codenames without id rows and 21 to
+other rows. 47 of the 155 ids appear as immediates in the executable
+(factory code; no caller traced). Output: `ob\ida\unused_cmdaction.json`.
+
+## 6. Version deltas (B1-B3)
+
+- RTTI unit classes: VS2 2,515, XB 3,106, OB 3,773. VS2 -> XB removed 23,
+  among them Guntank `ThrowCoreFighter` (matching its move guide), Rick Dias
+  `BinderThrow` / `BinderThrowShot`, Methuss `NotifyRepair` and target
+  modifiers, Hi-Zack `AssistSp`, ReZEL `DummyBalloon`, Gerbera Tetra
+  `HissatsuGelgoogm`, Alvaaron `FangLaser`, Providence `FunnelBeamCurtain`,
+  Zabanya `Missile`, `zakugs` `ThrowSmoke`. XB -> OB removed one (00 Gundam
+  `GNBeamSaber`).
+- Test and placeholder codenames by version: VS2 `004SINANJ`, `006COST01`,
+  `007COST02`, `009COST04`, `010COST05`; XB adds `025PLAN04`, `026PROG02`,
+  `029PLAN07`..`036PLAN14`; OB adds `008COST03`, `040PLAN17`, `042PLAN19`,
+  `045PLAN22`, `049PLAN26`, `050PLAN27`. The PLAN AIs date 2021-08-17
+  (PLAN01), 2021-11-18 (PLAN05) and 2023-11-22 (PLAN20).
+- XB `999031001`, `999032001`, `999034001`, `999035001`, `999036001` (SEED
+  variant rows of 1.4) are listed in XB's striker table while their model,
+  param, MSC and motion packs do not exist; no XB code names them. OB dropped
+  all eight rows.
+
+## 7. Leads
+
 - **L4** Run `motion_usage.py` on the `5xx` / `7xx` packs separately and on
   folder `0/1` banks only, to separate projectile banks from cut moves.
-- **L5** Move-guide names: decode the NTXL keys of the command-list rows of
-  the data-less units (section 1.1) and of the striker-only units (1.2) to get
-  their planned move names; keep the decoded text under
-  `D:\exvs_research\`, not in the repository.
 - **L6** VS2 `012list` tables that are encrypted `.vgsht2` in the unpack
   (`boss_list`, `echelon_hidden_list`, `skill_list`, `stamp_list`): compare
   them with the XB/OB plain packs.
 - **L7** Navigator art variants (section 3): compare with `012list/navi_list`
   of each version to find navigator forms that were drawn but never listed.
+- **L8** Readers of `TestModeParam.debugParam` (`locateTestEnable`,
+  `debugParams[0..46]`): what location-test mode changes.
+- **L9** Resolve the cue ids of the 43 dialogue rows of 5.5 to voice banks and
+  check whether the audio ships.
+- **L10** In-game (E3): load a data-less boss's native weapon classes on a
+  template unit to see whether the class code still runs.

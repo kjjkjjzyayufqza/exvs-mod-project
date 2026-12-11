@@ -50,6 +50,15 @@ units were added.
 `80boss_39nzng_1` (Neue Ziel), `81boss_01psyc_1` (Psycho Gundam) and
 `89sysm_01comn_1`.
 
+## Native pass (2026-12-11, E2)
+
+The Vita eboot names `bootdata/debug/datapack_release.bin` (two loaders) and
+`TestData/TestDataText.mbb` (no reference). It does not name the debug
+dictionaries, the debug font or any `99test` / `90test` stage, and no table
+in the unpacked data names those stages either: they are loaded by hash or
+id, and the Force name-hash scheme is not known yet. Output:
+`D:\exvs_research\force\ida\debug_strings.json`.
+
 ## Leads
 
 - **F1** Resolve every release-table hash through the debug dictionaries and
