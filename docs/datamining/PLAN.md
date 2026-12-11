@@ -192,12 +192,12 @@ sections 5-6, [mbon.md](mbon.md), [mb.md](mb.md), [force.md](force.md),
 | A9 | done: 155 unselected weapon classes |
 | B1-B3 | done |
 | C1-C3 | done (C3: `mbon_motion_usage.py`, no unreferenced motion); debug LAN screens traced to their HUD creators |
-| D1 | boot-pack registration traced; per-table consumers blocked by PPC TOC addressing |
+| D1 | tables decoded (M1, M2); boot-pack registration traced; per-table consumers blocked by PPC TOC addressing |
 | D2 | done at executable level: all 60 movies in the movie table |
 | E1-E3 | eboot strings; E3 done (form 1 listed, never shipped) |
 | F1 | roster and mission lists done (G1, G3); cross-title: OB's data-less rows are mostly GVS units; F2 done |
 
 Second run (2026-12-11, after the session restart): L4, L8, L9, C3, B3, D2,
 E3, L7 and the OB-GVS comparison by the main session; data-only leads (Force
-F1/F4, GVS G1/G3, L6) delegated to Haiku subagents with outputs under
+F1/F4, GVS G1/G3, L6, MB M1/M2) delegated to Haiku subagents with outputs under
 `D:\exvs_research\`, each result spot-checked before it entered these pages.

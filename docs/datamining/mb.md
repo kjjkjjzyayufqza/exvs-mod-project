@@ -8,7 +8,8 @@ this project's questions:
 
 ## Stages
 
-- `SStageList` (child 3 of list-table pack `EB3A9691`) has 63 records. The
+- `SStageList` (child 3 of list-table pack `EB3A9691`) has 64 records, ids
+  0-63 (an earlier count said 63). The
   select-image slot of the hidden boss stages and of the unused id 63 points
   at the 4×4 placeholder tiles; every other record shows its own stage.
 - Conquest arenas (ids 39-62) carry placeholder "Side 7" name banners; their
@@ -19,9 +20,31 @@ this project's questions:
 
 ## Tables with test or unfinished names
 
-The same list-table pack holds 74 named tables, among them
-`SCharacterEnemyList`, `dummy_ghost_data`, `dummy_ghost_dpl`, `msedit_list`,
-`skill_id_list` and the `conquest_*` tuning tables.
+The same list-table pack holds 71 named tables in its newest copy (patch
+7.10), among them `SCharacterEnemyList`, `dummy_ghost_data`,
+`dummy_ghost_dpl`, `msedit_list`, `skill_id_list` and the `conquest_*`
+tuning tables. Each child is `u32 name offset` (= 8 + count x record size),
+`u16 count`, `u16 0`, the records, then a string pool holding the table name;
+52 of the 71 decode with that layout, 19 (route tables and others) use
+another.
+
+Decoded (M1, M2; E1, patch 7.10):
+
+- `SCharacterList` 167 x 156 B (player ids 1011-39011); `SCharacterEnemyList`
+  97 x 68 B with ids in a separate space: 9 in `6xxxx`, 59 in `7xxxx`, 29 in
+  `8xxxx` (80011-80301). No id is in both lists, so the enemy list is the
+  NPC / boss roster, not a hidden copy of player units. A field set on all 29
+  `8xxxx` rows and on 1 other row suggests `8xxxx` are the bosses (in MBON's
+  numbering 80301 is Extreme Gundam Mk-II); the field meaning is not proven.
+- `dummy_ghost_data` 165 x 68 B and `dummy_ghost_dpl` 165 x 20 B, the same
+  row count.
+- `msedit_list` 4 x 88 B: small values only (4/3/2 and a run of 100), no unit
+  or skill ids; what reads it is unknown.
+- `skill_id_list` 56 x 20 B: skill ids 1-56, grouped in threes, with type
+  hashes and 15 rows that point back to earlier rows; structured like live
+  data, but no reader is proven.
+
+Output: `D:\exvs_research\mb\list_tables.json`.
 
 ## Movies
 
@@ -53,9 +76,9 @@ developer menu, test mission or test unit string was found. Output:
 
 ## Leads
 
-- **M1** `SCharacterEnemyList`: compare with `SCharacterList` for enemy-only
-  units and bosses.
-- **M2** `msedit_list`, `skill_id_list`: decode the records and check whether
-  any shipped mode reads them.
+- **M1** (done: the two lists have disjoint id spaces.) Name the enemy-list
+  fields to confirm the boss flag.
+- **M2** (decoded; readers unknown.) Trace the readers in the executable
+  once the PPC TOC references are resolved (D1).
 - **M3** (partly done: every movie is in the movie table.) Read the conquest
   tables' `movie_id` column to see which movie ids a mode can request.
