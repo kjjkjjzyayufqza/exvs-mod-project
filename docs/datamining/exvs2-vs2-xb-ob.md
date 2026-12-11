@@ -542,6 +542,45 @@ of `vo_0003_p03` for Rick Dias, one each in `vo_0010_p04` (Apsalus II),
 lines reuse clips that also play elsewhere. Output:
 `ob\ida\voice_hidden_cues.json`.
 
+### 5.12 Hidden moves of bosses and mobs
+
+Sources: the decompiled scripts of all 224 boss and mob MSC packs in the
+mod source tree (`040msc`, each verified byte-identical to its OB
+`dplcache` pack) and all OB AI scripts (decompiled with `tools/mscdec.py`;
+the user's own mod AIs excluded). E1 for the data, E2 for the input
+mapping (engine contract in `docs/msc-research/chrsysparam-action-table-native-contract.md`).
+
+- **Script level: none.** The 224 scripts register 5,905 actions with
+  `func_241(hash, callback)`. Only 61 are named by no other script code: 54
+  are the AI-request action `0x613494C8` (entered when an AI names it), and
+  the 7 unit-specific ones are hit and destruction reactions (Zakrello and
+  Dendrobium `destructionbgn`, Dendrobium `damage03`, Quin Mantha
+  `upperhit` left/right) that the engine enters on damage. Every attack an
+  NPC script defines can be selected by its input layer; with the motion
+  result of 5.6 (no unreferenced clip in any `5xx` / `6xx` / `7xx` pack),
+  OB ships no move that NPC code cannot reach.
+- **AI level: two moves.** AIs press a virtual pad (`sys_1(0x224, 0, …,
+  bits)`, timed holds with sub-ops `0x1`, `0x9`, `0xA`). Correlating the pad
+  combos of all 478 AI scripts with each unit's commands gives A = `0x100`,
+  B = `0x40`, C = `0x80` (A+B `0x140`, A+C `0x180`, B+C `0xC0`, A+B+C
+  `0x1C0`; directions `0x4`-`0x20`). For the 169 NPCs that have both an AI
+  and a script (105 with input-layer commands, 64 with a `chrsysparam`
+  action table, all 14 bosses with data among them), every input-selectable
+  command is pressed or requested by hash, except:
+  - mob Jesta (715011001): its A+B+C attack (action `0x327D7C4D`) plays
+    `ex11a` of the playable Jesta's motion set and makes 25 projectile
+    calls. Its AI never presses A+B+C nor names the action: a full special
+    attack that no OB battle shows.
+  - `746tnbolt_002gmcntd` (746002001): its B melee (action `0x3F4FDB01`,
+    GM's `kakbd10a` clip). The AI never presses B.
+- Not mapped: action-table rows on button index 1 (shared action hashes such
+  as `0xA2236F44`, `0x178D1109`, present on several bosses); the AI input
+  that selects them is not identified.
+
+Outputs: `ob\npc_moves_summary.json` (summary), `npc_hidden_moves.json`,
+`ai_pad_census.json`, `ai_pad_census_npc.json`,
+`boss_actiontable_vs_ai.json` (local).
+
 ## 6. Version deltas (B1-B3)
 
 - RTTI unit classes: VS2 2,515, XB 3,106, OB 3,773. VS2 -> XB removed 23,
