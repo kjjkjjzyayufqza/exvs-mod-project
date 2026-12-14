@@ -73,3 +73,25 @@ the ZIP, signature, and `latest.json` to a draft release. It marks the release
 published/latest only after all three assets are uploaded. Failures leave a
 draft for inspection and never publish an incomplete updater manifest.
 Artifacts and notes are under `tmp/release-local/<version>/`.
+
+## Automatic release on every push to main
+
+`.github/workflows/release.yml` runs on every push to `main` (direct pushes and
+merged pull requests) and can also be started by hand. It does the same steps as
+the local publisher on `windows-latest`: build, check the EXE version, pack and
+sign the portable ZIP, tag the pushed commit, upload ZIP + `.sig` +
+`latest.json` to a draft, then publish it as latest.
+
+- **Version:** the next patch after the highest published tag, or the version in
+  the files when that is newer (`.github/scripts/next-ci-release-version.mjs`).
+  CI stamps the version in its own workspace only; the files on `main` keep
+  their committed value. Use `pnpm version:bump minor` (or a higher exact
+  version) to start a new line. A local `pnpm release:lazy` patch bump can
+  collide with a version CI already published.
+- **Notes:** the full message of the pushed commit. The English-only gate runs
+  before the build, so a commit message with CJK text stops that release.
+- **Secrets:** `CARGO_GIT_TOKEN` (read access to the private Cargo git
+  dependencies), `TAURI_SIGNING_PRIVATE_KEY`, and optional
+  `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. The workflow's own `GITHUB_TOKEN`
+  creates the tag and the release.
+- Installed copies auto-update to each new release.

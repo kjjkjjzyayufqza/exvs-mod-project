@@ -1,26 +1,39 @@
 name: release
 
-# Windows x64 zip publishing is local: pnpm release:windows
-# (see .github/scripts/publish-windows-release.ps1). This workflow is an
-# optional fallback and does not run on push.
+# Every push to main (direct push or merged pull request) builds the portable
+# Windows x64 ZIP and publishes it as a new GitHub Release, the same way
+# .github/scripts/publish-windows-release.ps1 does locally: ZIP + .sig +
+# signed latest.json, so installed copies auto-update to it.
+#
+# Version: next patch after the highest published tag, or the version in the
+# files when that is newer (see .github/scripts/next-ci-release-version.mjs).
+# The version files on main are not changed; CI stamps them in its workspace.
+# Release notes: the full message of the commit that was pushed (English only,
+# same gate as the local publisher).
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
 
+# One release at a time so two runs never pick the same version.
 concurrency:
   group: release-windows
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   publish:
+    if: github.repository == 'kjjkjjzyayufqza/exvs-mod-project'
     runs-on: windows-latest
     timeout-minutes: 180
     permissions:
       contents: write
-      actions: write
     env:
       CARGO_TERM_COLOR: always
       CARGO_NET_GIT_FETCH_WITH_CLI: true
-      # Honor src-tauri/Cargo.toml [profile.release] (thin LTO, codegen-units=1).
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    defaults:
+      run:
+        shell: pwsh
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -28,20 +41,48 @@ jobs:
           fetch-depth: 0
 
       # Public releases must never embed a GitHub access token in the EXE
-      # (same rule as .github/scripts/publish-windows-release.ps1): anyone
-      # holding the release could extract it. No token reaches the build step.
+      # (same rule as publish-windows-release.ps1). No token reaches the build.
       - name: Require release secrets
         env:
           CARGO_GIT_TOKEN: ${{ secrets.CARGO_GIT_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-        shell: pwsh
         run: |
           if (-not $env:CARGO_GIT_TOKEN) {
             throw "Missing CARGO_GIT_TOKEN. Create a PAT with Contents: Read on kjjkjjzyayufqza/ssbh_lib and set it as the CARGO_GIT_TOKEN repository secret."
           }
           if (-not $env:TAURI_SIGNING_PRIVATE_KEY) {
-            throw "Missing TAURI_SIGNING_PRIVATE_KEY. The Windows x64 zip cannot be signed without it."
+            throw "Missing TAURI_SIGNING_PRIVATE_KEY. Set it to the contents of .local/tauri-updater.key (and TAURI_SIGNING_PRIVATE_KEY_PASSWORD if the key has one)."
           }
+
+      - name: Release notes from the pushed commit
+        run: |
+          $ErrorActionPreference = "Stop"
+          New-Item -ItemType Directory -Force -Path tmp/release-ci | Out-Null
+          $notes = (git log -1 --format=%B $env:GITHUB_SHA | Out-String).Trim()
+          if ($LASTEXITCODE -ne 0) { throw "Could not read the commit message" }
+          if (-not $notes) { $notes = "chore: routine Windows x64 release." }
+          [System.IO.File]::WriteAllText("tmp/release-ci/release-notes.md", $notes)
+          # Fails early, before the long build, when the message has CJK text.
+          node .github/scripts/assert-english-release-notes.mjs tmp/release-ci/release-notes.md
+          if ($LASTEXITCODE -ne 0) { throw "Release notes must be English. Reword the commit message or run the workflow again after an English commit." }
+          Write-Host $notes
+
+      - name: Pick release version
+        id: version
+        run: |
+          $ErrorActionPreference = "Stop"
+          git fetch --tags --force
+          $tags = @(git tag --list "v*")
+          $tags += @(gh api "repos/$env:GITHUB_REPOSITORY/releases?per_page=100" --paginate --jq '.[].tag_name')
+          if ($LASTEXITCODE -ne 0) { throw "Could not read GitHub releases" }
+          $version = ($tags -join "`n") | node .github/scripts/next-ci-release-version.mjs
+          if ($LASTEXITCODE -ne 0 -or -not $version) { throw "Could not pick a release version" }
+          $version = "$version".Trim()
+          node .github/scripts/stamp-release-version.mjs $version
+          if ($LASTEXITCODE -ne 0) { throw "Could not stamp version $version" }
+          "version=$version" | Add-Content $env:GITHUB_OUTPUT
+          "tag=v$version" | Add-Content $env:GITHUB_OUTPUT
+          Write-Host "Releasing v$version from $env:GITHUB_SHA"
 
       - name: Setup Python
         uses: actions/setup-python@v5
@@ -51,12 +92,12 @@ jobs:
       - name: Authenticate private Cargo git deps
         env:
           CARGO_GIT_TOKEN: ${{ secrets.CARGO_GIT_TOKEN }}
-        shell: pwsh
+        # Only the Cargo dependency repos are rewritten, so the tag push later
+        # still uses this workflow's own token.
         run: |
-          if (-not $env:CARGO_GIT_TOKEN) {
-            throw "Missing CARGO_GIT_TOKEN. Create a PAT with Contents: Read on kjjkjjzyayufqza/ssbh_lib and set it as the CARGO_GIT_TOKEN repository secret."
+          foreach ($repo in @("ssbh_lib", "nutexb")) {
+            git config --global url."https://x-access-token:$($env:CARGO_GIT_TOKEN)@github.com/kjjkjjzyayufqza/$repo".insteadOf "https://github.com/kjjkjjzyayufqza/$repo"
           }
-          git config --global url."https://x-access-token:$($env:CARGO_GIT_TOKEN)@github.com/".insteadOf "https://github.com/"
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
@@ -79,139 +120,82 @@ jobs:
           prefix-key: release-windows
           cache-on-failure: true
 
-      - name: Stamp release version
-        run: node .github/scripts/stamp-release-version.mjs "0.1.${{ github.run_number }}"
-
       - name: Guard Tauri extra bins
         run: python .github/scripts/check_tauri_bundle_bins.py --self-check
-
-      - name: Collect changelog
-        id: changelog
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = "Stop"
-          $previous = ""
-          try {
-            $previous = gh release list --limit 1 --json tagName --jq ".[0].tagName"
-          } catch {
-            $previous = ""
-          }
-          if ($previous) {
-            git fetch --tags --force 2>$null | Out-Null
-            $log = git log "$previous..HEAD" --pretty=format:"- %s" 2>$null
-            if ($LASTEXITCODE -ne 0 -or -not $log) {
-              $log = git log -20 --pretty=format:"- %s"
-            }
-          } else {
-            $log = git log -20 --pretty=format:"- %s"
-          }
-          if ($log -is [array]) {
-            $log = $log -join "`n"
-          }
-          if (-not $log) {
-            $log = "- Windows release of EXVS Mod Project."
-          }
-          $body = @(
-            "Windows x64 release of EXVS Mod Project.",
-            "",
-            $log,
-            "",
-            "- EXVS-Mod-Project-<version>-windows-x64.zip is the Windows x64 build.",
-            "- Installed copies check this GitHub Release on every launch."
-          ) -join "`n"
-          $eof = "RELNOTES_EOF"
-          Add-Content -Path $env:GITHUB_OUTPUT -Value "body<<$eof"
-          Add-Content -Path $env:GITHUB_OUTPUT -Value $body
-          Add-Content -Path $env:GITHUB_OUTPUT -Value $eof
 
       - name: Install frontend dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Build and publish
-        id: tauri
-        uses: tauri-apps/tauri-action@v1
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        with:
-          tagName: v__VERSION__
-          releaseName: EXVS Mod Project v__VERSION__
-          releaseBody: ${{ steps.changelog.outputs.body }}
-          releaseDraft: false
-          prerelease: false
-          tauriScript: pnpm tauri
-          uploadUpdaterJson: false
-          uploadUpdaterSignatures: false
-          uploadWorkflowArtifacts: true
-          updaterJsonPreferNsis: false
-          args: --no-bundle
-
-      - name: Resolve published version
-        id: published
-        shell: pwsh
-        run: |
-          $version = "${{ steps.tauri.outputs.appVersion }}".Trim()
-          if (-not $version) {
-            $version = "0.1.${{ github.run_number }}"
-          }
-          $tag = if ($version.StartsWith("v")) { $version } else { "v$version" }
-          "version=$version" | Add-Content $env:GITHUB_OUTPUT
-          "tag=$tag" | Add-Content $env:GITHUB_OUTPUT
-          Write-Host "published version $version tag $tag"
-
-      - name: Verify Windows x64 exe
-        shell: pwsh
-        run: |
-          $releaseDir = "src-tauri\target\release"
-          $exe = @(
-            (Join-Path $releaseDir "EXVS Mod Project.exe"),
-            (Join-Path $releaseDir "app.exe")
-          ) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
-          if (-not $exe) {
-            throw "Release executable was not found in $releaseDir"
-          }
-          Write-Host "Windows x64 exe: $exe ($((Get-Item -LiteralPath $exe).Length) bytes)"
-
-      - name: Pack portable zip
-        shell: pwsh
-        run: |
-          .\.github\scripts\pack-portable-zip.ps1 `
-            -Version "${{ steps.published.outputs.version }}" `
-            -OutputZip "EXVS-Mod-Project-${{ steps.published.outputs.version }}-windows-x64.zip"
-
-      - name: Sign zip
+      - name: Build app
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        shell: pwsh
         run: |
-          $version = "${{ steps.published.outputs.version }}"
+          pnpm exec tauri build --no-bundle
+          if ($LASTEXITCODE -ne 0) { throw "Release build failed" }
+          $exe = "src-tauri/target/release/app.exe"
+          if (-not (Test-Path -LiteralPath $exe)) { throw "Release app.exe was not produced" }
+          $exeVersion = (Get-Item -LiteralPath $exe).VersionInfo.ProductVersion
+          if ($exeVersion -ne "${{ steps.version.outputs.version }}") {
+            throw "EXE version '$exeVersion' does not match ${{ steps.version.outputs.version }}"
+          }
+
+      - name: Pack and sign portable zip
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $version = "${{ steps.version.outputs.version }}"
+          $zip = Join-Path $PWD "tmp/release-ci/EXVS-Mod-Project-$version-windows-x64.zip"
+          .\.github\scripts\pack-portable-zip.ps1 -Version $version -OutputZip $zip
+          pnpm exec tauri signer sign "--password=$($env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD)" $zip
+          if ($LASTEXITCODE -ne 0) { throw "Sign portable ZIP failed" }
+          if (-not (Test-Path -LiteralPath "$zip.sig")) { throw "ZIP signature was not produced" }
+
+      - name: Publish GitHub Release
+        run: |
+          $ErrorActionPreference = "Stop"
+          $version = "${{ steps.version.outputs.version }}"
+          $tag = "${{ steps.version.outputs.tag }}"
+          $dir = "tmp/release-ci"
           $zipName = "EXVS-Mod-Project-$version-windows-x64.zip"
-          pnpm tauri signer sign $zipName
-          $sigPath = "$zipName.sig"
-          if (-not (Test-Path -LiteralPath $sigPath)) {
-            throw "Windows x64 zip signature was not produced at $sigPath"
-          }
+          $zip = Join-Path $dir $zipName
+          $notesPath = Join-Path $dir "release-notes.md"
+          $notes = Get-Content -LiteralPath $notesPath -Raw
 
-      - name: Upload portable zip
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          gh release upload "${{ steps.published.outputs.tag }}" `
-            "EXVS-Mod-Project-${{ steps.published.outputs.version }}-windows-x64.zip" `
-            --clobber
+          # Tag the exact commit that was built; never move an existing tag.
+          git tag $tag $env:GITHUB_SHA
+          if ($LASTEXITCODE -ne 0) { throw "Create tag $tag failed" }
+          git push origin "refs/tags/$tag"
+          if ($LASTEXITCODE -ne 0) { throw "Push tag $tag failed" }
 
-      - name: Verify GitHub Release zip asset
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        shell: pwsh
-        run: |
-          $tag = "${{ steps.published.outputs.tag }}"
-          $assets = gh release view $tag --json assets --jq ".assets[].name"
-          Write-Host $assets
-          if ($assets -notmatch "windows-x64.zip") {
-            throw "GitHub Release $tag is missing the windows-x64 zip"
+          gh release create $tag --repo $env:GITHUB_REPOSITORY --verify-tag --draft `
+            --title "EXVS Mod Project $tag" --notes-file $notesPath $zip "$zip.sig"
+          if ($LASTEXITCODE -ne 0) { throw "Create draft release failed" }
+
+          $latest = [ordered]@{
+            version = $version
+            notes = $notes
+            pub_date = [DateTime]::UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ")
+            platforms = @{
+              "windows-x86_64" = @{
+                signature = (Get-Content -LiteralPath "$zip.sig" -Raw).Trim()
+                url = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/$tag/$zipName"
+              }
+            }
           }
+          $latestPath = Join-Path $dir "latest.json"
+          [System.IO.File]::WriteAllText($latestPath, ($latest | ConvertTo-Json -Depth 6))
+          gh release upload $tag --repo $env:GITHUB_REPOSITORY $latestPath
+          if ($LASTEXITCODE -ne 0) { throw "Upload updater manifest failed" }
+
+          $assets = gh release view $tag --repo $env:GITHUB_REPOSITORY --json assets | ConvertFrom-Json
+          foreach ($name in @($zipName, "$zipName.sig", "latest.json")) {
+            if (-not ($assets.assets | Where-Object { $_.name -eq $name -and $_.size -gt 0 })) {
+              throw "Draft release is missing a complete $name asset"
+            }
+          }
+          gh release edit $tag --repo $env:GITHUB_REPOSITORY --draft=false --latest
+          if ($LASTEXITCODE -ne 0) { throw "Publish release failed" }
+          Write-Host "Published https://github.com/$env:GITHUB_REPOSITORY/releases/tag/$tag"
