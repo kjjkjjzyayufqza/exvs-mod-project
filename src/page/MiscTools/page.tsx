@@ -9,6 +9,7 @@ import { NumatbEditor } from "./components/numatb-editor/NumatbEditor"
 import { GvsMapToVs2Tool } from "./components/gvs-map-to-vs2/GvsMapToVs2Tool"
 import { Fhm2dImageViewTool } from "./components/fhm2d-image-view/Fhm2dImageViewTool"
 import { NutexbViewTool } from "./components/nutexb-view/NutexbViewTool"
+import { MotionWorkspaceTool } from "./components/motion-workspace/MotionWorkspaceTool"
 import { useTranslation } from "react-i18next"
 
 export default function MiscToolsPage() {
@@ -26,6 +27,7 @@ export default function MiscToolsPage() {
         <Separator />
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          <MotionWorkspaceTool />
           {/* File Operations Tool */}
           <Card>
             <CardHeader className="pb-3">
