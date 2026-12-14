@@ -8,8 +8,8 @@ name: release
 # Version: next patch after the highest published tag, or the version in the
 # files when that is newer (see .github/scripts/next-ci-release-version.mjs).
 # The version files on main are not changed; CI stamps them in its workspace.
-# Release notes: the full message of the commit that was pushed (English only,
-# same gate as the local publisher).
+# Release notes: the full message of the commit that was pushed, without
+# Co-Authored-By lines (English only, same gate as the local publisher).
 on:
   push:
     branches: [main]
@@ -60,6 +60,8 @@ jobs:
           New-Item -ItemType Directory -Force -Path tmp/release-ci | Out-Null
           $notes = (git log -1 --format=%B $env:GITHUB_SHA | Out-String).Trim()
           if ($LASTEXITCODE -ne 0) { throw "Could not read the commit message" }
+          # Drop Co-Authored-By trailer lines so credits never reach the release notes.
+          $notes = ((($notes -split "\r?\n") | Where-Object { $_ -notmatch '^\s*Co-Authored-By:' }) -join "`n").Trim()
           if (-not $notes) { $notes = "chore: routine Windows x64 release." }
           [System.IO.File]::WriteAllText("tmp/release-ci/release-notes.md", $notes)
           # Fails early, before the long build, when the message has CJK text.
