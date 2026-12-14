@@ -2,6 +2,7 @@ import { int32ToHexDisplay } from "@/module/commonFunc";
 import type { CharacterIdTableData } from "@/models/characterIdTable";
 
 import { int32ToHashHex } from "./assetRef";
+import { characterLabel, matchesCharacterName, modelResourceName } from "./characterCatalog";
 
 export interface CharacterIdTableRowRef {
   row: CharacterIdTableData;
@@ -36,8 +37,13 @@ function numericSearchCandidates(value: number): string[] {
 }
 
 export function characterIdTableRowMatchesSearch(row: CharacterIdTableData, query: string): boolean {
-  const trimmed = query.trim();
+  const trimmed = query.normalize("NFKC").trim();
   if (!trimmed) return true;
+  if (!/^\d+$/.test(trimmed) && !/^0x/i.test(trimmed)) {
+    if (matchesCharacterName(row.CharacterId, trimmed)) return true;
+    if (modelResourceName(row.Model)?.toLowerCase().includes(trimmed.toLowerCase())) return true;
+  }
+  if (!/^(?:0x)?[\da-f\s.-]+$/i.test(trimmed)) return false;
 
   const normalizedQuery = normalizeSearchText(trimmed);
   const fieldValues = [
@@ -57,11 +63,19 @@ export function characterIdTableRowMatchesSearch(row: CharacterIdTableData, quer
   );
 }
 
+export const characterFilters = ["all", "named", "unnamed", "noModel", "noMotion"] as const;
+export type CharacterFilter = typeof characterFilters[number];
+
 export function filterCharacterIdTableRows(
   rows: CharacterIdTableData[],
   query: string,
+  filter: CharacterFilter = "all",
 ): CharacterIdTableRowRef[] {
-  const mapped = rows.map((row, idx) => ({ row, idx }));
-  if (!query.trim()) return mapped;
-  return mapped.filter(({ row }) => characterIdTableRowMatchesSearch(row, query));
+  return rows.map((row, idx) => ({ row, idx })).filter(({ row }) => {
+    if (filter === "noModel" && row.Model !== 0) return false;
+    if (filter === "noMotion" && row.Motion !== 0) return false;
+    if (filter === "named" && !characterLabel(row.CharacterId, true)) return false;
+    if (filter === "unnamed" && characterLabel(row.CharacterId, true)) return false;
+    return characterIdTableRowMatchesSearch(row, query);
+  });
 }

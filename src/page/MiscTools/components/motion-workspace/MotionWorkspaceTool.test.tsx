@@ -10,6 +10,27 @@ vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 vi.mock("@tauri-apps/plugin-opener", () => ({ openPath: vi.fn() }));
 vi.mock("./convert", () => ({ scan: vi.fn(), convert: vi.fn() }));
 
+it("prefills the unit's motion structure only on demand and waits for the user to scan", async () => {
+  await appI18n.changeLanguage("zh-CN");
+  const resolve = vi.fn().mockResolvedValue("D:/003motion/Motion_22B09AB8_structure.json");
+  render(<MotionWorkspaceTool compact resolvePack={resolve} />);
+  expect(resolve).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "整理此机体动作" }));
+  await screen.findByText("D:/003motion/Motion_22B09AB8_structure.json");
+  expect(screen.getByRole("button", { name: "扫描并预览" })).toBeEnabled();
+  expect(scan).not.toHaveBeenCalled();
+  expect(convert).not.toHaveBeenCalled();
+});
+
+it("allows manual selection when the unit has no unique motion pack", async () => {
+  await appI18n.changeLanguage("zh-CN");
+  render(<MotionWorkspaceTool compact resolvePack={async () => undefined} />);
+  fireEvent.click(screen.getByRole("button", { name: "整理此机体动作" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("手动选择");
+  expect(screen.getByRole("button", { name: "扫描并预览" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "OB 动作结构" })).toBeEnabled();
+});
+
 it("previews before writing, invalidates a stale scan, and surfaces destination conflicts", async () => {
   await appI18n.changeLanguage("en-US");
   const plan = { rows: [{ kind: "fbx", from: "clip.fbx", to: "FBX/Animations/Unclassified/clip.fbx" }] } as Preview;

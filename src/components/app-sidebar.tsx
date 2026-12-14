@@ -45,6 +45,8 @@ const SWITCHER: ReadonlyArray<{ game: SidebarGame; icon: typeof FolderTree }> = 
 ]
 
 function MenuItems({ items, pathname }: { items: readonly RouterItem[]; pathname: string }) {
+    const { t } = useTranslation("ob-workspace")
+    const label = (item: RouterItem) => t("sidebar." + (item.url.slice(1) || "Workspace"), { defaultValue: item.title })
     return (
         <SidebarMenu>
             {items.map((item) => (
@@ -52,11 +54,12 @@ function MenuItems({ items, pathname }: { items: readonly RouterItem[]; pathname
                     <SidebarMenuButton
                         asChild
                         isActive={isRouteActive(pathname, item.url)}
-                        tooltip={item.title}
+                        tooltip={label(item)}
+                        className="data-[active=true]:bg-sky-500/15 data-[active=true]:text-sky-700 dark:data-[active=true]:text-sky-300"
                     >
                         <GuardedNavLink to={{ pathname: item.url }}>
                             <item.icon />
-                            <span>{item.title}</span>
+                            <span title={item.title}>{label(item)}</span>
                         </GuardedNavLink>
                     </SidebarMenuButton>
                 </SidebarMenuItem>

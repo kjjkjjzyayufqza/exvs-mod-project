@@ -7,6 +7,7 @@ import { TestEditorWorkspacePanels } from "./TestEditorWorkspacePanels";
 import type { TestEditorWorkspaceDocument, WorkspacePackIdentity } from "@/services/testEditorWorkspace/types";
 
 type Props = {
+  filesVisible: boolean;
   folderStoreKey: string;
   currentDir: string;
   fileTreeData: TestTreeNode[];
@@ -39,6 +40,7 @@ type Props = {
 };
 
 export const TestEditorWorkspaceArea = memo(function TestEditorWorkspaceArea({
+  filesVisible,
   folderStoreKey,
   currentDir,
   fileTreeData,
@@ -71,6 +73,7 @@ export const TestEditorWorkspaceArea = memo(function TestEditorWorkspaceArea({
 }: Props) {
   return (
     <TestEditorWorkspacePanels
+      filesVisible={filesVisible}
       left={
         <FileTreePane
           data={fileTreeData}

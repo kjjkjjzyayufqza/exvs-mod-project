@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Tabs } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
-import { MainViewTabNav } from "./main-view/MainViewTabNav";
+import { WorkspaceNavigation } from "./main-view/WorkspaceNavigation";
 import CharacterIdTableView from "./CharacterIdTableView";
 import CharacterCostView from "./CharacterCostView";
 import StrikerTableView from "./StrikerTableView";
@@ -1296,7 +1296,7 @@ const MainView = ({
   return (
     <div className="flex h-full w-full min-h-0 min-w-0 bg-background">
       <Tabs value={activeTab} onValueChange={handleTabChange} className="flex h-full w-full min-h-0 min-w-0 flex-col rounded-none p-0 m-0">
-        <MainViewTabNav activeTab={activeTab} unsavedTabMap={unsavedTabMap} />
+        <WorkspaceNavigation activeTab={activeTab} unsavedTabMap={unsavedTabMap} onSelect={handleTabChange} />
         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
           {resolvedTabs.map((tab) => {
             if (!visitedTabs.has(tab.value)) return null;

@@ -80,6 +80,16 @@ describe("buildFileTreeRevealSearchValue", () => {
 });
 
 describe("getDirtyPackFromPath", () => {
+  it("ignores only the generated lookup cache, including Windows watcher paths", () => {
+    const root = "D:\\workspace";
+    const cache = ".exvs2_fhm2d_pack_index.v1.json";
+    for (const route of ["002chara", "003motion", "006effect", "090sound", "041cpm", "040msc"]) {
+      expect(getDirtyPackFromPath([root, route, cache].join("\\"), root, false, DEFAULT_TEST_EDITOR_WORKSPACE)).toBeNull();
+    }
+    expect(getDirtyPackFromPath("D:/workspace/003motion/Motion_22B09AB8/0.nuanmb",
+      root, false, DEFAULT_TEST_EDITOR_WORKSPACE)?.packKey).toBe("003motion/Motion_22B09AB8");
+  });
+
   it("returns a nested dirty pack for watcher file events", () => {
     const identity = getDirtyPackFromPath(
       "E:/workspace/002chara/0xBDBE6FEA/0.numdlb",

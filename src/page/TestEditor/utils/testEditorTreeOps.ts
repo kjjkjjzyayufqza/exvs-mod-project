@@ -1,4 +1,5 @@
 import { classifyWorkspacePackPath } from "@/services/testEditorWorkspace/packIdentity";
+import { NAMED_FHM2D_PACK_INDEX_FILE } from "@/services/testEditorWorkspace/namedFhm2dPackIndex";
 import type { TestEditorWorkspaceDocument, WorkspacePackIdentity } from "@/services/testEditorWorkspace/types";
 import type { FolderChangePayload, TestTreeNode } from "../types";
 
@@ -265,6 +266,9 @@ export function getDirtyPackFromPath(
   document: TestEditorWorkspaceDocument,
   structureJsonPathKeys?: ReadonlySet<string>,
 ): WorkspacePackIdentity | null {
+  // Resolving references in the editor can refresh the route's lookup cache.
+  // That watcher event does not represent an edited pack.
+  if (nodePath.split(/[\\/]/).pop()?.toLowerCase() === NAMED_FHM2D_PACK_INDEX_FILE) return null;
   return classifyWorkspacePackPath({
     workspaceRoot: rootPath,
     nodePath,

@@ -21,6 +21,28 @@ function createRow(overrides: Partial<CharacterIdTableData> = {}): CharacterIdTa
 }
 
 describe("characterIdTableSearch", () => {
+  it("searches names, aliases and pilots without returning every row for Chinese text", () => {
+    const rows = [createRow(), createRow({ CharacterId: 5001001 })];
+    for (const term of ["Ｖ２高达", "V2 Gundam", "胜利二号高达", "V2ガンダム", "ウッソ"]) {
+      expect(filterCharacterIdTableRows(rows, term).map(item => item.idx)).toEqual([1]);
+    }
+    expect(filterCharacterIdTableRows(rows, "没有这个机体")).toEqual([]);
+  });
+
+  it("combines filters and search while retaining original edit indexes", () => {
+    const rows = [createRow({ Motion: 1 }), createRow({ CharacterId: 5001001, Model: 0 })];
+    expect(filterCharacterIdTableRows(rows, "", "unnamed").map(item => item.idx)).toEqual([0]);
+    for (const filter of ["named", "noModel", "noMotion"] as const) {
+      expect(filterCharacterIdTableRows(rows, "v2", filter).map(item => item.idx)).toEqual([1]);
+    }
+  });
+
+  it("can find a shared model file without filling in a character name", () => {
+    const rows = [createRow({ CharacterId: 1014001, Model: 0xdbf5fb3f | 0 })];
+    expect(filterCharacterIdTableRows(rows, "014GOUFRN", "unnamed")).toHaveLength(1);
+    expect(filterCharacterIdTableRows(rows, "014GOUFRN", "named")).toHaveLength(0);
+  });
+
   it("matches character id by decimal", () => {
     const row = createRow();
     expect(characterIdTableRowMatchesSearch(row, "100")).toBe(true);

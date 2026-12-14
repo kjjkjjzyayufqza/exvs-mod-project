@@ -15,8 +15,14 @@ import { ConversionError, fileName, type Source } from "./plan";
 const empty = { pack: "", folder: "", manifest: "" };
 const sources: Source[] = ["pack", "folder", "manifest"];
 
-export function MotionWorkspaceTool() {
+interface MotionWorkspaceToolProps {
+  compact?: boolean;
+  resolvePack?: () => Promise<string | undefined>;
+}
+
+export function MotionWorkspaceTool({ compact = false, resolvePack }: MotionWorkspaceToolProps) {
   const { t } = useTranslation("motion-workspace");
+  const { t: workspace } = useTranslation("ob-workspace");
   const [inputs, setInputs] = useState<Inputs>(empty);
   const [preview, setPreview] = useState<Preview>();
   const [parent, setParent] = useState("");
@@ -73,15 +79,24 @@ export function MotionWorkspaceTool() {
     candidates: rows.filter(r => r.candidateIndex !== undefined).length,
   };
 
-  return (
-    <Card>
-      <CardHeader className="pb-3">
-        <CardTitle className="flex items-center gap-2"><FolderTree className="size-5" />{t("title")}</CardTitle>
-        <CardDescription>{t("summary")}</CardDescription>
-      </CardHeader>
-      <CardContent>
-        <Dialog onOpenChange={open => { if (!open && !busy) setError(""); }}>
-          <DialogTrigger asChild><Button className="w-full" variant="outline">{t("open")}</Button></DialogTrigger>
+  function handleOpenChange(open: boolean) {
+    if (!open && !busy) setError("");
+    if (open && resolvePack && !inputs.pack && !preview && !busy) {
+      void run("pick", async () => {
+        const path = await resolvePack();
+        if (path) change("pack", path);
+        else setError(workspace("missingPack"));
+      });
+    }
+  }
+
+  const dialog = (
+        <Dialog onOpenChange={handleOpenChange}>
+          <DialogTrigger asChild>
+            {compact ? <Button variant="outline" className="h-9 border-sky-500/35 bg-sky-500/10 text-sky-700 hover:bg-sky-500/20 dark:text-sky-300"
+              title={t("summary")}><FolderTree />{workspace(resolvePack ? "unitConverter" : "converter")}</Button> :
+              <Button className="w-full" variant="outline">{t("open")}</Button>}
+          </DialogTrigger>
           <DialogContent className="sm:max-w-3xl max-h-[88vh] overflow-y-auto" hideCloseButton={!!busy}
             onEscapeKeyDown={e => { if (busy) e.preventDefault(); }}
             onInteractOutside={e => { if (busy) e.preventDefault(); }}>
@@ -168,7 +183,15 @@ export function MotionWorkspaceTool() {
             </DialogFooter>
           </DialogContent>
         </Dialog>
-      </CardContent>
+  );
+  if (compact) return dialog;
+  return (
+    <Card>
+      <CardHeader className="pb-3">
+        <CardTitle className="flex items-center gap-2"><FolderTree className="size-5" />{t("title")}</CardTitle>
+        <CardDescription>{t("summary")}</CardDescription>
+      </CardHeader>
+      <CardContent>{dialog}</CardContent>
     </Card>
   );
 }

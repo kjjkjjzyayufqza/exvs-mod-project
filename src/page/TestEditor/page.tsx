@@ -269,9 +269,11 @@ const TestEditorPage = () => {
 
   const deferredSearchTerm = useDeferredValue(searchTerm);
 
+  const [filesVisible, setFilesVisible] = useState(true);
   const revealInTreeByPath = useCallback((targetPath: string) => {
     const searchValue = buildFileTreeRevealSearchValue(targetPath);
     if (!searchValue) return;
+    setFilesVisible(true);
     setSearchTerm(searchValue);
   }, [setSearchTerm]);
 
@@ -1547,6 +1549,9 @@ const TestEditorPage = () => {
     <div className="flex h-full min-h-0 flex-col bg-background text-xs overflow-hidden">
       <div className="shrink-0">
         <TestEditorToolbar
+        filesVisible={filesVisible}
+        toggleFiles={() => setFilesVisible(visible => !visible)}
+        dirtyCount={dirtyPackList.length}
         currentDir={currentDir}
         folderStoreKey={TEST_EDITOR_FOLDER_STORE_KEY}
         isLoading={isLoading}
@@ -1561,6 +1566,7 @@ const TestEditorPage = () => {
 
       <div className="flex-1 min-h-0 p-2 overflow-hidden">
         <TestEditorWorkspaceArea
+          filesVisible={filesVisible}
           folderStoreKey={TEST_EDITOR_FOLDER_STORE_KEY}
           currentDir={currentDir}
           fileTreeData={fileTreeData}

@@ -76,6 +76,7 @@ function FileTreePaneImpl({
   onOpenAsEffectProject,
 }: FileTreePaneProps) {
   const { t } = useTranslation("test-workspace");
+  const { t: w } = useTranslation("ob-workspace");
   const empty = data.length === 0;
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [treeHeight, setTreeHeight] = useState(480);
@@ -248,7 +249,11 @@ function FileTreePaneImpl({
       <ContextMenuTrigger asChild>
         <div className="flex h-full min-h-0 flex-col outline-none">
           <Card className="flex h-full min-h-0 flex-col rounded-none border-0 bg-transparent shadow-none">
-            <CardHeader className="shrink-0 space-y-2 p-0 pb-2">
+            <CardHeader className="shrink-0 space-y-2 p-3">
+              <div className="flex items-center gap-2 text-sm font-medium">
+                <FolderOpen className="size-4 text-muted-foreground" />{w("files")}
+                <span className="ml-auto text-xs tabular-nums text-muted-foreground">{data.length}</span>
+              </div>
               <div className="flex gap-1.5 items-start">
                 <div className="relative flex-1 min-w-0">
                   <Search className="absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
