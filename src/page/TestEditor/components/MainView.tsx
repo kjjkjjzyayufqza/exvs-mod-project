@@ -1,5 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Tabs } from "@/components/ui/tabs";
+import { ArrowLeft } from "lucide-react";
+import { useTranslation } from "react-i18next";
+import { useNavigate } from "react-router-dom";
+import { toast } from "sonner";
+import { useNavigationGuard } from "@/layout/NavigationGuardContext";
+import { useIsKeepAliveRouteActive } from "@/layout/KeepAliveContext";
+import { UNIT_MODEL_EDIT_ROUTE_URL } from "@/page/UnitModelEdit/constants";
+import { resourceTabs, type OpenResource, type ResourceTarget } from "./character-id-table/characterResourceNavigation";
 import { cn } from "@/lib/utils";
 import { WorkspaceNavigation } from "./main-view/WorkspaceNavigation";
 import CharacterIdTableView from "./CharacterIdTableView";
@@ -51,6 +59,8 @@ type StageTab = {
 };
 
 interface MainViewProps {
+  onOpenResource?: OpenResource;
+  resourceTarget?: ResourceTarget;
   jsonFilePath?: string | null;
   folderPath?: string | null;
   /** Folder path for MSC Workspace when the tree selection is a folder (or file parent) that contains .bscex/.cscex/.dscex files. */
@@ -524,6 +534,12 @@ const MainView = ({
 }: MainViewProps) => {
   const initialTab = tabs[0]?.value ?? MAIN_VIEW_INITIAL_TAB;
   const [activeTab, setActiveTab] = useState<string>(initialTab);
+  const { t: w } = useTranslation("ob-workspace");
+  const navigate = useNavigate();
+  const { requestNavigation } = useNavigationGuard();
+  const foreground = useIsKeepAliveRouteActive("/");
+  const [resourceTarget, setResourceTarget] = useState<ResourceTarget>();
+  useEffect(() => { setResourceTarget(undefined); }, [folderPath, jsonFilePath]);
   const effectPackForSelection = useMemo(
     () =>
       resolveEffectPackFromStructureJson(
@@ -798,7 +814,8 @@ const MainView = ({
           render: (props: MainViewProps) => (
             <CharacterIdTableView
               folderPath={props.folderPath ?? ""}
-              isActive={activeTab === "character-id-table"}
+              isActive={foreground && activeTab === "character-id-table"}
+              onOpenResource={props.onOpenResource}
               onUnsavedChanges={handleCharacterIdTableUnsaved}
               onRevealTreeFolder={props.onRevealTreeFolder}
               pendingSelectCharacterId={pendingCharacterIdTableSelection}
@@ -1160,6 +1177,7 @@ const MainView = ({
           render: (props: MainViewProps) => (
             <ParamEditorView
               onUnsavedChanges={handleParamEditorUnsaved}
+              requestedFile={props.resourceTarget?.paramFile}
               workspaceDefaultPath={props.workspaceRouteRoots["unit.param"]}
             />
           ),
@@ -1172,6 +1190,7 @@ const MainView = ({
           render: (props: MainViewProps) => (
             <EffectFolderEditorView
               workspaceRoot={props.folderPath ?? ""}
+              linkedFolder={props.resourceTarget?.field === "Effect" ? props.resourceTarget.pack.folderPath : undefined}
               structureJsonPath={props.jsonFilePath ?? null}
               workspaceDocument={props.workspaceDocument}
               isActive={activeTab === "effect-folder"}
@@ -1189,6 +1208,7 @@ const MainView = ({
           render: (props: MainViewProps) => (
             <MotionFolderEditorView
               workspaceRoot={props.folderPath ?? ""}
+              linkedFolder={props.resourceTarget?.field === "Motion" ? props.resourceTarget.pack.folderPath : undefined}
               structureJsonPath={props.jsonFilePath ?? null}
               workspaceDocument={props.workspaceDocument}
               isActive={activeTab === "motion-folder"}
@@ -1218,6 +1238,7 @@ const MainView = ({
     });
   }, [
     activeTab,
+    foreground,
     handleCharacterIdTableUnsaved,
     handleCharacterCostUnsaved,
     handleStrikerTableUnsaved,
@@ -1253,6 +1274,7 @@ const MainView = ({
   ]);
 
   const activateMscWorkspace = useCallback((path: string) => {
+    lastAutoActivatedMscFolderRef.current = path;
     onMscWorkspaceFolderChange?.(path);
     setActiveTab("msc-workspace");
     setVisitedTabs((prev) => {
@@ -1273,8 +1295,34 @@ const MainView = ({
     });
   }, []);
 
+  const openResource: OpenResource = target => {
+    if (!foreground || activeTab !== "character-id-table") return;
+    const { field, pack, name, characterId } = target;
+    if (field === "Model") {
+      requestNavigation(() => navigate(UNIT_MODEL_EDIT_ROUTE_URL, {
+        state: { fromCharacter: { root: pack.folderPath, name, characterId, workspaceRoot: folderPath } },
+      }));
+      return;
+    }
+    if (field === "Sound") return;
+    const tab = resourceTabs[field];
+    if (unsavedTabMap[tab]) {
+      toast.warning(w("pendingEdits", { editor: w("tabs." + tab) }), {
+        action: { label: w("viewDraft"), onClick: () => handleTabChange(tab) },
+      });
+      return;
+    }
+    setResourceTarget(target);
+    if (field === "Msc") activateMscWorkspace(pack.folderPath);
+    else handleTabChange(tab);
+  };
+  const linked = resourceTarget && resourceTarget.field !== "Model" && resourceTarget.field !== "Sound" &&
+    activeTab === resourceTabs[resourceTarget.field] ? resourceTarget : undefined;
+
   const renderTabPanel = (tab: StageTab) => {
     const props: MainViewProps = {
+      onOpenResource: openResource,
+      resourceTarget,
       jsonFilePath,
       folderPath,
       mscWorkspaceFolderPath,
@@ -1296,8 +1344,20 @@ const MainView = ({
   return (
     <div className="flex h-full w-full min-h-0 min-w-0 bg-background">
       <Tabs value={activeTab} onValueChange={handleTabChange} className="flex h-full w-full min-h-0 min-w-0 flex-col rounded-none p-0 m-0">
-        <WorkspaceNavigation activeTab={activeTab} unsavedTabMap={unsavedTabMap} onSelect={handleTabChange} />
-        <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+        <WorkspaceNavigation activeTab={activeTab} unsavedTabMap={unsavedTabMap} onSelect={handleTabChange}
+          onOpenPage={url => requestNavigation(() => navigate(url))} />
+        <div key="resource-origin" hidden={!linked}>
+        {linked && <div className="flex shrink-0 items-center gap-3 border-b bg-sky-500/5 px-4 py-1.5 text-xs">
+          <button type="button" className="inline-flex shrink-0 items-center gap-1.5 rounded px-2 py-1 font-medium text-sky-700 hover:bg-sky-500/10 dark:text-sky-300"
+            onClick={() => handleTabChange("character-id-table")}>
+            <ArrowLeft className="size-4" />{w("returnToUnit", { name: linked.name })}
+          </button>
+          <span className="truncate text-muted-foreground" title={linked.pack.folderPath}>
+            {w("openedFrom")} · ID {linked.characterId} · {linked.pack.hashHex}
+          </span>
+        </div>}
+        </div>
+        <div key="workspace-panels" className="relative flex min-h-0 min-w-0 flex-1 flex-col">
           {resolvedTabs.map((tab) => {
             if (!visitedTabs.has(tab.value)) return null;
             const isActive = activeTab === tab.value;

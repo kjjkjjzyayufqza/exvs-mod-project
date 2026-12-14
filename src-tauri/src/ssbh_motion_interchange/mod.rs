@@ -189,8 +189,9 @@ pub fn import_cascadeur_bridge_to_nuanmb(
 #[tauri::command]
 pub async fn ssbh_export_complete_motion_fbx(
     request: CompleteMotionFbxExportRequest,
+    scene_units: Option<[f64; 2]>,
 ) -> Result<CompleteMotionFbxExportReport, String> {
-    run_blocking(move || export_complete_motion_fbx(request)).await
+    run_blocking(move || blender_compose::export_complete_motion_fbx_with_units(request, scene_units)).await
 }
 
 #[tauri::command]

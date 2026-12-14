@@ -203,15 +203,7 @@ export function AppSidebar() {
                 )}
             </SidebarContent>
             <SidebarFooter className="border-t border-sidebar-border">
-                <SidebarMenu>
-                    {footer.map((item) => (
-                        <SidebarMenuItem key={item.url}>
-                            <SidebarMenuButton asChild isActive={isRouteActive(pathname, item.url)} tooltip={item.title}>
-                                <GuardedNavLink to={item.url}><item.icon /><span>{item.title}</span></GuardedNavLink>
-                            </SidebarMenuButton>
-                        </SidebarMenuItem>
-                    ))}
-                </SidebarMenu>
+                <MenuItems items={footer} pathname={pathname} />
             </SidebarFooter>
             <SidebarRail />
         </div>

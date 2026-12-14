@@ -24,6 +24,7 @@ import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/componen
 import { EFFECT_FOLDER_COMMON_PACK_NAME } from "@/services/effectFolder/effectFolderCommonPack";
 import type { TestEditorWorkspaceDocument, WorkspacePackIdentity } from "@/services/testEditorWorkspace/types";
 import {
+  resolveEffectPackFromFolderPath,
   resolveEffectPackFromFolderPathAsync,
   resolveEffectPackFromStructureJson,
   type EffectInventoryCategory,
@@ -41,6 +42,7 @@ import {
 } from "./effectFolderEditorSettings";
 
 type EffectFolderEditorViewProps = {
+  linkedFolder?: string;
   workspaceRoot: string;
   structureJsonPath: string | null;
   workspaceDocument: TestEditorWorkspaceDocument;
@@ -63,6 +65,7 @@ const EMPTY_PACK: WorkspacePackIdentity = {
 };
 
 export default function EffectFolderEditorView({
+  linkedFolder,
   workspaceRoot,
   structureJsonPath,
   workspaceDocument,
@@ -74,8 +77,10 @@ export default function EffectFolderEditorView({
   const { t } = useTranslation("test-effect-folder");
   const store = useConfigStore((state) => state.store);
   const suggestedPack = useMemo(
-    () => resolveEffectPackFromStructureJson(workspaceRoot, structureJsonPath, workspaceDocument),
-    [structureJsonPath, workspaceDocument, workspaceRoot],
+    () => linkedFolder
+      ? resolveEffectPackFromFolderPath(workspaceRoot, linkedFolder, workspaceDocument)
+      : resolveEffectPackFromStructureJson(workspaceRoot, structureJsonPath, workspaceDocument),
+    [linkedFolder, structureJsonPath, workspaceDocument, workspaceRoot],
   );
   const [folderInput, setFolderInput] = useState("");
   const [activePack, setActivePack] = useState<WorkspacePackIdentity | null>(null);
@@ -141,7 +146,7 @@ export default function EffectFolderEditorView({
   }, [workspaceRoot]);
 
   useEffect(() => {
-    if (!store || !workspaceRoot.trim()) return;
+    if (suggestedPack || !store || !workspaceRoot.trim()) return;
     if (hydratedRef.current) return;
 
     let cancelled = false;
@@ -156,6 +161,7 @@ export default function EffectFolderEditorView({
           saved.folderPath,
           workspaceDocument,
         );
+        if (cancelled) return;
         if (pack) {
           activatePack(pack);
           return;
@@ -163,18 +169,6 @@ export default function EffectFolderEditorView({
         setFolderInput(saved.folderPath);
       }
 
-      if (suggestedPack) {
-        const remappedSuggested = await resolveEffectPackFromFolderPathAsync(
-          workspaceRoot,
-          suggestedPack.folderPath,
-          workspaceDocument,
-        );
-        if (remappedSuggested) {
-          activatePack(remappedSuggested);
-          return;
-        }
-        setFolderInput(suggestedPack.folderPath);
-      }
     })();
 
     return () => {
@@ -186,7 +180,6 @@ export default function EffectFolderEditorView({
     if (!isActive || !suggestedPack) return;
     const suggestedPath = suggestedPack.folderPath;
     if (lastSuggestedPathRef.current === suggestedPath) return;
-    lastSuggestedPathRef.current = suggestedPath;
 
     let cancelled = false;
     void (async () => {
@@ -196,6 +189,7 @@ export default function EffectFolderEditorView({
         workspaceDocument,
       );
       if (cancelled || !pack) return;
+      lastSuggestedPathRef.current = suggestedPath;
       activatePack(pack);
     })();
 

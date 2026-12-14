@@ -46,7 +46,7 @@ const categories: [string, RegExp][] = [
 ];
 
 // Classification is display/storage policy only. Never use a simplified name to bind an OB entry.
-function classify(name: string) {
+export function classify(name: string) {
   const stem = fileName(name).replace(/\.(nuanmb|fbx)$/i, "").toLowerCase().replace(/_+$/, "");
   const parsed = parseMotionClipFileName(stem);
   const action = parsed.source ? parsed.remainder : stem;

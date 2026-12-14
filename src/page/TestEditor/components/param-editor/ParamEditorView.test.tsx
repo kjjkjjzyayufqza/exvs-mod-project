@@ -117,6 +117,15 @@ describe("ParamEditorView table type changes", () => {
     })
   })
 
+  it("opens the exact requested unit file instead of restoring the previous path", async () => {
+    const path = "D:/workspace/041cpm/test/speedparam.bin"
+    render(<ParamEditorView requestedFile={{ path, kind: "speedparam" }} />)
+    await waitFor(() => expect(screen.getByLabelText("File")).toHaveValue(path))
+    expect(screen.getByLabelText("Table type")).toHaveValue("speedparam")
+    expect(invokeMock).toHaveBeenCalledWith("parse_typed_param_file", { path, paramType: "speedparam" })
+    expect(invokeMock).toHaveBeenCalledTimes(1)
+  })
+
   it("caches loaded typed data when switching table types", async () => {
     const user = userEvent.setup()
     const onUnsavedChanges = vi.fn()

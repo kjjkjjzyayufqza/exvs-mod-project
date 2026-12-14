@@ -13,6 +13,7 @@ import type { TestEditorWorkspaceDocument, WorkspacePackIdentity } from "@/servi
 import { useConfigStore } from "@/store/configStore";
 import { useTranslation } from "react-i18next";
 import {
+  resolveMotionPackFromFolderPath,
   resolveMotionPackFromFolderPathAsync,
   resolveMotionPackFromStructureJson,
   type MotionHexDisplayEndian,
@@ -28,6 +29,7 @@ import { MotionFolderRemoveDialog } from "./MotionFolderRemoveDialog";
 import { useMotionFolderEditor } from "./useMotionFolderEditor";
 
 type MotionFolderEditorViewProps = {
+  linkedFolder?: string;
   workspaceRoot: string;
   structureJsonPath: string | null;
   workspaceDocument: TestEditorWorkspaceDocument;
@@ -49,6 +51,7 @@ const EMPTY_PACK: WorkspacePackIdentity = {
 };
 
 export default function MotionFolderEditorView({
+  linkedFolder,
   workspaceRoot,
   structureJsonPath,
   workspaceDocument,
@@ -59,8 +62,10 @@ export default function MotionFolderEditorView({
   const { t } = useTranslation("test-motion-folder-panels");
   const store = useConfigStore((state) => state.store);
   const suggestedPack = useMemo(
-    () => resolveMotionPackFromStructureJson(workspaceRoot, structureJsonPath, workspaceDocument),
-    [structureJsonPath, workspaceDocument, workspaceRoot],
+    () => linkedFolder
+      ? resolveMotionPackFromFolderPath(workspaceRoot, linkedFolder, workspaceDocument)
+      : resolveMotionPackFromStructureJson(workspaceRoot, structureJsonPath, workspaceDocument),
+    [linkedFolder, structureJsonPath, workspaceDocument, workspaceRoot],
   );
   const [folderInput, setFolderInput] = useState("");
   const [activePack, setActivePack] = useState<WorkspacePackIdentity | null>(null);
@@ -104,7 +109,7 @@ export default function MotionFolderEditorView({
   }, [workspaceRoot]);
 
   useEffect(() => {
-    if (!store || !workspaceRoot.trim()) return;
+    if (suggestedPack || !store || !workspaceRoot.trim()) return;
     if (hydratedRef.current) return;
 
     let cancelled = false;
@@ -119,6 +124,7 @@ export default function MotionFolderEditorView({
           saved.folderPath,
           workspaceDocument,
         );
+        if (cancelled) return;
         if (pack) {
           activatePack(pack);
           return;
@@ -126,18 +132,6 @@ export default function MotionFolderEditorView({
         setFolderInput(saved.folderPath);
       }
 
-      if (suggestedPack) {
-        const remappedSuggested = await resolveMotionPackFromFolderPathAsync(
-          workspaceRoot,
-          suggestedPack.folderPath,
-          workspaceDocument,
-        );
-        if (remappedSuggested) {
-          activatePack(remappedSuggested);
-          return;
-        }
-        setFolderInput(suggestedPack.folderPath);
-      }
     })();
 
     return () => {
@@ -149,7 +143,6 @@ export default function MotionFolderEditorView({
     if (!isActive || !suggestedPack) return;
     const suggestedPath = suggestedPack.folderPath;
     if (lastSuggestedPathRef.current === suggestedPath) return;
-    lastSuggestedPathRef.current = suggestedPath;
 
     let cancelled = false;
     void (async () => {
@@ -159,6 +152,7 @@ export default function MotionFolderEditorView({
         workspaceDocument,
       );
       if (cancelled || !pack) return;
+      lastSuggestedPathRef.current = suggestedPath;
       activatePack(pack);
     })();
 

@@ -43,6 +43,8 @@ import { CharacterAssetField } from "./character-id-table/CharacterAssetField";
 import { characterFilters, filterCharacterIdTableRows, type CharacterFilter } from "./character-id-table/characterIdTableSearch";
 import { characterLabel, modelResourceName } from "./character-id-table/characterCatalog";
 import { CharacterResourcePreview } from "./character-id-table/CharacterResourcePreview";
+import { CharacterResourceOpener, type ResourceRequest } from "./character-id-table/CharacterResourceOpener";
+import type { OpenResource, ResourceField } from "./character-id-table/characterResourceNavigation";
 import { mergeResolvedAssetRefs } from "./character-id-table/mergeAssetRefs";
 import { extractAsset } from "./character-id-table/extractFhm2d";
 import { buildBulkMscExtractPlan } from "./character-id-table/bulkMscExtract";
@@ -57,6 +59,7 @@ import { MscSourceBatchDecompileView } from "./character-id-table/MscSourceBatch
 import { useTranslation } from "react-i18next";
 
 interface CharacterIdTableViewProps {
+    onOpenResource?: OpenResource;
     folderPath: string;
     isActive: boolean;
     onUnsavedChanges?: (hasChanges: boolean) => void;
@@ -323,6 +326,7 @@ const parseClipboardPayload = (text: string): ClipboardPayload | null => {
 };
 
 export default function CharacterIdTableView({
+    onOpenResource,
     folderPath,
     isActive,
     onUnsavedChanges,
@@ -337,6 +341,7 @@ export default function CharacterIdTableView({
     const [filter, setFilter] = useState<CharacterFilter>("all");
     const [previewIndex, setPreviewIndex] = useState(-1);
     const [filterOpen, setFilterOpen] = useState(false);
+    const [resource, setResource] = useState<ResourceRequest | null>(null);
     const pendingFromParentRef = useRef<number | null>(null);
     pendingFromParentRef.current = pendingSelectCharacterId ?? null;
 
@@ -488,6 +493,16 @@ export default function CharacterIdTableView({
         if (selectedIndex < 0) return null;
         return tableData[selectedIndex] ?? null;
     }, [selectedIndex, tableData]);
+
+    const activeRow = selectedRow ?? filteredRows[previewPosition]?.row;
+    useEffect(() => { setResource(null); }, [activeRow, isActive, folderPath]);
+
+    function openResource(field: ResourceField) {
+        if (!activeRow?.[field]) return;
+        const characterId = activeRow.CharacterId;
+        setResource({ field, characterId, value: activeRow[field],
+            name: characterLabel(characterId, zh)?.name ?? "ID " + characterId });
+    }
 
     const [resolvedAssetRefs, setResolvedAssetRefs] = useState<Record<string, AssetRefInfo>>({});
 
@@ -1249,7 +1264,8 @@ export default function CharacterIdTableView({
             ? t("debugCompleted")
             : t("debugRunning");
 
-    if (!isActive) {
+    // MainView hides inactive panels. Keep the list DOM and its scroll position for the return trip.
+    if (!isActive && loadState.status !== "ready") {
         return <div className="h-full w-full" />;
     }
 
@@ -1411,6 +1427,11 @@ export default function CharacterIdTableView({
                 </CardHeader>
 
                 <CardContent className="flex min-h-0 flex-1 flex-col p-0">
+                    {isActive && onOpenResource && resource && activeRow?.CharacterId === resource.characterId &&
+                        activeRow[resource.field] === resource.value &&
+                        <CharacterResourceOpener key={resource.field + resource.value} request={resource} workspaceRoot={folderPath}
+                            workspaceDocument={workspaceDocument} obDplCachePath={obDplCachePath} obModPath={obModPath}
+                            onOpen={onOpenResource} onClose={() => setResource(null)} />}
                     <div className="workspace-split">
                         <div className="workspace-split-list rounded-lg border">
                             <div className="space-y-2 border-b p-3">
@@ -1624,6 +1645,7 @@ export default function CharacterIdTableView({
                                                     onCommit={(nextValue) => updateSelectedRowField("Model", nextValue)}
                                                     labelExtra={resolvedAssetRefs["Model"] && (
                                                         <CharacterAssetField 
+                                                            onOpenAsset={onOpenResource ? () => openResource("Model") : undefined}
                                                             asset={resolvedAssetRefs["Model"]} 
                                                             projectRootDir={folderPath}
                                                             extractOutputPath={extractOutputPath}
@@ -1654,6 +1676,7 @@ export default function CharacterIdTableView({
                                                     onCommit={(nextValue) => updateSelectedRowField("Effect", nextValue)}
                                                     labelExtra={resolvedAssetRefs["Effect"] && (
                                                         <CharacterAssetField 
+                                                            onOpenAsset={onOpenResource ? () => openResource("Effect") : undefined}
                                                             asset={resolvedAssetRefs["Effect"]} 
                                                             projectRootDir={folderPath}
                                                             extractOutputPath={extractOutputPath}
@@ -1684,6 +1707,7 @@ export default function CharacterIdTableView({
                                                     onCommit={(nextValue) => updateSelectedRowField("Sound", nextValue)}
                                                     labelExtra={resolvedAssetRefs["Sound"] && (
                                                         <CharacterAssetField 
+                                                            onOpenAsset={onOpenResource ? () => openResource("Sound") : undefined}
                                                             asset={resolvedAssetRefs["Sound"]} 
                                                             projectRootDir={folderPath}
                                                             extractOutputPath={extractOutputPath}
@@ -1714,6 +1738,7 @@ export default function CharacterIdTableView({
                                                     onCommit={(nextValue) => updateSelectedRowField("Param", nextValue)}
                                                     labelExtra={resolvedAssetRefs["Param"] && (
                                                         <CharacterAssetField 
+                                                            onOpenAsset={onOpenResource ? () => openResource("Param") : undefined}
                                                             asset={resolvedAssetRefs["Param"]} 
                                                             projectRootDir={folderPath}
                                                             extractOutputPath={extractOutputPath}
@@ -1744,6 +1769,7 @@ export default function CharacterIdTableView({
                                                     onCommit={(nextValue) => updateSelectedRowField("Msc", nextValue)}
                                                     labelExtra={resolvedAssetRefs["Msc"] && (
                                                         <CharacterAssetField 
+                                                            onOpenAsset={onOpenResource ? () => openResource("Msc") : undefined}
                                                             asset={resolvedAssetRefs["Msc"]} 
                                                             projectRootDir={folderPath}
                                                             extractOutputPath={extractOutputPath}
@@ -1774,6 +1800,7 @@ export default function CharacterIdTableView({
                                                     onCommit={(nextValue) => updateSelectedRowField("Motion", nextValue)}
                                                     labelExtra={resolvedAssetRefs["Motion"] && (
                                                         <CharacterAssetField 
+                                                            onOpenAsset={onOpenResource ? () => openResource("Motion") : undefined}
                                                             asset={resolvedAssetRefs["Motion"]} 
                                                             projectRootDir={folderPath}
                                                             extractOutputPath={extractOutputPath}
@@ -1791,7 +1818,7 @@ export default function CharacterIdTableView({
                                     </ScrollArea>
                                 </>
                             ) : (
-                                <CharacterResourcePreview rows={filteredRows} position={previewPosition} onNavigate={previewAt}
+                                <CharacterResourcePreview rows={filteredRows} position={previewPosition} onNavigate={previewAt} onOpen={openResource}
                                     workspaceRoot={folderPath} workspaceDocument={workspaceDocument} onEdit={handleSelect} />
                             )}
                         </div>

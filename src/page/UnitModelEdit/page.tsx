@@ -6,6 +6,11 @@ import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
+import { useLocation, useNavigate } from "react-router-dom";
+import { ArrowLeft } from "lucide-react";
+import { useNavigationGuard } from "@/layout/NavigationGuardContext";
+import { useModelStudio } from "./workbench/useModelStudio";
+import type { UnitLink } from "./workbench/useUnitLibrary";
 
 import { useIsKeepAliveRouteActive } from "@/layout/KeepAliveContext";
 import { UnitModelEditorShell } from "@/components/unit-model-editor/UnitModelEditorShell";
@@ -464,7 +469,7 @@ function UnitModelEditWorkspace({
     [preview.previewInstances],
   );
   const canExportModels = exportCapabilities.canExport;
-  const handleOpenCommonRoot = useCallback(
+  const handleOpenModelRoot = useCallback(
     async (root: string) => {
       clearPreviewReloadTimer();
       onUnitRootChange(root);
@@ -472,9 +477,42 @@ function UnitModelEditWorkspace({
       preview.requestCameraFit();
       workspace.markValidationStale();
     },
-    [clearPreviewReloadTimer, onUnitRootChange, preview, workspace.markValidationStale],
+    [clearPreviewReloadTimer, onUnitRootChange, preview.loadModelAt, preview.requestCameraFit, workspace.markValidationStale],
   );
 
+  const location = useLocation();
+  const navigate = useNavigate();
+  const { requestNavigation } = useNavigationGuard();
+  const { t: w } = useTranslation("ob-workspace");
+  const fromUnit: UnitLink | undefined =
+    location.pathname === UNIT_MODEL_EDIT_ROUTE_URL ? location.state?.fromCharacter : undefined;
+  const handledLocation = useRef<string | null>(null);
+  useEffect(() => {
+    if (!fromUnit?.root || handledLocation.current === location.key) return;
+    if (preview.loading || workspace.busy) return;
+    handledLocation.current = location.key;
+    if (unitRoot && normalizeComparePath(unitRoot) === normalizeComparePath(fromUnit.root) && preview.previewInstances.length) return;
+    if (editors.editingPaths.size || controlEditorsOpen) {
+      toast.warning(w("closeModelEditors"));
+      return;
+    }
+    // A link opens the existing model without migrating or rewriting its files.
+    setLeftTab("structure");
+    void handleOpenModelRoot(fromUnit.root).catch(error => toast.error(String(error)));
+  }, [fromUnit, location.key, unitRoot, handleOpenModelRoot, preview.loading, preview.previewInstances.length,
+    workspace.busy, editors.editingPaths, controlEditorsOpen, w]);
+
+  const studio = useModelStudio({
+    root: workspace.activeRoot,
+    link: fromUnit,
+    foreground: useIsKeepAliveRouteActive(UNIT_MODEL_EDIT_ROUTE_URL),
+    common: isExvsCommon,
+    busy: Boolean(workspace.busy),
+    editing: Boolean(editors.editingPaths.size || controlEditorsOpen),
+    load: handleOpenModelRoot,
+    pickFolder: () => void workspace.pickUnitFolder(),
+    onWorkspace: () => requestNavigation(() => navigate("/")),
+  });
   const daeExportDialogSubtitle = useMemo(() => {
     if (daeExportDialog.targets.length === 1) {
       return daeExportDialog.targets[0]?.name ?? t("export.loadedModel");
@@ -598,12 +636,21 @@ function UnitModelEditWorkspace({
 
   return (
     <NumatbTextureOptionsProvider value={numatbTextureOptions}>
+      {fromUnit && <div className="flex shrink-0 items-center gap-3 border-b bg-sky-500/5 px-4 py-1.5 text-xs">
+        <button type="button" onClick={() => requestNavigation(() => navigate("/", { replace: true }))}
+          className="inline-flex shrink-0 items-center gap-1.5 rounded px-2 py-1 font-medium text-sky-700 hover:bg-sky-500/10 dark:text-sky-300">
+          <ArrowLeft className="size-4" />{w("returnToUnit", { name: fromUnit.name })}
+        </button>
+        <span className="truncate text-muted-foreground">{w("openedFrom")} · ID {fromUnit.characterId}</span>
+      </div>}
       <UnitModelEditorShell
         type="exvs2"
         defaultLayout={unitEditLayout}
         onLayoutChanged={onLayoutChanged}
         toolbar={
-          <UnitModelToolbar
+          <>
+          {studio.header}
+          {!studio.active && <UnitModelToolbar
         folderName={workspace.folderName}
         statusLabel={isExvsCommon ? `EXVS Common · ${workspace.statusLabel}` : workspace.statusLabel}
         hasErrors={workspace.hasErrors}
@@ -630,9 +677,10 @@ function UnitModelEditWorkspace({
         onToggleWireframe={() => preview.setWireframe(!preview.wireframe)}
         onToggleStats={() => preview.setShowStats(!preview.showStats)}
         onResetCamera={() => preview.requestCameraFit()}
-      />
+      />}
+          </>
         }
-        hierarchy={
+        hierarchy={studio.active ? studio.library :
           <div className="flex h-full min-w-0 flex-col overflow-hidden border-r">
             <Tabs
               value={leftTab}
@@ -693,8 +741,15 @@ function UnitModelEditWorkspace({
             </Tabs>
           </div>
         }
-        viewport={<SsbhModelPreviewViewport />}
-        properties={
+        viewport={<div className="flex h-full min-h-0 flex-col">
+          {studio.banner}
+          <div className="relative min-h-0 flex-1">
+            <SsbhModelPreviewViewport embedded={studio.active} showTimeline={!studio.active}
+              hostHiddenPreviewInstanceIds={studio.active ? studio.hidden : undefined} />
+          </div>
+          {studio.transport}
+        </div>}
+        properties={studio.active ? studio.motions :
           <UnitModelPropertiesPanel
             unitRoot={workspace.activeRoot}
             structurePath={workspace.structurePath}
@@ -708,6 +763,7 @@ function UnitModelEditWorkspace({
         }
       />
 
+      {studio.dialog}
       <DaeExportDialog
         open={daeExportDialog.open}
         targets={daeExportDialog.targets}
@@ -755,7 +811,7 @@ function UnitModelEditWorkspace({
       <ExvsCommonBundleDialog
         open={commonDialogOpen}
         onOpenChange={setCommonDialogOpen}
-        onOpened={handleOpenCommonRoot}
+        onOpened={handleOpenModelRoot}
       />
 
       <SsbhFileEditorHosts

@@ -288,7 +288,7 @@ def configure_scene_timeline(bpy: Any, frame_start: float, frame_end: float) -> 
     return start_i, end_i
 
 
-def export_complete_fbx(bpy: Any, output_path: Path) -> None:
+def export_complete_fbx(bpy: Any, output_path: Path, calibrated: bool = False) -> None:
     output_path.parent.mkdir(parents=True, exist_ok=True)
     result = bpy.ops.export_scene.fbx(
         filepath=str(output_path),
@@ -303,6 +303,7 @@ def export_complete_fbx(bpy: Any, output_path: Path) -> None:
         bake_anim_simplify_factor=0.0,
         object_types={"ARMATURE", "MESH"},
         path_mode="AUTO",
+        **({"apply_scale_options": "FBX_SCALE_ALL"} if calibrated else {}),
     )
     if "FINISHED" not in result:
         raise RuntimeError(f"FBX export failed: {result}")
@@ -321,13 +322,34 @@ def compose(model_fbx: str, motion_json: str, output_fbx: str) -> dict[str, Any]
 
     armature = find_model_armature(bpy)
     disconnect_all_bones(bpy, armature)
+    units = motion.get("sceneUnits")
+    if units is not None:
+        from mathutils import Matrix
+
+        source_cm, scene_cm = units
+        # Blender imports the staging FBX in metres. Bake the parent scale into
+        # the rig before keying, including translations relative to the rest pose.
+        objects = [armature, *meshes_using_armature(bpy.context.scene.objects, armature)]
+        world = [(obj, obj.matrix_world.copy()) for obj in objects]
+        for obj, matrix in world:
+            obj.matrix_world = Matrix.Scale(100.0 * source_cm / scene_cm, 4) @ matrix
+        scale = armature.matrix_world.to_scale()
+        if min(scale) <= 0 or max(scale) - min(scale) > 0.000001:
+            raise ValueError("Motion export requires a positive uniform armature scale")
+        replace_selection(bpy, objects)
+        bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+        bpy.context.scene.unit_settings.system = "METRIC"
+        bpy.context.scene.unit_settings.scale_length = scene_cm / 100.0
+        for frame in motion["frames"]:
+            for transform in frame:
+                transform[:3] = [value * scale.x for value in transform[:3]]
     frame_start, frame_end = apply_motion_basis(bpy, armature, motion)
     start_i, end_i = configure_scene_timeline(bpy, frame_start, frame_end)
 
     model_meshes = meshes_using_armature(bpy.context.scene.objects, armature)
     export_objects = [armature, *model_meshes]
     replace_selection(bpy, export_objects)
-    export_complete_fbx(bpy, Path(output_fbx).resolve())
+    export_complete_fbx(bpy, Path(output_fbx).resolve(), calibrated=units is not None)
 
     return success_payload(start_i, end_i, SUCCESS_FPS)
 

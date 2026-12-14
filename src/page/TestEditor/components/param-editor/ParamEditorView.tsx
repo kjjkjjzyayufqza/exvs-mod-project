@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { invoke } from "@tauri-apps/api/core"
 import { dirname, join } from "@tauri-apps/api/path"
 import { exists, writeFile } from "@tauri-apps/plugin-fs"
@@ -54,11 +54,13 @@ const EMPTY_KIND_SESSION: KindSession = {
 }
 
 interface ParamEditorViewProps {
+  requestedFile?: { path: string; kind: ParamKindId }
   onUnsavedChanges?: (hasChanges: boolean) => void
   workspaceDefaultPath?: string
 }
 
-export default function ParamEditorView({ onUnsavedChanges, workspaceDefaultPath }: ParamEditorViewProps) {
+export default function ParamEditorView({ onUnsavedChanges, workspaceDefaultPath, requestedFile }: ParamEditorViewProps) {
+  const handledFile = useRef<ParamEditorViewProps["requestedFile"]>(undefined)
   const [kindId, setKindId] = useState<ParamKindId>("armsparam" as ParamKindId)
   const [currentPath, setCurrentPath] = useState("")
   const getSetting = useConfigStore((s) => s.getSetting)
@@ -97,15 +99,22 @@ export default function ParamEditorView({ onUnsavedChanges, workspaceDefaultPath
   }, [hasAnyUnsaved, onUnsavedChanges])
 
   useEffect(() => {
+    if (requestedFile?.kind === kindId) {
+      setCurrentPath(requestedFile.path)
+      return
+    }
+    let cancelled = false
     void (async () => {
       const p = await getSetting<string>(pathKey)
+      if (cancelled) return
       if (typeof p === "string" && p) {
         setCurrentPath(p)
       } else {
         setCurrentPath("")
       }
     })()
-  }, [getSetting, pathKey])
+    return () => { cancelled = true }
+  }, [getSetting, pathKey, requestedFile, kindId])
 
   const tryChangeKind = useCallback((next: string) => {
     const nextKindId = next as ParamKindId
@@ -154,6 +163,17 @@ export default function ParamEditorView({ onUnsavedChanges, workspaceDefaultPath
     },
     [kind, kindId, patchKindSession],
   )
+
+  useEffect(() => {
+    if (!requestedFile || requestedFile === handledFile.current || loading || saving || isApplyingNames || hasAnyUnsaved) return
+    if (kindId !== requestedFile.kind) {
+      setKindId(requestedFile.kind)
+      return
+    }
+    handledFile.current = requestedFile
+    patchKindSession(kindId, { typed: null, chr: null })
+    void loadFile(requestedFile.path)
+  }, [requestedFile, kindId, loading, saving, isApplyingNames, hasAnyUnsaved, patchKindSession, loadFile])
 
   const save = useCallback(async () => {
     if (typed) {

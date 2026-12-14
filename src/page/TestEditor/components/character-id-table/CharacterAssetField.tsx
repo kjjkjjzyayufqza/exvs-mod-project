@@ -92,6 +92,8 @@ interface CharacterAssetFieldProps {
   workspaceDocument: TestEditorWorkspaceDocument;
   resourceRegistry?: UseResourceRegistryResult;
   onReveal?: (path: string) => void;
+  onOpenAsset?: () => void;
+  extractAndOpen?: (pack: ResolvedFhm2dPackPaths) => void;
   onFieldUpdate?: (fieldKey: string, newValue: number) => void;
 }
 
@@ -104,9 +106,12 @@ export const CharacterAssetField: React.FC<CharacterAssetFieldProps> = ({
   workspaceDocument,
   resourceRegistry,
   onReveal,
+  onOpenAsset,
+  extractAndOpen,
   onFieldUpdate,
 }) => {
   const { t } = useTranslation("test-character-asset-field");
+  const { t: w } = useTranslation("ob-workspace");
   // Local copy may gain probed paths/exists after lazy probe on mount.
   const [liveAsset, setLiveAsset] = useState<AssetRefInfo>(asset);
   const [sourceExists, setSourceExists] = useState<boolean | null>(asset.sourceExists);
@@ -313,6 +318,7 @@ export const CharacterAssetField: React.FC<CharacterAssetFieldProps> = ({
       ) {
         setWorkspaceExists(true);
         setLiveAsset((prev) => ({ ...prev, workspaceExists: true }));
+        if (!result.namingWarning) extractAndOpen?.(target);
       } else if (
         destination === "output" &&
         result.path &&
@@ -381,6 +387,10 @@ export const CharacterAssetField: React.FC<CharacterAssetFieldProps> = ({
       return;
     }
     const { targetDir, folderExists } = await getExtractOutputFolderCollisionInfo(target);
+    if (extractAndOpen && (folderExists || await exists(target.structureJsonPath))) {
+      toast.error(w("occupied"));
+      return;
+    }
     if (folderExists) {
       setExtractCollisionPath(targetDir);
       setPendingExtractTarget(target);
@@ -558,6 +568,16 @@ export const CharacterAssetField: React.FC<CharacterAssetFieldProps> = ({
 
   return (
     <div className="flex items-center gap-1 ml-auto">
+      {extractAndOpen ? (
+        <Button size="sm" onClick={() => openExtractNameDialog("workspace")} disabled={isExtracting || !sourceExists}>
+          <Download />{isExtracting ? t("loading.extracting") : w("extractOpen")}
+        </Button>
+      ) : <>
+      {onOpenAsset && <Button variant="ghost" size="icon" className="size-6" onClick={onOpenAsset}
+        title={w("openResource", { label: w(asset.fieldKey.toLowerCase()) })}
+        aria-label={w("openResource", { label: w(asset.fieldKey.toLowerCase()) })}>
+        <ExternalLink className="size-3.5" />
+      </Button>}
       {/* Status Icons */}
       <div className="flex items-center gap-0.5 mr-1">
         <StatusIcon 
@@ -743,6 +763,7 @@ export const CharacterAssetField: React.FC<CharacterAssetFieldProps> = ({
           </div>
         </PopoverContent>
       </Popover>
+      </>}
 
       <AlertDialog open={removeDialogOpen} onOpenChange={setRemoveDialogOpen}>
         <AlertDialogContent>

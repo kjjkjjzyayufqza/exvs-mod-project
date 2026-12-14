@@ -225,7 +225,12 @@ pub async fn unit_model_batch_export_fbx(
     scale_factor: Option<f32>,
     up_axis: Option<String>,
     export_textures: Option<bool>,
+    scene_unit_cm: Option<f64>,
 ) -> Result<BatchFbxExportResult, String> {
+    let scene_unit_cm = scene_unit_cm.unwrap_or(1.0);
+    if !scene_unit_cm.is_finite() || scene_unit_cm <= 0.0 {
+        return Err("scene_unit_cm must be a finite positive number".to_string());
+    }
     let output_dir = output_dir.trim().to_string();
     if output_dir.is_empty() {
         return Err("output_dir cannot be empty".to_string());
@@ -269,6 +274,7 @@ pub async fn unit_model_batch_export_fbx(
                 &output_name,
                 &config,
                 &mut texture_state,
+                scene_unit_cm,
             ) {
                 Ok(file) => exported.push(file),
                 Err(error) => errors.push(format!("{}: {error:#}", entry.output_name)),
@@ -292,13 +298,14 @@ fn export_single_model(
     output_name: &str,
     config: &ExportConfig,
     texture_state: &mut BatchTextureExportState,
+    scene_unit_cm: f64,
 ) -> Result<BatchFbxExportedFile> {
     let model = load_ssbh_model(root_path)?;
     let output_path = output_dir.join(format!("{output_name}.fbx"));
     let (scene, texture_count) = build_export_scene(&model, output_dir, config, texture_state)?;
     let mesh_count = scene.meshes.len();
     let vertex_count = scene.meshes.iter().map(|mesh| mesh.positions.len()).sum();
-    write_scene_fbx(&output_path, &scene, config.up_axis)?;
+    write_scene_fbx_with_units(&output_path, &scene, config.up_axis, scene_unit_cm)?;
 
     Ok(BatchFbxExportedFile {
         name: output_name.to_string(),
@@ -855,6 +862,15 @@ fn vector_data_to_vec2(data: &VectorData) -> Result<Vec<[f32; 2]>> {
 }
 
 fn write_scene_fbx(path: &Path, scene: &ExportScene, up_axis: FbxUpAxis) -> Result<()> {
+    write_scene_fbx_with_units(path, scene, up_axis, 1.0)
+}
+
+fn write_scene_fbx_with_units(
+    path: &Path,
+    scene: &ExportScene,
+    up_axis: FbxUpAxis,
+    scene_unit_cm: f64,
+) -> Result<()> {
     let mut ids = IdGenerator::new();
     let mesh_ids: Vec<MeshIds> = scene
         .meshes
@@ -898,7 +914,7 @@ fn write_scene_fbx(path: &Path, scene: &ExportScene, up_axis: FbxUpAxis) -> Resu
     // a supported target for this exporter.
     let mut writer =
         Writer::new(std::io::Cursor::new(Vec::new()), FbxVersion::V7_4).map_err(io_error)?;
-    write_header(&mut writer, up_axis, None)?;
+    write_header(&mut writer, up_axis, None, scene_unit_cm)?;
     write_definitions(&mut writer, scene, &mesh_ids, has_skin)?;
 
     writer.new_node("Objects").map_err(io_error)?;
@@ -998,7 +1014,7 @@ pub(crate) fn write_animation_only_fbx(output_path: &Path, clip: &MotionClip) ->
     };
     let mut writer =
         Writer::new(std::io::Cursor::new(Vec::new()), FbxVersion::V7_4).map_err(io_error)?;
-    write_header(&mut writer, FbxUpAxis::YUp, Some(&scene_metadata))?;
+    write_header(&mut writer, FbxUpAxis::YUp, Some(&scene_metadata), 1.0)?;
     write_motion_definitions(&mut writer, bones.len())?;
 
     writer.new_node("Objects").map_err(io_error)?;
@@ -1172,6 +1188,7 @@ fn write_header<W: Write + Seek>(
     writer: &mut Writer<W>,
     up_axis: FbxUpAxis,
     motion_metadata: Option<&MotionFbxSceneMetadata<'_>>,
+    scene_unit_cm: f64,
 ) -> Result<()> {
     writer.new_node("FBXHeaderExtension").map_err(io_error)?;
     write_i32_node(writer, "FBXHeaderVersion", 1003)?;
@@ -1216,8 +1233,8 @@ fn write_header<W: Write + Seek>(
         }
     }
     write_prop_int(writer, "OriginalUpAxisSign", 1)?;
-    write_prop_double(writer, "UnitScaleFactor", 1.0)?;
-    write_prop_double(writer, "OriginalUnitScaleFactor", 1.0)?;
+    write_prop_double(writer, "UnitScaleFactor", scene_unit_cm)?;
+    write_prop_double(writer, "OriginalUnitScaleFactor", scene_unit_cm)?;
     if let Some(metadata) = motion_metadata {
         write_prop_enum_int(writer, "TimeMode", FBX_TIME_MODE_60_FPS)?;
         write_prop_enum_int(writer, "TimeProtocol", 2)?;

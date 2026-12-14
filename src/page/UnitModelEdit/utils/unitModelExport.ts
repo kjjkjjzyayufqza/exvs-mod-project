@@ -215,6 +215,7 @@ export async function exportUnitModelsAsFbx(
   outputDir: string,
   options: {
     scaleFactor: number;
+    sceneUnitCm?: number;
     upAxis: "y_up" | "z_up";
     exportTextures: boolean;
   },
@@ -223,6 +224,7 @@ export async function exportUnitModelsAsFbx(
     outputDir,
     entries,
     scaleFactor: options.scaleFactor,
+    ...(options.sceneUnitCm === undefined ? {} : { sceneUnitCm: options.sceneUnitCm }),
     upAxis: options.upAxis,
     exportTextures: options.exportTextures,
   });

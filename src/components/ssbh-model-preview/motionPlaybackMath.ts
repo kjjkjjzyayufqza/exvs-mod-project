@@ -4,6 +4,19 @@
 
 import type { MotionClip, MotionFrameSample } from "./motionPreviewTypes";
 
+// Pin only the displayed pose. Never mutate a cached clip frame or exported motion.
+export function pinPreviewRoot(sample: MotionFrameSample, clip: MotionClip, skeleton: unknown): MotionFrameSample {
+  const bones = (skeleton as { bones?: { name: string; parent_index: number | null }[] } | null)?.bones;
+  if (!bones || bones.length !== sample.boneLocals.length) return sample;
+  const roots = bones.flatMap((bone, index) => bone.parent_index == null ? [index] : []);
+  const index = roots.find(i => bones[i].name.toUpperCase() === "GBL_RT") ?? (roots.length === 1 ? roots[0] : -1);
+  const initial = clip.frames[0]?.boneLocals[index];
+  if (!initial) return sample;
+  const boneLocals = sample.boneLocals.slice();
+  boneLocals[index] = { ...boneLocals[index], translation: initial.translation, rotation: initial.rotation };
+  return { ...sample, boneLocals };
+}
+
 export type AdvanceMotionFrameResult = {
   nextFrame: number;
   /** When true, caller should stop playback (non-loop, reached end). */

@@ -309,6 +309,8 @@ impl Drop for StagingComposeInputs {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct MotionJsonPayload<'a> {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    scene_units: Option<[f64; 2]>,
     action_name: &'a str,
     fps: u32,
     frame_count: usize,
@@ -320,6 +322,7 @@ fn write_motion_basis_json(
     path: &Path,
     clip: &MotionClip,
     action_name: &str,
+    scene_units: Option<[f64; 2]>,
 ) -> Result<(), MotionInterchangeError> {
     let mut rest_inverses = Vec::with_capacity(clip.skeleton.bones.len());
     for bone in &clip.skeleton.bones {
@@ -402,6 +405,7 @@ fn write_motion_basis_json(
     }
 
     let payload = MotionJsonPayload {
+        scene_units,
         action_name,
         fps: clip.sample_rate_hz,
         frame_count: clip.frames.len(),
@@ -428,6 +432,18 @@ fn write_motion_basis_json(
 pub fn export_complete_motion_fbx(
     request: CompleteMotionFbxExportRequest,
 ) -> Result<CompleteMotionFbxExportReport, MotionInterchangeError> {
+    export_complete_motion_fbx_with_units(request, None)
+}
+
+pub(super) fn export_complete_motion_fbx_with_units(
+    request: CompleteMotionFbxExportRequest,
+    scene_units: Option<[f64; 2]>,
+) -> Result<CompleteMotionFbxExportReport, MotionInterchangeError> {
+    if let Some(units) = scene_units {
+        if units.iter().any(|v| !v.is_finite() || !(0.0001..=100000.0).contains(v)) {
+            return Err(MotionInterchangeError::Compose("Invalid scene units".to_string()));
+        }
+    }
     let validated = validate_export_request(&request)?;
 
     let blender_override = request
@@ -454,7 +470,9 @@ pub fn export_complete_motion_fbx(
 
     let staging = StagingComposeInputs::create()?;
     // Ensure cleanup on every exit path (Drop + explicit for clarity).
-    let result = run_compose_with_staging(&validated, &clip, &blender_path, &staging, action_name);
+    let result = run_compose_with_staging(
+        &validated, &clip, &blender_path, &staging, action_name, scene_units,
+    );
     staging.cleanup();
     result
 }
@@ -465,6 +483,7 @@ fn run_compose_with_staging(
     blender_path: &Path,
     staging: &StagingComposeInputs,
     action_name: String,
+    scene_units: Option<[f64; 2]>,
 ) -> Result<CompleteMotionFbxExportReport, MotionInterchangeError> {
     crate::ssbh_fbx::write_model_fbx_no_textures(&validated.numdlb_path, &staging.model_fbx)
         .map_err(|error| {
@@ -474,11 +493,12 @@ fn run_compose_with_staging(
             ))
         })?;
 
-    write_motion_basis_json(&staging.motion_json, clip, &action_name)?;
+    write_motion_basis_json(&staging.motion_json, clip, &action_name, scene_units)?;
 
-    let script_path = match resolve_compose_script_path() {
-        Ok(path) => path,
-        Err(_) => materialize_embedded_compose_script(&staging.temp_dir)?,
+    // Older external scripts ignore sceneUnits, silently changing motion scale.
+    let script_path = match (scene_units, resolve_compose_script_path()) {
+        (None, Ok(path)) => path,
+        _ => materialize_embedded_compose_script(&staging.temp_dir)?,
     };
     let compose_output = run_blender_compose(
         blender_path,

@@ -89,7 +89,7 @@ import type {
   PreviewCollectionSourceItem,
 } from "./fhm2dMemoryPreviewTypes";
 import type { MotionClip, MotionSample, NuanmbManifest } from "./motionPreviewTypes";
-import { sampleMotionClipFrame } from "./motionPlaybackMath";
+import { pinPreviewRoot, sampleMotionClipFrame } from "./motionPlaybackMath";
 import {
   buildSceneConfigInstanceEntries,
   ensureSceneConfigSchema,
@@ -449,6 +449,8 @@ export type SsbhModelPreviewContextValue = {
   motionManifest: NuanmbManifest | null;
   motionPlaying: boolean;
   setMotionPlaying: (v: boolean) => void;
+  motionRootLocked: boolean;
+  setMotionRootLocked: (locked: boolean) => void;
   motionLoop: boolean;
   setMotionLoop: (v: boolean) => void;
   motionSpeed: number;
@@ -736,6 +738,7 @@ export function SsbhModelPreviewProvider({
     readAutoLoadAfterConvertFromStorage(),
   );
 
+  const [motionRootLocked, setMotionRootLocked] = useState(false);
   const [motionByInstanceId, setMotionByInstanceId] = useState<Record<string, InternalPreviewInstanceMotionState>>({});
   const motionByInstanceIdRef = useRef(motionByInstanceId);
   motionByInstanceIdRef.current = motionByInstanceId;
@@ -1246,9 +1249,9 @@ export function SsbhModelPreviewProvider({
   );
 
   const loadWorkspaceMotionPath = useCallback((path: string, requestId?: number) => {
-    if (assetSource.type !== "gvs" || !resolvedActivePreviewInstanceId) return;
+    if (!resolvedActivePreviewInstanceId) return;
     const key = requestId === undefined ? `path:${path.replace(/\\/g, "/").toLowerCase()}` : `request:${requestId}`;
-    if (workspaceMotionRequestRef.current === key) return;
+    if (assetSource.type === "gvs" && workspaceMotionRequestRef.current === key) return;
     workspaceMotionRequestRef.current = key;
     workspaceAutoplayByInstanceRef.current.set(resolvedActivePreviewInstanceId, path);
     loadMotionNuanmbPath(path);
@@ -2142,7 +2145,9 @@ export function SsbhModelPreviewProvider({
             ? {
                 frame: current.frame,
                 finalFrameIndex: current.clip.finalFrameIndex,
-                ...sampleMotionClipFrame(current.clip, current.frame, current.loop),
+                ...(motionRootLocked && inst.id === resolvedActivePreviewInstanceId
+                  ? pinPreviewRoot(sampleMotionClipFrame(current.clip, current.frame, current.loop), current.clip, inst.bundle.skel)
+                  : sampleMotionClipFrame(current.clip, current.frame, current.loop)),
                 elapsedMs: 0,
               }
             : null,
@@ -2151,7 +2156,7 @@ export function SsbhModelPreviewProvider({
       });
     }
     return map;
-  }, [motionByInstanceId, previewInstances, assetSource.type, workspaceMotionPaths]);
+  }, [motionByInstanceId, previewInstances, assetSource.type, workspaceMotionPaths, motionRootLocked, resolvedActivePreviewInstanceId]);
 
   useEffect(() => {
     setVisibleKeys((prev) => {
@@ -3189,6 +3194,8 @@ export function SsbhModelPreviewProvider({
       motionManifest,
       motionPlaying,
       setMotionPlaying,
+      motionRootLocked,
+      setMotionRootLocked,
       motionLoop,
       setMotionLoop,
       motionSpeed,
@@ -3336,6 +3343,7 @@ export function SsbhModelPreviewProvider({
       motionManifest,
       motionPlaying,
       setMotionPlaying,
+      motionRootLocked,
       motionLoop,
       setMotionLoop,
       motionSpeed,

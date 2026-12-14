@@ -1,0 +1,125 @@
+import { describe, expect, it, vi } from "vitest";
+import { pinPreviewRoot } from "@/components/ssbh-model-preview/motionPlaybackMath";
+import type { MotionClip, MotionFrameSample } from "@/components/ssbh-model-preview/motionPreviewTypes";
+import { classifiedPack, filterUnits, listClips, type Unit } from "./library";
+import { imageReferences } from "./images";
+import { describeParts, groupClips, suggestMounts } from "./parts";
+import { outputRoot, planTasks, sceneUnits, validName, runExport, type Plan } from "./exporter";
+import type { SsbhModelPreviewInstance } from "@/components/ssbh-model-preview/types";
+import { readManifest } from "@/page/MiscTools/components/motion-workspace/plan";
+import { buildMaterialBindings } from "./material-bindings.mjs";
+
+const io = vi.hoisted(() => {
+  const files = new Set<string>();
+  const exportFile = async (cmd: string, args: { outputDir: string; entries: { outputName: string }[]; request: { outputFbxPath: string } }) => {
+    if (cmd === "unit_model_batch_export_fbx") {
+      files.add(args.outputDir + "/" + args.entries[0].outputName + ".fbx");
+      return { totalExported: 1, errors: [] };
+    }
+    files.add(args.request.outputFbxPath);
+    return { frameCount: 60, warnings: [] };
+  };
+  return { files, exportFile, exists: vi.fn(async (path: string) => files.has(path)),
+    invoke: vi.fn(exportFile), write: vi.fn(async (_file: string, _body: string) => {}) };
+});
+vi.mock("@tauri-apps/plugin-fs", () => ({ exists: io.exists, mkdir: vi.fn(), writeTextFile: io.write }));
+vi.mock("@tauri-apps/api/core", () => ({ invoke: io.invoke }));
+
+const path = "D:/WS/003motion/unit_structure.json";
+function list(...names: string[]) {
+  return listClips({ SubFileData: names.map((name, fileIndex) => ({ fileUrl: ".\\unit\\0\\" + name + ".nuanmb", fileIndex })) }, path);
+}
+const clips = list("001hito_001aaa_001bbb_001_kamae_sht_gnd_fr", "400stick_001aaa_001bbb_001_pack00_jump_sht_gnd_fr",
+  "400stick_001aaa_001bbb_001_other_jump_sht_gnd_fr");
+const instance = (id: string, bones: string[]) => ({
+  id, displayLabel: "001aaa_001bbb_001_" + id, modlPath: id + ".numdlb",
+  bundle: { sourceKind: "disk", skelPath: id + ".nusktb", skel: { bones: bones.map(name => ({ name })) } },
+} as SsbhModelPreviewInstance);
+const parts = describeParts([instance("body_normal", ["ATH_PACK"]), instance("wep_pack00", ["GRIP"])]);
+const plan: Plan = { name: "Unit1", cm: 10, preset: "ue", groups: groupClips(parts, clips, parts[0].id), parts,
+  models: true, textures: "off", scope: "all", profiles: {}, images: [] };
+
+describe("OB unit browser", () => {
+  it("keeps the ID for shared models and combines role, series and cost with text search", () => {
+    const unit: Unit = { id: 123, name: "A", series: "First", pilot: "Fox", role: "boss", cost: 3000, model: -1, motion: 3 };
+    const rows = [unit, { ...unit, id: 321, cost: 2000 }];
+    expect(filterUnits(rows, "fox", "First", "boss", "2000")).toEqual([rows[1]]);
+    expect(filterUnits(rows, "FFFFFFFF", "", "", "")).toHaveLength(2);
+  });
+  it("follows structure paths, retains indices and separates unassigned motions", () => {
+    expect(clips[0]).toMatchObject({ label: "kamae_sht_gnd_fr", index: 0, category: "Movement/Idle" });
+    expect(clips[0].path).toContain("D:/WS/003motion/unit/0/");
+    expect(plan.groups.get(parts[1].id)).toEqual([clips[1]]);
+    expect(plan.groups.get("")).toEqual([clips[2]]);
+    expect(suggestMounts(parts[0], parts)[0]).toMatchObject({ parentBoneName: "ATH_PACK", childBoneName: "GRIP" });
+    expect(() => list("..\\..\\..\\outside")).toThrow("unsafe");
+  });
+  it("pins the preview root without changing sampled motion data", () => {
+    const frame = (x: number) => ({ boneLocals: [{ translation: [x, 1, 2], rotation: [0, 0, 0, 1], scale: [1, 1, 1] }] } as MotionFrameSample);
+    const sample = frame(7);
+    const result = pinPreviewRoot(sample, { frames: [frame(0)] } as MotionClip, { bones: [{ name: "GBL_RT", parent_index: null }] });
+    expect(result.boneLocals[0].translation[0]).toBe(0);
+    expect(sample.boneLocals[0].translation[0]).toBe(7);
+  });
+  it("classifies a new extraction without changing a shared OB reference or touching a sibling pack", () => {
+    const pack = { Magic: 10, UnkCount: 0, Fhm2dTotalCount: 1,
+      SubFileData: [{ fileIndex: 7, index: 3, fileType: ".bin", fileUrl: ".\\unit\\0\\001hito_001aaa_001bbb_001_kamae_sht_gnd_fr.nuanmb" }],
+      SubFileStructure: [{ type: "Item", fileIndex: 7 }, { type: "Item", fileIndex: 7 }] };
+    const next = classifiedPack(pack, "unit");
+    expect(next.structure.SubFileStructure).toEqual(pack.SubFileStructure);
+    expect(next.structure.SubFileData[0].fileUrl).toContain(".\\unit\\Animations\\Movement\\Idle\\");
+    expect(next.rows[0].references).toEqual([0, 1]);
+    expect(pack.SubFileData[0].fileUrl).toContain("\\0\\");
+    expect(() => classifiedPack(pack, "sibling")).toThrow("invalidPack");
+  });
+  it("deduplicates picture references and preserves signed hashes", () => {
+    const refs = imageReferences({ msVsL: -10, msVsR: -10, vsPL: 1, vsPR: 0 });
+    expect(refs.size).toBe(2);
+    expect(refs.get((-10) >>> 0)?.fields).toEqual(["msVsL", "msVsR"]);
+  });
+  it("records material semantics using the selected runtime profile", () => {
+    const entry = { material_label: "Body", shader_label: "vsngCharaBasic", textures: [{ param_id: "BaseColorMap", data: "tex" }] };
+    const binding = buildMaterialBindings({ profiles: { defaultProfileId: "nust", profiles: [
+      { id: "nust", fileName: "model.numatb", filePath: "", matl: { entries: [entry] }, textureRefs: [], resolvedNutexbPaths: [], textureResolve: [] },
+    ] }, fbxMaterialNames: { Body: "Body" }, warnings: [] });
+    expect(binding.materials[0].maps.map.reference).toBe("tex");
+  });
+});
+describe("unit export", () => {
+  it("keeps numeric scaling and FBX physical units consistent", () => {
+    for (const preset of ["exvs", "ue", "unity"] as const) {
+      const units = sceneUnits(preset, 10);
+      expect(units.sourceToScene * units.fbxUnitScaleFactor).toBe(10);
+    }
+    expect(() => sceneUnits("ue", NaN)).toThrow("calibration");
+  });
+  it("uses one classified structure for static models and animated parts", () => {
+    const tasks = planTasks(plan);
+    expect(tasks).toHaveLength(4);
+    expect(tasks[1].path).toContain("FBX/Body/Animations/Movement/Idle/");
+    expect(tasks[2].path).toContain("FBX/Equipment/Part_pack00/Models/");
+    expect(tasks.map(task => task.clip)).not.toContain(clips[2]);
+  });
+  it("rejects invalid names and never overwrites an export folder", async () => {
+    for (const name of ["CON", "C:/a", "../data", "A/B", "a.", ""]) expect(validName(name)).toBe(false);
+    io.exists.mockResolvedValueOnce(true);
+    await expect(outputRoot("D:/Output", "Unit1")).rejects.toThrow("occupied");
+  });
+  it("exports to the selected scale, writes an importable report and preserves the source clip index", async () => {
+    io.write.mockClear();
+    const result = await runExport("D:/Output", plan, new AbortController().signal, vi.fn());
+    expect(result).toMatchObject({ count: 4, status: "completed" });
+    expect(io.invoke).toHaveBeenCalledWith("unit_model_batch_export_fbx", expect.objectContaining({ scaleFactor: 10, sceneUnitCm: 1 }));
+    expect(io.invoke).toHaveBeenCalledWith("ssbh_export_complete_motion_fbx", expect.objectContaining({ sceneUnits: [10, 1] }));
+    const manifest = JSON.parse(io.write.mock.calls.find(([file]) => file.endsWith("ImportManifest.json"))![1]);
+    expect(readManifest(manifest)).toHaveLength(4);
+    expect(manifest.entries[1].sourceFileIndex).toBe(0);
+  });
+  it("stops the queue at the next boundary and reports only completed files", async () => {
+    const job = new AbortController();
+    io.files.clear();
+    io.invoke.mockImplementationOnce(async (cmd, args) => { job.abort(); return io.exportFile(cmd, args); });
+    const report = await runExport("D:/Output", plan, job.signal, vi.fn());
+    expect(report).toMatchObject({ status: "stopped", count: 1 });
+  });
+});

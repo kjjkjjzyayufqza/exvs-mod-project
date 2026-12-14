@@ -11,6 +11,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { appI18n } from "@/i18n/i18n";
 import { KeepAliveProvider } from "@/layout/KeepAliveContext";
+import { NavigationGuardProvider } from "@/layout/NavigationGuardContext";
+import { MemoryRouter } from "react-router-dom";
 import { UNIT_MODEL_EDIT_ROUTE_URL } from "./constants";
 
 vi.hoisted(() => {
@@ -58,7 +60,11 @@ vi.mock("@tauri-apps/plugin-dialog", () => ({
 import UnitModelEdit from "./page";
 
 function renderEditor() {
-  return render(<KeepAliveProvider activeMatchedUrl={UNIT_MODEL_EDIT_ROUTE_URL}><UnitModelEdit /></KeepAliveProvider>);
+  return render(<MemoryRouter initialEntries={[UNIT_MODEL_EDIT_ROUTE_URL]}>
+    <NavigationGuardProvider>
+      <KeepAliveProvider activeMatchedUrl={UNIT_MODEL_EDIT_ROUTE_URL}><UnitModelEdit /></KeepAliveProvider>
+    </NavigationGuardProvider>
+  </MemoryRouter>);
 }
 describe("EXVS2 model editor format isolation", () => {
   beforeEach(async () => {
@@ -73,6 +79,7 @@ describe("EXVS2 model editor format isolation", () => {
   it("keeps the EXVS2 structure, texture, and icon path for an EXVS2 unit root", async () => {
     const user = userEvent.setup();
     renderEditor();
+    await user.click(screen.getByRole("button", { name: "Structure & repack" }));
     const fileButton = screen.getByRole("button", { name: /file/i });
     fileButton.focus();
     await user.keyboard("{Enter}");
@@ -86,6 +93,9 @@ describe("EXVS2 model editor format isolation", () => {
   it("has no GVS entry and never dispatches GVS commands", async () => {
     const user = userEvent.setup();
     renderEditor();
+    expect(screen.getByRole("button", { name: "Preview & export" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Export unit" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Structure & repack" }));
     await user.click(screen.getByRole("button", { name: /file/i }));
     expect(screen.queryByTestId("open-gvs-character")).toBeNull();
     expect(invokeMock.mock.calls.some((call) => String(call[0]).startsWith("gvs_"))).toBe(false);

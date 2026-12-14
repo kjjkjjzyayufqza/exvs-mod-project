@@ -20,8 +20,10 @@ export type CompleteMotionFbxExportReport = {
 
 export function exportCompleteMotionFbx(
   request: CompleteMotionFbxExportRequest,
+  sceneUnits?: [number, number],
 ): Promise<CompleteMotionFbxExportReport> {
-  return invoke<CompleteMotionFbxExportReport>("ssbh_export_complete_motion_fbx", { request });
+  return invoke<CompleteMotionFbxExportReport>("ssbh_export_complete_motion_fbx",
+    sceneUnits ? { request, sceneUnits } : { request });
 }
 
 export type MotionFbxComposeJobStatus = {

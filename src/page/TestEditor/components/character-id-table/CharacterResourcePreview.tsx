@@ -1,7 +1,7 @@
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import {
   AudioLines, Box, Braces, ChevronLeft, ChevronRight, Copy, Cuboid, FilePenLine,
-  Film, SearchX, SlidersHorizontal, Sparkles, UserRound,
+  ArrowUpRight, Film, FolderOpen, SearchX, SlidersHorizontal, Sparkles, UserRound,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
@@ -14,6 +14,7 @@ import { findFhm2dNameMapping } from "@/utils/fhm2dNameMapping";
 import { int32ToHashHex } from "./assetRef";
 import { characterLabel } from "./characterCatalog";
 import type { CharacterIdTableRowRef } from "./characterIdTableSearch";
+import type { ResourceField } from "./characterResourceNavigation";
 
 const fields = [
   ["Model", Box, "text-sky-600 dark:text-sky-300"],
@@ -31,9 +32,10 @@ interface Props {
   position: number;
   onNavigate: (position: number) => void;
   onEdit: (idx: number) => void;
+  onOpen: (field: ResourceField, item: CharacterIdTableRowRef) => void;
 }
 
-export function CharacterResourcePreview({ rows, position, onNavigate, onEdit, workspaceRoot, workspaceDocument }: Props) {
+export function CharacterResourcePreview({ rows, position, onNavigate, onEdit, onOpen, workspaceRoot, workspaceDocument }: Props) {
   const { t, i18n } = useTranslation("ob-workspace");
   const item = rows[position];
   if (!item) {
@@ -104,19 +106,28 @@ export function CharacterResourcePreview({ rows, position, onNavigate, onEdit, w
             const routeId = CHARACTER_ASSET_ROUTE_BY_FIELD[key];
             const entry = row[key] ? findFhm2dNameMapping(hash, { routeId }) : null;
             const name = entry && (!entry.routeId || entry.routeId === routeId) ? entry.name : null;
-            return <div key={key} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-3 hover:bg-muted/40">
-              <div className="flex w-24 items-center gap-2 text-sm font-medium">
+            const label = t(key.toLowerCase());
+            const action = key === "Sound" ? t("openSoundFolder") : t("openResource", { label });
+            const ActionIcon = key === "Sound" ? FolderOpen : ArrowUpRight;
+            const fieldLabel = <span className="flex w-24 shrink-0 items-center gap-2 text-sm font-medium">
                 <Icon className={"size-4 shrink-0 " + color} />{t(key.toLowerCase())}
-              </div>
+              </span>;
+            return <div key={key} className="flex flex-wrap items-center gap-x-1 pr-2">
               {row[key] ? <>
-                <span className="min-w-0 flex-1 basis-28 truncate text-xs text-muted-foreground" title={name ?? undefined}>
-                  {name || t("noReference")}
-                </span>
+                <button type="button" className="group flex min-w-0 flex-1 basis-56 items-center gap-3 rounded-md px-3 py-3.5 text-left hover:bg-sky-500/10 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sky-500"
+                  title={[action, name].filter(Boolean).join(" · ")} aria-label={action} onClick={() => onOpen(key, item)}>
+                  {fieldLabel}
+                  <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground group-hover:text-foreground">
+                    {name || t("noReference")}
+                  </span>
+                  <ActionIcon className="size-4 shrink-0 text-sky-600 dark:text-sky-300" />
+                </button>
                 <button type="button" className="ml-auto inline-flex items-center gap-2 rounded px-1.5 py-1 font-mono text-xs hover:bg-accent"
                   aria-label={t("copyHash") + " " + hash} title={t("copyHash")} onClick={() => void copyHash(hash)}>
                   {hash}<Copy className="size-3.5 text-muted-foreground" />
                 </button>
-              </> : <span className="py-1 text-xs text-muted-foreground">{t("empty")}</span>}
+              </> : <div className="flex items-center gap-3 px-3 py-3.5">{fieldLabel}
+                <span className="text-xs text-muted-foreground">{t("empty")}</span></div>}
             </div>;
           })}
         </div>
