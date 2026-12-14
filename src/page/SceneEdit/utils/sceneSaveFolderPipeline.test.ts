@@ -69,7 +69,6 @@ import { buildDeletePreview, executeDelete } from "./sceneDeleteConfirm";
 import { executeSaveFolderPipeline, type SaveFolderParams } from "./sceneSaveFolderPipeline";
 import { useSceneDirtyStore } from "../store/sceneDirtyStore";
 import type { SaveStepInfo } from "../components/SaveProgressDialog";
-import type { PlanParam } from "../types/planParam";
 import type { ImportedDaeObject } from "../components/MapViewport";
 import type { PlanParam } from "../types/planParam";
 import {
