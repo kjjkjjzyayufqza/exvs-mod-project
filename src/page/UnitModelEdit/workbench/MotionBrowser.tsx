@@ -1,4 +1,5 @@
-import { memo, useMemo, useState } from "react";
+import { memo, useImperativeHandle, useLayoutEffect, useMemo, useState, type RefObject } from "react";
+import type { MotionClip } from "@/components/ssbh-model-preview/motionPreviewTypes";
 import { useTranslation } from "react-i18next";
 import { ChevronLeft, ChevronRight, Eye, EyeOff, Pause, Play, Repeat, Search, Square } from "lucide-react";
 import { useSsbhModelPreview } from "@/components/ssbh-model-preview/SsbhModelPreviewContext";
@@ -8,21 +9,37 @@ import type { Part } from "./parts";
 import type { Motion } from "./library";
 import { control } from "./UnitLibraryPanel";
 
-export function Transport() {
+export type FrameTick = (clip: MotionClip, frame: number) => void;
+
+export function Transport({ listener }: { listener: RefObject<FrameTick | null> }) {
   const p = useSsbhModelPreview();
   const { t } = useTranslation("ob-workspace", { keyPrefix: "studio" });
+  const [liveFrame, setLiveFrame] = useState(0);
+  useLayoutEffect(() => {
+    setLiveFrame(Math.floor(p.motionFrame));
+  }, [p.motionFrame, p.motionPlaying, p.motionClip]);
+  useImperativeHandle(listener, () => (clip: MotionClip, frame: number) => {
+    if (p.motionPlaying && p.motionClip === clip) setLiveFrame(Math.floor(frame));
+  }, [p.motionClip, p.motionPlaying]);
+  const frame = p.motionPlaying ? liveFrame : Math.floor(p.motionFrame);
   const end = Math.floor(p.motionClip?.finalFrameIndex ?? 0);
   const seek = (frame: number) => { p.setMotionPlaying(false); p.setMotionFrame(Math.max(0, Math.min(frame, end))); };
   return <div className="shrink-0 space-y-1.5 border-t bg-card px-3 py-2 text-xs">
     <div className="flex items-center gap-2">
-      <Button size="icon" variant="ghost" className="size-7" aria-label={t("back")} disabled={!end} onClick={() => seek(Math.ceil(p.motionFrame) - 1)}><ChevronLeft /></Button>
+      <Button size="icon" variant="ghost" className="size-7" aria-label={t("back")} disabled={!end} onClick={() => seek(frame - 1)}><ChevronLeft /></Button>
       <Button size="icon" variant="outline" className="size-8" aria-label={t(p.motionPlaying ? "pause" : "play")} disabled={!p.motionClip}
-        onClick={() => { if (!p.motionPlaying && p.motionFrame >= end) p.setMotionFrame(0); p.setMotionPlaying(!p.motionPlaying); }}>
+        onClick={() => {
+          if (p.motionPlaying) seek(frame);
+          else {
+            if (p.motionFrame >= end) p.setMotionFrame(0);
+            p.setMotionPlaying(true);
+          }
+        }}>
         {p.motionPlaying ? <Pause /> : <Play />}
       </Button>
-      <Button size="icon" variant="ghost" className="size-7" aria-label={t("next")} disabled={!end} onClick={() => seek(Math.floor(p.motionFrame) + 1)}><ChevronRight /></Button>
-      <input className="min-w-0 flex-1 accent-sky-500" type="range" aria-label={t("frame")} min={0} max={end} value={Math.floor(p.motionFrame)} disabled={!end} onChange={e => seek(Number(e.target.value))} />
-      <span className="min-w-16 text-right tabular-nums">{Math.floor(p.motionFrame)} / {end}</span>
+      <Button size="icon" variant="ghost" className="size-7" aria-label={t("next")} disabled={!end} onClick={() => seek(frame + 1)}><ChevronRight /></Button>
+      <input className="min-w-0 flex-1 accent-sky-500" type="range" aria-label={t("frame")} min={0} max={end} value={frame} disabled={!end} onChange={e => seek(Number(e.target.value))} />
+      <span className="min-w-16 text-right tabular-nums">{frame} / {end}</span>
       <Button size="icon" variant="ghost" className="size-7 aria-pressed:text-sky-500" aria-pressed={p.motionLoop} aria-label={t("loop")} onClick={() => p.setMotionLoop(!p.motionLoop)}><Repeat /></Button>
       <select className={control} aria-label={t("speed")} value={p.motionSpeed} onChange={e => p.setMotionSpeed(Number(e.target.value))}>
         {[0.25, 0.5, 1, 1.5, 2].map(speed => <option key={speed} value={speed}>{speed}×</option>)}

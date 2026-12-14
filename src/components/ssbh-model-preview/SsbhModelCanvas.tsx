@@ -109,6 +109,7 @@ import type {
   PreviewRenderStyle,
 } from "./SsbhModelPreviewContext";
 import type { ResolvedMaterialBinding } from "./meshFromSsbh";
+import { WorkbenchLighting, workbenchFragmentShader } from "./WorkbenchLighting";
 import {
   SceneTexturePool,
   buildTexturePoolKey,
@@ -472,6 +473,7 @@ type SsbhModelCanvasProps = {
   showAxesGizmo: boolean;
   showStats: boolean;
   background: string;
+  workbenchLighting?: boolean;
   ambientIntensity: number;
   directionalIntensity: number;
   directionalX: number;
@@ -512,6 +514,8 @@ type SsbhModelCanvasProps = {
   onRedoBonePose: () => void;
   motionStatesByInstanceId: ReadonlyMap<string, PreviewInstanceMotionState>;
   onMotionFrameSync: (instanceId: string, frame: number) => void;
+  /** Report the visible playhead without committing every frame to the whole editor. */
+  onMotionFrameTick?: (clip: MotionClip, frame: number) => void;
   onMotionPlaybackStop: (instanceId: string) => void;
   motionControlInstanceId: string | null;
   motionScrubbing: boolean;
@@ -956,6 +960,8 @@ function DrawMeshUnifiedPbr({
     }
   }, [byKind, slots, textureFlipY]);
   const exvsActive = previewRenderStyle === "anime" && materialDebugViewMode === "full";
+  const studio = binding?.workbench;
+  const normalBc5 = studio?.normalBc5 ?? false;
   const exvsUniforms = useMemo(() => createAnimeExvsUniforms(), [draw.key]);
   const onBeforeCompileExvs = useMemo(() => animeExvsOnBeforeCompile(exvsUniforms), [exvsUniforms]);
   const selectionUniforms = useMemo(() => createPreviewSelectionUniforms(), [draw.key]);
@@ -965,12 +971,14 @@ function DrawMeshUnifiedPbr({
   );
   const onBeforeCompileCombined = useMemo(
     () => (shader: { fragmentShader: string; uniforms: Record<string, { value: unknown }> }) => {
-      if (exvsActive) {
+      if (studio) {
+        shader.fragmentShader = workbenchFragmentShader(shader.fragmentShader, normalBc5);
+      } else if (exvsActive) {
         onBeforeCompileExvs(shader);
       }
       onBeforeCompileSelection(shader);
     },
-    [exvsActive, onBeforeCompileExvs, onBeforeCompileSelection],
+    [studio, normalBc5, exvsActive, onBeforeCompileExvs, onBeforeCompileSelection],
   );
   useFrame(() => {
     if (!exvsActive) return;
@@ -1040,6 +1048,31 @@ function DrawMeshUnifiedPbr({
   // A unit model is character geometry: the shader label decides whether it also
   // takes the additive rim pass.
   const exvsParams = exvsObjectParamsFromBinding(binding ?? null, { materialClass: "chara" });
+  if (studio) {
+    const shaderKey = `workbench-pbr-r-v1-${normalBc5}`;
+    return (
+      <DrawMeshContainer draw={draw} ignoreRaycast={ignoreRaycast} skeleton={skeleton} exvsParams={exvsParams}>
+        <meshStandardMaterial
+          key={`${shaderKey}|${materialTextureKey}`}
+          map={byKind.map}
+          normalMap={activeNormalMap}
+          normalScale={new Vector2(1, -1)}
+          roughnessMap={byKind.roughnessMap}
+          roughness={studio.roughnessScale}
+          metalnessMap={byKind.metalnessMap}
+          metalness={byKind.metalnessMap ? 1 : 0}
+          emissiveMap={byKind.emissiveMap}
+          emissive={hasEmit ? new Color(...studio.emissiveColor) : new Color(0)}
+          emissiveIntensity={studio.emissiveScale}
+          aoMap={byKind.aoMap}
+          side={DoubleSide}
+          wireframe={wireframe}
+          onBeforeCompile={onBeforeCompileCombined}
+          customProgramCacheKey={() => shaderKey}
+        />
+      </DrawMeshContainer>
+    );
+  }
   if (materialDebugViewMode === "baseColor") {
     return (
       <DrawMeshContainer
@@ -1354,6 +1387,7 @@ const Scene = memo(function Scene({
   showAxesGizmo,
   showStats,
   background,
+  workbenchLighting,
   ambientIntensity,
   directionalIntensity,
   directionalX,
@@ -1379,6 +1413,7 @@ const Scene = memo(function Scene({
   onBonePoseCommit,
   motionStatesByInstanceId,
   onMotionFrameSync,
+  onMotionFrameTick,
   onMotionPlaybackStop,
   motionControlInstanceId,
   motionScrubbing,
@@ -1828,6 +1863,7 @@ const Scene = memo(function Scene({
       phaseBones += performance.now() - bonesStart;
 
       if (instanceId === motionControlInstanceId && !hostDriven) {
+        onMotionFrameTick?.(clip, f);
         cameraCurrentFrame = currentFrame;
         cameraNextFrame = nextMotionFrame;
         cameraFactor = factor;
@@ -2252,31 +2288,33 @@ const Scene = memo(function Scene({
 
   return (
     <>
-      <color attach="background" args={[background]} />
-      <ambientLight intensity={ambientIntensity} />
-      <hemisphereLight
-        args={
-          previewRenderStyle === "anime"
-            ? ["#b8c8e8", "#101820", 0.32]
-            : ["#dbeafe", "#111827", 0.26]
-        }
-      />
-      <directionalLight
-        color={
-          previewRenderStyle === "anime"
-            ? "#fff4ea"
-            : previewRenderStyle === "exvs2"
-              ? "#eef4ff"
-              : "#ffffff"
-        }
-        position={[primaryDirectionalPosition.x, primaryDirectionalPosition.y, primaryDirectionalPosition.z]}
-        intensity={keyLightIntensity}
-      />
-      <directionalLight
-        color={previewRenderStyle === "anime" ? "#9eb6d4" : "#ffffff"}
-        position={fillLightPosition}
-        intensity={fillLightIntensity}
-      />
+      {workbenchLighting ? <WorkbenchLighting /> : <>
+        <color attach="background" args={[background]} />
+        <ambientLight intensity={ambientIntensity} />
+        <hemisphereLight
+          args={
+            previewRenderStyle === "anime"
+              ? ["#b8c8e8", "#101820", 0.32]
+              : ["#dbeafe", "#111827", 0.26]
+          }
+        />
+        <directionalLight
+          color={
+            previewRenderStyle === "anime"
+              ? "#fff4ea"
+              : previewRenderStyle === "exvs2"
+                ? "#eef4ff"
+                : "#ffffff"
+          }
+          position={[primaryDirectionalPosition.x, primaryDirectionalPosition.y, primaryDirectionalPosition.z]}
+          intensity={keyLightIntensity}
+        />
+        <directionalLight
+          color={previewRenderStyle === "anime" ? "#9eb6d4" : "#ffffff"}
+          position={fillLightPosition}
+          intensity={fillLightIntensity}
+        />
+      </>}
 
       <group ref={modelRootRef}>
         {visibleInstances.map((inst, i) => {

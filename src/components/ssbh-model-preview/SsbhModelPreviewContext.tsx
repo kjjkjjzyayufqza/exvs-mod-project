@@ -540,6 +540,7 @@ type InternalPreviewInstanceMotionState = {
   sampling: boolean;
   sampleError: string | null;
   reloadNonce: number;
+  autoplayOnLoad: boolean;
   attemptedManifestPath: string | null;
   attemptedClipKey: string | null;
 };
@@ -559,8 +560,51 @@ function createDefaultMotionState(): InternalPreviewInstanceMotionState {
     sampling: false,
     sampleError: null,
     reloadNonce: 0,
+    autoplayOnLoad: false,
     attemptedManifestPath: null,
     attemptedClipKey: null,
+  };
+}
+
+function selectMotion(
+  current: InternalPreviewInstanceMotionState,
+  path: string | null,
+  nuanmbPaths = current.nuanmbPaths,
+  autoplay = false,
+): InternalPreviewInstanceMotionState {
+  if (autoplay && path === current.selectedNuanmbPath) {
+    // The second click must not orphan the pending request or clear its play intent.
+    if (current.sampling && current.attemptedClipKey) {
+      return current.autoplayOnLoad ? current : { ...current, autoplayOnLoad: true };
+    }
+    const { clip } = current;
+    if (clip && !current.sampleError) {
+      return {
+        ...current,
+        // The GPU playhead can be mid-clip while the last committed frame is
+        // still zero. Give the replay a fresh identity, sharing the sampled data.
+        clip: { ...clip },
+        poseEnabled: true,
+        playing: true,
+        frame: 0,
+        sample: clip.frames.length ? {
+          frame: 0,
+          finalFrameIndex: clip.finalFrameIndex,
+          ...sampleMotionClipFrame(clip, 0, current.loop),
+          elapsedMs: 0,
+        } : null,
+      };
+    }
+  }
+  // Sampling, request keys and autoplay belong to one selection.
+  return {
+    ...createDefaultMotionState(),
+    nuanmbPaths,
+    selectedNuanmbPath: path,
+    loop: current.loop,
+    speed: current.speed,
+    reloadNonce: current.reloadNonce + 1,
+    autoplayOnLoad: autoplay,
   };
 }
 
@@ -619,7 +663,6 @@ export function SsbhModelPreviewProvider({
   const workspaceLoadRef = useRef<{ key: string; task: Promise<void> } | null>(null);
   const workspaceMotionRequestRef = useRef<string | null>(null);
   const workspaceInspectionRequestRef = useRef<string | null>(null);
-  const workspaceAutoplayByInstanceRef = useRef(new Map<string, string>());
   const [workspaceMotionPaths, setWorkspaceMotionPaths] = useState<string[]>([]);
   const [workspaceControlsBusy, setWorkspaceControlsBusy] = useState(false);
   const [selectionOutlineEnabled, setSelectionOutlineEnabled] = useState(false);
@@ -976,7 +1019,6 @@ export function SsbhModelPreviewProvider({
   }, []);
 
   const clearAllMotion = useCallback(() => {
-    workspaceAutoplayByInstanceRef.current.clear();
     setMotionByInstanceId((prev) => {
       const next: Record<string, InternalPreviewInstanceMotionState> = {};
       for (const key of Object.keys(prev)) {
@@ -1002,7 +1044,7 @@ export function SsbhModelPreviewProvider({
   const resetMotionPoseForInstance = useCallback((instanceId: string) => {
     setMotionByInstanceId((prev) => {
       const current = prev[instanceId] ?? createDefaultMotionState();
-      if (!current.poseEnabled && !current.playing && current.frame === 0) {
+      if (!current.poseEnabled && !current.playing && !current.autoplayOnLoad && current.frame === 0) {
         return prev;
       }
       return {
@@ -1011,6 +1053,7 @@ export function SsbhModelPreviewProvider({
           ...current,
           poseEnabled: false,
           playing: false,
+          autoplayOnLoad: false,
           frame: 0,
         },
       };
@@ -1097,15 +1140,8 @@ export function SsbhModelPreviewProvider({
       return {
         ...prev,
         [instanceId]: {
-          ...current,
-          clip: null,
-          sample: null,
-          frame: 0,
-          playing: false,
-          sampleError: null,
-          attemptedManifestPath: null,
-          attemptedClipKey: null,
-          reloadNonce: current.reloadNonce + 1,
+          ...selectMotion(current, current.selectedNuanmbPath),
+          poseEnabled: current.poseEnabled,
         },
       };
     });
@@ -1186,23 +1222,13 @@ export function SsbhModelPreviewProvider({
     setSelectionOutlineEnabled(false);
     setMotionByInstanceId((prev) => ({
       ...prev,
-      [activeId]: {
-        ...(prev[activeId] ?? createDefaultMotionState()),
-        nuanmbPaths: [selected],
-        selectedNuanmbPath: selected,
-        poseEnabled: false,
-        frame: 0,
-        playing: false,
-        clip: null,
-        sample: null,
-        sampleError: null,
-        attemptedManifestPath: null,
-        attemptedClipKey: null,
-      },
+      [activeId]: selectMotion(
+        prev[activeId] ?? createDefaultMotionState(), selected, [selected],
+      ),
     }));
   }, [resolvedActivePreviewInstanceId, root]);
 
-  const loadMotionNuanmbPathForInstance = useCallback((instanceId: string, path: string) => {
+  const loadMotionNuanmbPathForInstance = useCallback((instanceId: string, path: string, autoplay = false) => {
     const id = instanceId.trim();
     const nuanmbPath = path.trim();
     if (!id) {
@@ -1217,22 +1243,8 @@ export function SsbhModelPreviewProvider({
       const nuanmbPaths = current.nuanmbPaths.includes(nuanmbPath)
         ? current.nuanmbPaths
         : [...current.nuanmbPaths, nuanmbPath];
-      return {
-        ...prev,
-        [id]: {
-          ...current,
-          nuanmbPaths,
-          selectedNuanmbPath: nuanmbPath,
-          poseEnabled: false,
-          frame: 0,
-          playing: false,
-          clip: null,
-          sample: null,
-          sampleError: null,
-          attemptedManifestPath: null,
-          attemptedClipKey: null,
-        },
-      };
+      const next = selectMotion(current, nuanmbPath, nuanmbPaths, autoplay);
+      return next === current ? prev : { ...prev, [id]: next };
     });
   }, []);
 
@@ -1253,9 +1265,9 @@ export function SsbhModelPreviewProvider({
     const key = requestId === undefined ? `path:${path.replace(/\\/g, "/").toLowerCase()}` : `request:${requestId}`;
     if (assetSource.type === "gvs" && workspaceMotionRequestRef.current === key) return;
     workspaceMotionRequestRef.current = key;
-    workspaceAutoplayByInstanceRef.current.set(resolvedActivePreviewInstanceId, path);
-    loadMotionNuanmbPath(path);
-  }, [assetSource.type, resolvedActivePreviewInstanceId, loadMotionNuanmbPath]);
+    motionBundleInstanceIdsRef.current = null;
+    loadMotionNuanmbPathForInstance(resolvedActivePreviewInstanceId, path, true);
+  }, [assetSource.type, resolvedActivePreviewInstanceId, loadMotionNuanmbPathForInstance]);
 
   const playMotionBundle = useCallback(
     async (plan: import("./attachmentTemplateTypes").MotionPlayPlan) => {
@@ -1475,19 +1487,9 @@ export function SsbhModelPreviewProvider({
         motionBundleInstanceIdsRef.current = null;
         setMotionByInstanceId((prev) => ({
           ...prev,
-          [activeId]: {
-            ...(prev[activeId] ?? createDefaultMotionState()),
-            nuanmbPaths: listedFromStructure,
-            selectedNuanmbPath: listedFromStructure[0] ?? null,
-            poseEnabled: false,
-            frame: 0,
-            playing: false,
-            clip: null,
-            sample: null,
-            sampleError: null,
-            attemptedManifestPath: null,
-            attemptedClipKey: null,
-          },
+          [activeId]: selectMotion(
+            prev[activeId] ?? createDefaultMotionState(), listedFromStructure[0] ?? null, listedFromStructure,
+          ),
         }));
         return;
       }
@@ -1505,19 +1507,9 @@ export function SsbhModelPreviewProvider({
     motionBundleInstanceIdsRef.current = null;
     setMotionByInstanceId((prev) => ({
       ...prev,
-      [activeId]: {
-        ...(prev[activeId] ?? createDefaultMotionState()),
-        nuanmbPaths: listed,
-        selectedNuanmbPath: listed[0] ?? null,
-        poseEnabled: false,
-        frame: 0,
-        playing: false,
-        clip: null,
-        sample: null,
-        sampleError: null,
-        attemptedManifestPath: null,
-        attemptedClipKey: null,
-      },
+      [activeId]: selectMotion(
+        prev[activeId] ?? createDefaultMotionState(), listed[0] ?? null, listed,
+      ),
     }));
   }, [modelIdByInstanceIdState, playMotionBundle, resolvedActivePreviewInstanceId, root]);
 
@@ -1850,6 +1842,8 @@ export function SsbhModelPreviewProvider({
               clip: null,
               sample: null,
               attemptedClipKey: null,
+              sampling: false,
+              autoplayOnLoad: false,
               sampleError: message,
             },
           };
@@ -1895,8 +1889,6 @@ export function SsbhModelPreviewProvider({
               },
             }),
           );
-          const autoplay = workspaceAutoplayByInstanceRef.current.get(inst.id) === selectedPath;
-          if (autoplay) workspaceAutoplayByInstanceRef.current.delete(inst.id);
           setMotionByInstanceId((prev) => {
             const p = prev[inst.id];
             if (
@@ -1911,7 +1903,8 @@ export function SsbhModelPreviewProvider({
               [inst.id]: {
                 ...p,
                 poseEnabled: true,
-                playing: autoplay ? true : p.playing,
+                playing: p.autoplayOnLoad || p.playing,
+                autoplayOnLoad: false,
                 clip,
                 sample:
                   clip.frames.length > 0
@@ -1928,7 +1921,6 @@ export function SsbhModelPreviewProvider({
           });
         } catch (e) {
           const message = String(e);
-          if (workspaceAutoplayByInstanceRef.current.get(inst.id) === selectedPath) workspaceAutoplayByInstanceRef.current.delete(inst.id);
           setMotionByInstanceId((prev) => {
             const p = prev[inst.id];
             if (
@@ -1947,6 +1939,7 @@ export function SsbhModelPreviewProvider({
                 clip: null,
                 sample: null,
                 sampling: false,
+                autoplayOnLoad: false,
                 sampleError: message,
               },
             };
@@ -1997,27 +1990,11 @@ export function SsbhModelPreviewProvider({
     const instanceId = resolvedActivePreviewInstanceId;
     if (!instanceId) return;
     runWorkspaceSelection(() => {
-    if (activePreviewInstanceIdRef.current !== instanceId) return;
-    workspaceAutoplayByInstanceRef.current.delete(instanceId);
-    setMotionByInstanceId((prev) => {
-      const current = prev[instanceId] ?? createDefaultMotionState();
-      return {
-        ...prev,
-        [instanceId]: {
-          ...current,
-          selectedNuanmbPath: path,
-          poseEnabled: false,
-          frame: 0,
-          playing: false,
-          clip: null,
-          sample: null,
-          manifest: null,
-          sampleError: null,
-          attemptedManifestPath: null,
-          attemptedClipKey: null,
-        },
-      };
-    });
+      if (activePreviewInstanceIdRef.current !== instanceId) return;
+      setMotionByInstanceId((prev) => {
+        const current = prev[instanceId] ?? createDefaultMotionState();
+        return { ...prev, [instanceId]: selectMotion(current, path) };
+      });
     });
   }, [resolvedActivePreviewInstanceId, runWorkspaceSelection]);
 
@@ -2029,20 +2006,9 @@ export function SsbhModelPreviewProvider({
       const current = prev[instanceId] ?? createDefaultMotionState();
       return {
         ...prev,
-        [instanceId]: {
-          ...current,
-          nuanmbPaths: registerMotionNuanmbPath(current.nuanmbPaths, selectedPath),
-          selectedNuanmbPath: selectedPath,
-          poseEnabled: false,
-          frame: 0,
-          playing: false,
-          clip: null,
-          sample: null,
-          manifest: null,
-          sampleError: null,
-          attemptedManifestPath: null,
-          attemptedClipKey: null,
-        },
+        [instanceId]: selectMotion(
+          current, selectedPath, registerMotionNuanmbPath(current.nuanmbPaths, selectedPath),
+        ),
       };
     });
   }, [resolvedActivePreviewInstanceId]);
@@ -2119,7 +2085,6 @@ export function SsbhModelPreviewProvider({
     if (!instanceId) return;
     runWorkspaceSelection(() => {
       if (activePreviewInstanceIdRef.current !== instanceId) return;
-      workspaceAutoplayByInstanceRef.current.delete(instanceId);
       clearMotionForInstance(instanceId);
     });
   }, [clearMotionForInstance, resolvedActivePreviewInstanceId, runWorkspaceSelection]);

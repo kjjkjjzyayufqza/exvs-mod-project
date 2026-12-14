@@ -745,6 +745,8 @@ function UnitModelEditWorkspace({
           {studio.banner}
           <div className="relative min-h-0 flex-1">
             <SsbhModelPreviewViewport embedded={studio.active} showTimeline={!studio.active}
+              workbenchMaterials={studio.materials}
+              onMotionFrameTick={studio.active ? studio.onFrameTick : undefined}
               hostHiddenPreviewInstanceIds={studio.active ? studio.hidden : undefined} />
           </div>
           {studio.transport}

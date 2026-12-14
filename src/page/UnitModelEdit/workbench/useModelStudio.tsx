@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Box, Boxes, Download, FolderOpen, Images, PanelsTopLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -6,8 +6,9 @@ import { useSsbhModelPreview } from "@/components/ssbh-model-preview/SsbhModelPr
 import { describeParts, groupClips, suggestMounts, type Part } from "./parts";
 import { useUnitLibrary, type UnitLink } from "./useUnitLibrary";
 import { UnitLibraryPanel, accent, control } from "./UnitLibraryPanel";
-import { MotionBrowser, Transport } from "./MotionBrowser";
+import { MotionBrowser, Transport, type FrameTick } from "./MotionBrowser";
 import { ExportDialog } from "./ExportDialog";
+import { useWorkbenchMaterials } from "./useWorkbenchMaterials";
 
 type Props = {
   root: string | null; link?: UnitLink; foreground: boolean; common: boolean; busy: boolean; editing: boolean;
@@ -19,6 +20,9 @@ export function useModelStudio({ root, foreground, link, common, busy, editing, 
   const [browse, setBrowse] = useState(true);
   const [dialog, setDialog] = useState<"3d" | "2d">();
   const active = browse && !common;
+  const materials = useWorkbenchMaterials(active ? p.drawMaterialBindingsByDrawKey : undefined);
+  const listener = useRef<FrameTick | null>(null);
+  const onFrameTick = useCallback<FrameTick>((clip, frame) => listener.current?.(clip, frame), []);
   const blocked = busy || p.loading || editing;
   const libraryState = useUnitLibrary(foreground, root, link, load, blocked);
   const { loaded, loading } = libraryState;
@@ -61,7 +65,7 @@ export function useModelStudio({ root, foreground, link, common, busy, editing, 
   };
   const canExport = Boolean(root && parts.length && !loading && !blocked && !p.loadError && !common);
   return {
-    active, hidden, loading,
+    active, hidden, loading, materials, onFrameTick,
     header: <div className="flex min-w-0 shrink-0 items-center gap-2 overflow-x-auto border-b bg-card px-3 py-2">
       <div className="flex shrink-0 rounded-md bg-muted p-1">
         {([true, false] as const).map(mode => <button key={String(mode)} aria-pressed={active === mode}
@@ -91,7 +95,7 @@ export function useModelStudio({ root, foreground, link, common, busy, editing, 
       <button className="ml-auto shrink-0 text-sky-600 dark:text-sky-300" onClick={() => void p.pickMotionNuanmbFile()}
         disabled={!chosen || p.loading}>{t("openClip")}</button>
     </div>,
-    transport: active && <Transport />,
+    transport: active && <Transport listener={listener} />,
     motions: <MotionBrowser parts={parts} active={chosen ?? body} groups={groups} hidden={hidden} onSelect={selectPart}
       toggle={id => setShown(prev => { const next = new Set(prev); if (!next.delete(id)) next.add(id); return next; })}
       mounts={mounts.length} attach={attach} />,
