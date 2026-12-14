@@ -16,6 +16,7 @@ use crate::format::unit_model_control_repair::{self, ControlNameRepairPreview, C
 use crate::format::vernier_table::{
     list_vernier_table_files, load_vernier_table, prepare_vernier_table_save,
 };
+#[cfg(target_os = "windows")]
 use encoding_rs::GBK;
 use notify::{Config, Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use serde::{Deserialize, Serialize};
