@@ -15,6 +15,7 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser()
     parser.add_argument("--input-fbx", required=True)
     parser.add_argument("--output-fbx", required=True)
+    parser.add_argument("--workbench", action="store_true")
     return parser.parse_args(sys.argv[separator_index + 1 :])
 
 
@@ -40,7 +41,20 @@ def frame_scene_to_imported_action() -> None:
 def main() -> None:
     args = parse_args()
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    bpy.ops.import_scene.fbx(filepath=args.input_fbx)
+    if not args.workbench:
+        bpy.ops.import_scene.fbx(filepath=args.input_fbx)
+    elif "fbx_import" in dir(bpy.ops.wm):
+        bpy.ops.wm.fbx_import(filepath=args.input_fbx)
+    else:
+        bpy.ops.import_scene.fbx(filepath=args.input_fbx, use_image_search=False)
+        # The legacy importer connects coincident bones and suppresses
+        # location keys on them. Match the workbench preview fallback.
+        armature, = [obj for obj in bpy.context.scene.objects if obj.type == "ARMATURE"]
+        bpy.context.view_layer.objects.active = armature
+        bpy.ops.object.mode_set(mode="EDIT")
+        for bone in armature.data.edit_bones:
+            bone.use_connect = False
+        bpy.ops.object.mode_set(mode="OBJECT")
     frame_scene_to_imported_action()
     bpy.ops.export_scene.fbx(
         filepath=args.output_fbx,

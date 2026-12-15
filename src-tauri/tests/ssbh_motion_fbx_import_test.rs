@@ -227,10 +227,15 @@ fn import_with_template_preserves_non_transform_groups() {
     assert_eq!(report.preserved_non_transform_group_count, 1);
 
     let written = AnimData::from_file(&output_path).unwrap();
-    assert!(written
+    let visibility = written
         .groups
         .iter()
-        .any(|group| group.group_type == GroupType::Visibility));
+        .find(|group| group.group_type == GroupType::Visibility)
+        .expect("visibility group");
+    assert_eq!(
+        visibility.nodes[0].tracks[0].values,
+        TrackValues::Boolean(vec![true, false, true])
+    );
 }
 
 #[test]
@@ -326,8 +331,18 @@ fn real_nuanmb_round_trips_through_manifest_free_import() {
 #[test]
 #[ignore = "requires real data env vars and a local Blender 5.1 install"]
 fn blender_roundtrip_reimports_complete_motion_fbx() {
+    blender_roundtrip_with_units(None);
+}
+
+#[test]
+#[ignore = "requires real data env vars and a local Blender install"]
+fn blender_roundtrip_reimports_calibrated_motion_fbx() {
+    blender_roundtrip_with_units(Some([10.0, 1.0]));
+}
+
+fn blender_roundtrip_with_units(units: Option<[f64; 2]>) {
     use app_lib::ssbh_motion_interchange::{
-        export_complete_motion_fbx, resolve_blender_51_executable, CompleteMotionFbxExportRequest,
+        resolve_blender_51_executable, ssbh_export_complete_motion_fbx, CompleteMotionFbxExportRequest,
     };
 
     let directory = tempfile::tempdir().unwrap();
@@ -348,15 +363,34 @@ fn blender_roundtrip_reimports_complete_motion_fbx() {
     let numdlb_path = std::env::var("SSBH_MOTION_REAL_NUMDLB").unwrap();
 
     let complete_fbx = directory.path().join("complete.fbx");
-    export_complete_motion_fbx(CompleteMotionFbxExportRequest {
+    let request = CompleteMotionFbxExportRequest {
         nuanmb_path: nuanmb_path.to_string_lossy().to_string(),
         nusktb_path: nusktb_path.to_string_lossy().to_string(),
         numdlb_path: numdlb_path.clone(),
         output_fbx_path: complete_fbx.to_string_lossy().to_string(),
         blender_path: None,
         action_name: Some("roundtrip_action".to_string()),
-    })
-    .unwrap();
+    };
+    tauri::async_runtime::block_on(ssbh_export_complete_motion_fbx(request, units, None)).unwrap();
+
+    if units.is_some() {
+        use app_lib::ssbh_motion_interchange::ssbh_export_blender_preview;
+        let root = directory.path();
+        std::fs::create_dir(root.join("FBX")).unwrap();
+        std::fs::copy(&complete_fbx, root.join("FBX/body.fbx")).unwrap();
+        let build = || {
+            tauri::async_runtime::block_on(ssbh_export_blender_preview(
+                root.to_string_lossy().into_owned(),
+                serde_json::json!({"body": "FBX/body.fbx", "mounts": []}),
+                None,
+            ))
+        };
+        build().unwrap();
+        let preview = std::fs::read(root.join("Preview.blend")).unwrap();
+        assert!(!preview.is_empty());
+        assert!(build().is_err(), "must not replace an existing preview");
+        assert_eq!(preview, std::fs::read(root.join("Preview.blend")).unwrap());
+    }
 
     // Simulated modder edit: open + default re-export in Blender.
     let blender = resolve_blender_51_executable(None).unwrap();
@@ -366,6 +400,8 @@ fn blender_roundtrip_reimports_complete_motion_fbx() {
     let reexported_fbx = directory.path().join("reexported.fbx");
     let output = std::process::Command::new(&blender)
         .arg("-b")
+        .arg("--factory-startup")
+        .arg("--disable-autoexec")
         .arg("-P")
         .arg(&script)
         .arg("--")
@@ -373,6 +409,7 @@ fn blender_roundtrip_reimports_complete_motion_fbx() {
         .arg(&complete_fbx)
         .arg("--output-fbx")
         .arg(&reexported_fbx)
+        .args(units.map(|_| "--workbench"))
         .output()
         .unwrap();
     assert!(
