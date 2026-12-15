@@ -3,18 +3,21 @@ import { useTranslation } from "react-i18next";
 import { Box, Boxes, Download, FolderOpen, Images, PanelsTopLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useSsbhModelPreview } from "@/components/ssbh-model-preview/SsbhModelPreviewContext";
-import { describeParts, groupClips, suggestMounts, type Part } from "./parts";
+import type { Part } from "./parts";
+import { useRecognition, type ModelSource } from "./useRecognition";
+import { useLinkedPreview } from "./useLinkedPreview";
+import { LinkPanel } from "./LinkPanel";
 import { useUnitLibrary, type UnitLink } from "./useUnitLibrary";
 import { UnitLibraryPanel, accent, control } from "./UnitLibraryPanel";
 import { MotionBrowser, Transport, type FrameTick } from "./MotionBrowser";
 import { ExportDialog } from "./ExportDialog";
 import { useWorkbenchMaterials } from "./useWorkbenchMaterials";
 
-type Props = {
+type Props = ModelSource & {
   root: string | null; link?: UnitLink; foreground: boolean; common: boolean; busy: boolean; editing: boolean;
   load: (root: string) => Promise<void>; pickFolder: () => void; onWorkspace: () => void;
 };
-export function useModelStudio({ root, foreground, link, common, busy, editing, load, pickFolder, onWorkspace }: Props) {
+export function useModelStudio({ structureJson, structurePath, structureModelNames, root, foreground, link, common, busy, editing, load, pickFolder, onWorkspace }: Props) {
   const p = useSsbhModelPreview();
   const { t } = useTranslation("ob-workspace", { keyPrefix: "studio" });
   const [browse, setBrowse] = useState(true);
@@ -26,46 +29,43 @@ export function useModelStudio({ root, foreground, link, common, busy, editing, 
   const blocked = busy || p.loading || editing;
   const libraryState = useUnitLibrary(foreground, root, link, load, blocked);
   const { loaded, loading } = libraryState;
-  const parts = useMemo(() => describeParts(p.previewInstances), [p.previewInstances]);
-  const bodies = useMemo(() => parts.filter(part => part.body), [parts]);
-  const [form, setForm] = useState("");
-  const body = bodies.find(part => part.id === form) ?? bodies[0];
+  const source = useMemo(() => ({ structureJson, structurePath, structureModelNames }),
+    [structureJson, structurePath, structureModelNames]);
+  const { parts, forms, groups, scanning } = useRecognition(p.previewInstances, source, loaded?.unit.id, loaded?.clips);
+  const [selected, setSelected] = useState("");
+  const form = forms.find(f => f.id === selected) ?? forms[0];
+  const body = form?.body;
   const chosen = parts.find(part => part.id === p.activePreviewInstanceId);
-  const mounts = useMemo(() => body ? suggestMounts(body, parts) : [], [body, parts]);
-  const [shown, setShown] = useState<Set<string>>(new Set());
-  const hidden = useMemo(() => new Set(parts.filter(part => !shown.has(part.id)).map(p => p.id)), [shown, parts]);
-  const groups = useMemo(() => groupClips(parts, loaded?.clips ?? [], body?.id), [parts, loaded?.clips, body?.id]);
+  const state = active && body ? p.motionStatesByInstanceId.get(body.id) : undefined;
+  const linked = useLinkedPreview(form, parts, groups, state, p.modelAttachments, p.activePreviewInstanceId);
+  const { hidden, attachments, update } = linked;
   useEffect(() => { if (link) setBrowse(true); }, [link]);
+  useEffect(() => { setSelected(""); }, [root]);
+  const currentBody = useRef<string | undefined>(undefined);
   useEffect(() => {
-    setForm("");
-    setShown(new Set(bodies.slice(0, 1).map(part => part.id)));
-  }, [bodies]);
-  useEffect(() => {
-    if (active && body && !p.loading && !chosen) p.setActivePreviewInstanceId(body.id);
+    if (!active || !body || p.loading) { currentBody.current = undefined; return; }
+    if (currentBody.current === body.id && chosen) return;
+    currentBody.current = body.id;
+    if (chosen?.id !== body.id) p.setActivePreviewInstanceId(body.id);
   }, [active, body, chosen, p.loading, p.setActivePreviewInstanceId]);
-  const selectPart = (part: Part) => {
-    if (part.body) setForm(part.id);
-    setShown(prev => {
-      const next = new Set(prev);
-      if (part.body) for (const other of bodies) next.delete(other.id);
-      next.add(part.id);
-      return next;
-    });
-    p.setActivePreviewInstanceId(part.id);
+  const selectPart = (part: Part, id?: string) => {
+    if (chosen && chosen.id !== part.id) p.clearMotion();
+    if (part.body) {
+      const target = id ?? (part === body ? form?.id : forms.find(f => f.body === part)?.id);
+      if (target) setSelected(target);
+      currentBody.current = part.id;
+    }
+    if (hidden.has(part.id) && (!part.body || body === part)) update(part.id, { visible: true });
+    if (chosen?.id !== part.id) p.setActivePreviewInstanceId(part.id);
   };
-  const attach = () => {
-    const available = mounts.filter(m => !p.modelAttachments.some(existing =>
-      existing.childInstanceId === m.childInstanceId ||
-      (existing.parentInstanceId === m.parentInstanceId && existing.parentBoneName === m.parentBoneName)));
-    const unique = available.filter(m => available.filter(other => other.parentBoneName === m.parentBoneName).length === 1);
-    p.setModelAttachments([...p.modelAttachments, ...unique]);
-    setShown(prev => new Set([...prev, ...p.modelAttachments.filter(a => a.parentInstanceId === body?.id).map(a => a.childInstanceId),
-      ...unique.map(a => a.childInstanceId)]));
-    p.requestCameraFit();
+  const toggle = (id: string) => {
+    const part = parts.find(p => p.id === id);
+    if (part?.body && part !== body) selectPart(part);
+    else update(id, { visible: hidden.has(id) });
   };
   const canExport = Boolean(root && parts.length && !loading && !blocked && !p.loadError && !common);
   return {
-    active, hidden, loading, materials, onFrameTick,
+    active, hidden, attachments, loading, materials, onFrameTick,
     header: <div className="flex min-w-0 shrink-0 items-center gap-2 overflow-x-auto border-b bg-card px-3 py-2">
       <div className="flex shrink-0 rounded-md bg-muted p-1">
         {([true, false] as const).map(mode => <button key={String(mode)} aria-pressed={active === mode}
@@ -81,24 +81,29 @@ export function useModelStudio({ root, foreground, link, common, busy, editing, 
       {active && <Button variant="outline" size="sm" disabled={loading || blocked} onClick={pickFolder}><FolderOpen />{t("open")}</Button>}
       {!common && <>
         <Button size="sm" variant="outline" disabled={!canExport} onClick={() => setDialog("2d")}><Images />{t("images")}</Button>
-        <Button size="sm" className={accent} disabled={!canExport} onClick={() => setDialog("3d")}><Download />{t("export")}</Button>
+        <Button size="sm" className={accent} disabled={!canExport || scanning} onClick={() => setDialog("3d")}><Download />{t("export")}</Button>
       </>}
     </div>,
     library: <UnitLibraryPanel state={libraryState} blocked={blocked} onWorkspace={onWorkspace} />,
     banner: active && <div className="flex shrink-0 items-center gap-3 border-b bg-muted/20 px-3 py-2 text-xs">
       <Box className="size-4 shrink-0 text-sky-500" />
-      {body && <select aria-label={t("form")} className={control} value={body.id} onChange={e => {
-        const part = bodies.find(part => part.id === e.target.value);
-        if (part) selectPart(part);
-      }}>{bodies.map(part => <option key={part.id} value={part.id}>{t("form")} · {part.name}</option>)}</select>}
+      {form && <select aria-label={t("form")} className={control} value={form.id} onChange={e => {
+        const next = forms.find(f => f.id === e.target.value);
+        if (next) selectPart(next.body, next.id);
+      }}>{forms.map(f => <option key={f.id} value={f.id}>{t("form")} · {f.name}</option>)}</select>}
       <span className="truncate text-muted-foreground">{parts.length ? t("stats", { parts: parts.length, motions: loaded?.clips.length ?? 0 }) : t("pick")}</span>
+      {scanning ? <span role="status">{t("scanning")}</span> :
+        linked.failures.length ? <span role="alert" className="text-amber-500">{t("linkFailed")}</span> :
+        linked.pending ? <span role="status">{t("loading")}</span> :
+        attachments.some(a => a.companion) && <span className="truncate text-sky-500">
+          {t("response")} · {linked.rows.filter(r => r.active && r.companion).map(r => r.part.name).join(" / ")}
+        </span>}
       <button className="ml-auto shrink-0 text-sky-600 dark:text-sky-300" onClick={() => void p.pickMotionNuanmbFile()}
         disabled={!chosen || p.loading}>{t("openClip")}</button>
     </div>,
     transport: active && <Transport listener={listener} />,
-    motions: <MotionBrowser parts={parts} active={chosen ?? body} groups={groups} hidden={hidden} onSelect={selectPart}
-      toggle={id => setShown(prev => { const next = new Set(prev); if (!next.delete(id)) next.add(id); return next; })}
-      mounts={mounts.length} attach={attach} />,
+    motions: <MotionBrowser key={form?.id} parts={parts} active={chosen ?? body} groups={groups} hidden={hidden}
+      onSelect={selectPart} toggle={toggle} panel={form && <LinkPanel form={form} preview={linked} />} />,
     dialog: dialog && root && <ExportDialog root={root} imagesOnly={dialog === "2d"} state={libraryState}
       parts={parts} groups={groups} close={() => setDialog(undefined)} />,
   };

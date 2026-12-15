@@ -27,7 +27,7 @@ function Browser() {
       warnings: [], sourceKind: "disk",
     }])}>Load</button>
     <MotionBrowser parts={parts} active={active} groups={new Map([[active?.id ?? "", clips]])}
-      hidden={new Set()} toggle={vi.fn()} onSelect={vi.fn()} mounts={0} attach={vi.fn()} />
+      hidden={new Set()} toggle={vi.fn()} onSelect={vi.fn()} />
     <Transport listener={listener} />
     <button onClick={() => p.motionClip && listener.current?.(p.motionClip, 17.5)}>Tick</button>
     <output data-testid="state">{[p.motionSelectedNuanmbPath, p.motionSampling, p.motionPlaying, p.motionFrame].join("|")}</output>

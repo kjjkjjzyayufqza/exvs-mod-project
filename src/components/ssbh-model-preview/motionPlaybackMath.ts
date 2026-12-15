@@ -4,6 +4,15 @@
 
 import type { MotionClip, MotionFrameSample } from "./motionPreviewTypes";
 
+/** Follow the body's renderer clock, even between React playhead updates. */
+export function sampleLinkedMotion(
+  clip: MotionClip, body: { frame: number; playing: boolean; loop: boolean },
+  renderFrame: number | undefined, scrubbing: boolean,
+) {
+  const frame = body.playing || scrubbing ? renderFrame ?? body.frame : body.frame;
+  return sampleMotionClipFrame(clip, frame, body.loop);
+}
+
 // Pin only the displayed pose. Never mutate a cached clip frame or exported motion.
 export function pinPreviewRoot(sample: MotionFrameSample, clip: MotionClip, skeleton: unknown): MotionFrameSample {
   const bones = (skeleton as { bones?: { name: string; parent_index: number | null }[] } | null)?.bones;

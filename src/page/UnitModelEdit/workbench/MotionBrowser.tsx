@@ -83,7 +83,7 @@ const ClipList = memo(function ClipList({ clips, current, onPlay }: {
       </div>
     </div>
     <div key={category + query} className="min-h-0 flex-1 overflow-auto px-2 pb-2">
-      {filtered.map(clip => <button key={clip.index} title={clip.source} aria-pressed={clip.path === current} onClick={() => onPlay(clip.path)}
+      {filtered.map(clip => <button key={clip.path} title={clip.source} aria-pressed={clip.path === current} onClick={() => onPlay(clip.path)}
         className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-xs hover:bg-muted aria-pressed:bg-sky-500/15 aria-pressed:text-sky-500">
         <Play className={cn("size-3 shrink-0", clip.path === current ? "fill-current" : "text-muted-foreground")} />
         <span className="truncate">{clip.label}</span>
@@ -94,9 +94,9 @@ const ClipList = memo(function ClipList({ clips, current, onPlay }: {
 });
 
 const empty: Motion[] = [];
-export function MotionBrowser({ parts, active, groups, hidden, toggle, onSelect, mounts, attach }: {
+export function MotionBrowser({ parts, active, groups, hidden, toggle, onSelect, panel }: {
   parts: Part[]; active?: Part; groups: Map<string, Motion[]>; hidden: ReadonlySet<string>;
-  toggle: (id: string) => void; onSelect: (p: Part) => void; mounts: number; attach: () => void;
+  toggle: (id: string) => void; onSelect: (p: Part) => void; panel?: React.ReactNode;
 }) {
   const p = useSsbhModelPreview();
   const { t } = useTranslation("ob-workspace", { keyPrefix: "studio" });
@@ -106,7 +106,7 @@ export function MotionBrowser({ parts, active, groups, hidden, toggle, onSelect,
   return <section className="flex h-full min-h-0 flex-col border-l bg-card">
     <div className="flex shrink-0 items-center justify-between gap-2 p-3">
       <h3 className="text-sm font-semibold">{t("parts")} <span className="text-xs text-muted-foreground">{parts.length}</span></h3>
-      {mounts > 0 && <button className="text-xs text-sky-500" onClick={attach}>{t("attach")} · {mounts}</button>}
+      {panel}
     </div>
     <div className="max-h-[28%] overflow-y-auto border-b px-2 pb-2">
       {parts.map(part => <div className={cn("flex items-center rounded-md text-xs hover:bg-muted", active?.id === part.id && "bg-sky-500/10")} key={part.id}>

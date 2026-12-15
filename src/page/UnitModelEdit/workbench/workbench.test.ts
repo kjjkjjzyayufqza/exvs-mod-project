@@ -36,7 +36,7 @@ const instance = (id: string, bones: string[]) => ({
   bundle: { sourceKind: "disk", skelPath: id + ".nusktb", skel: { bones: bones.map(name => ({ name })) } },
 } as SsbhModelPreviewInstance);
 const parts = describeParts([instance("body_normal", ["ATH_PACK"]), instance("wep_pack00", ["GRIP"])]);
-const plan: Plan = { name: "Unit1", cm: 10, preset: "ue", groups: groupClips(parts, clips, parts[0].id), parts,
+const plan: Plan = { name: "Unit1", cm: 10, preset: "ue", groups: groupClips(parts, clips), parts,
   models: true, textures: "off", scope: "all", profiles: {}, images: [] };
 
 describe("OB unit browser", () => {

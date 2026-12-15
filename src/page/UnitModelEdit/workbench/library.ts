@@ -12,6 +12,7 @@ import { characterLabel, matchesCharacterName, modelResourceName } from "@/page/
 import { getAssetRefInfo, int32ToHashHex, type AssetRefInfo } from "@/page/TestEditor/components/character-id-table/assetRef";
 import { extractAsset } from "@/page/TestEditor/components/character-id-table/extractFhm2d";
 import { parseMotionClipFileName } from "@/components/ssbh-model-preview/components/motionClipPathGroups";
+import { parseModelIdLe } from "@/components/ssbh-model-preview/shlEditorUtils";
 import { classify, fileName, planConversion, relativePath } from "@/page/MiscTools/components/motion-workspace/plan";
 import { scan } from "@/page/MiscTools/components/motion-workspace/convert";
 
@@ -22,7 +23,11 @@ export type Unit = {
   model: number; motion: number; record?: Character;
 };
 export type Library = Awaited<ReturnType<typeof loadLibrary>>;
-export type Motion = { path: string; label: string; category: string; index: number; source: string };
+export type Motion = {
+  path: string; label: string; category: string; index: number; source: string;
+  modelId?: number; bundleKey?: number; ambiguousBundle?: boolean;
+  tracks?: { names: string[]; end: number } | null;
+};
 
 export async function loadLibrary(zh: boolean, workspaceRoot?: string) {
   const config = useConfigStore.getState();
@@ -160,14 +165,32 @@ export function listClips(structure: unknown, structurePath: string): Motion[] {
   const directory = structurePath.replace(/[\\/][^\\/]+$/, "");
   const items = (structure as { SubFileData?: { fileUrl: string; fileIndex: number }[] })?.SubFileData;
   if (!Array.isArray(items)) throw new Error("missingStructure");
-  return items.filter(item => /\.nuanmb$/i.test(item.fileUrl)).map(item => {
+  // Folder indices survive directory reclassification. Repeated references to a
+  // file in different actions are distinct channels, even with identical paths.
+  type Node = { type: string; fileIndex: number; unk1?: string; unk2?: string; endMarkCount?: number };
+  const nodes = (structure as { SubFileStructure?: Node[] }).SubFileStructure;
+  const slots = new Map<number, Pick<Motion, "modelId" | "bundleKey">[]>();
+  const stack: (number | undefined)[] = [];
+  const readId = (raw?: string) => raw && /^(?:0x)?[\da-f]{8}$/i.test(raw) ? parseModelIdLe(raw) : 0;
+  if (Array.isArray(nodes)) nodes.forEach((node, index) => {
+    if (node.type === "Folder") stack.push(readId(node.unk1) ? index : undefined);
+    if (node.type === "EndMark") stack.length = Math.max(0, stack.length - (node.endMarkCount || 1));
+    if (node.type !== "Item") return;
+    const modelId = readId(node.unk2);
+    const bundleKey = stack.slice().reverse().find(key => key !== undefined);
+    const rows = slots.get(node.fileIndex) ?? [];
+    if (!rows.some(row => row.modelId === modelId && row.bundleKey === bundleKey)) rows.push({ modelId, bundleKey });
+    slots.set(node.fileIndex, rows);
+  });
+  return items.filter(item => /\.nuanmb$/i.test(item.fileUrl)).flatMap(item => {
     const source = relativePath(item.fileUrl);
     const name = fileName(source);
     const parts = parseMotionClipFileName(name);
     const path = directory + "/" + source;
-    return { path: directory.includes("\\") ? path.replaceAll("/", "\\") : path,
+    const clip = { path: directory.includes("\\") ? path.replaceAll("/", "\\") : path,
       source, index: item.fileIndex, label: parts.source ? parts.remainder : name.replace(/\.nuanmb$/i, ""),
       category: classify(name).category };
+    return (slots.get(item.fileIndex) ?? [{}]).map(slot => ({ ...clip, ...slot }));
   });
 }
 

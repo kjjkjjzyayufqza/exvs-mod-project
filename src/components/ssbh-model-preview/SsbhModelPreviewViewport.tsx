@@ -14,6 +14,7 @@ import { Switch } from "@/components/ui/switch";
 import {
   SsbhModelCanvas,
   type PreviewInstanceHostTransform,
+  type PreviewMount,
   type SsbhModelCanvasExportHandle,
 } from "./SsbhModelCanvas";
 import { useSsbhModelPreview } from "./SsbhModelPreviewContext";
@@ -48,6 +49,7 @@ export const SsbhModelPreviewViewport = forwardRef<
     hostInstanceTransformsRef?: RefObject<ReadonlyMap<string, PreviewInstanceHostTransform>>;
     /** Host-local visibility override that does not mutate the shared preview collection service. */
     hostHiddenPreviewInstanceIds?: ReadonlySet<string>;
+    hostModelAttachments?: readonly PreviewMount[];
   }
 >(function SsbhModelPreviewViewport(
   {
@@ -62,6 +64,7 @@ export const SsbhModelPreviewViewport = forwardRef<
     sceneOverlayLabel,
     hostInstanceTransformsRef,
     hostHiddenPreviewInstanceIds,
+    hostModelAttachments,
   },
   ref,
 ) {
@@ -376,7 +379,7 @@ export const SsbhModelPreviewViewport = forwardRef<
               motionApplyCamera={p.motionApplyCamera}
               motionApplyLighting={p.motionApplyLighting}
               motionForceVisibleDuringPlayback={p.motionForceVisibleDuringPlayback}
-              modelAttachments={p.modelAttachments}
+              modelAttachments={hostModelAttachments ?? p.modelAttachments}
               viewportControls={viewportControls}
               onViewportSelectInstance={handleViewportSelectInstance}
               onViewportSelectInstances={handleViewportSelectInstances}

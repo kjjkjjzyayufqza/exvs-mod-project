@@ -503,6 +503,7 @@ function UnitModelEditWorkspace({
     workspace.busy, editors.editingPaths, controlEditorsOpen, w]);
 
   const studio = useModelStudio({
+    structureJson, structurePath: workspace.structurePath, structureModelNames,
     root: workspace.activeRoot,
     link: fromUnit,
     foreground: useIsKeepAliveRouteActive(UNIT_MODEL_EDIT_ROUTE_URL),
@@ -746,6 +747,7 @@ function UnitModelEditWorkspace({
           <div className="relative min-h-0 flex-1">
             <SsbhModelPreviewViewport embedded={studio.active} showTimeline={!studio.active}
               workbenchMaterials={studio.materials}
+              hostModelAttachments={studio.active ? studio.attachments : undefined}
               onMotionFrameTick={studio.active ? studio.onFrameTick : undefined}
               hostHiddenPreviewInstanceIds={studio.active ? studio.hidden : undefined} />
           </div>

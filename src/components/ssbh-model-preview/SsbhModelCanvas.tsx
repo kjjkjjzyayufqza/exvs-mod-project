@@ -34,7 +34,7 @@ import {
   shouldSyncPlaybackFrame,
   type MotionPlaybackFrameObservation,
 } from "./motionInstancePipeline";
-import { advanceMotionFrame, normalizeMotionFrame } from "./motionPlaybackMath";
+import { advanceMotionFrame, normalizeMotionFrame, sampleLinkedMotion } from "./motionPlaybackMath";
 import {
   expandSingleViewWithAttachments,
   shouldShowPreviewSelectionOutline,
@@ -457,6 +457,9 @@ if ( efxHasSceneDepth > 0.5 && efxSoftParticleRange > 0.0 ) {
   return uniforms;
 }
 
+// Only the preview host supplies these clips. Never serialize them with scene attachments.
+export type PreviewMount = PreviewModelAttachment & { clockId?: string; companion?: MotionClip; drawSourceId?: string };
+
 type SsbhModelCanvasProps = {
   draws: BuiltMeshDraw[];
   textureDataMap: ReadonlyMap<string, NutexbTextureData>;
@@ -523,7 +526,7 @@ type SsbhModelCanvasProps = {
   motionApplyCamera: boolean;
   motionApplyLighting: boolean;
   motionForceVisibleDuringPlayback: boolean;
-  modelAttachments: readonly PreviewModelAttachment[];
+  modelAttachments: readonly PreviewMount[];
   /** default: Blender-style orbit (LMB rotate). unreal: Scene Editor bindings (LMB marquee, RMB orbit). */
   viewportControls?: "default" | "unreal";
   onViewportSelectInstance?: ViewportSelectHandler;
@@ -1395,7 +1398,7 @@ const Scene = memo(function Scene({
   directionalZ,
   normalMapEnabled,
   fitRequestId,
-  previewInstances,
+  previewInstances: sourceInstances,
   activePreviewInstanceId,
   previewViewMode,
   selectionOutlineEnabled = false,
@@ -1457,6 +1460,18 @@ const Scene = memo(function Scene({
   onMarqueeRectChange: (rect: ScreenRect | null) => void;
   exportHandleRef?: MutableRefObject<SsbhModelCanvasExportHandle | null>;
 }) {
+  // Mirrored mounts can reference a single model twice. Share draw buffers and
+  // material keys but give each copy a separate skeleton and attachment anchor.
+  // A change of companion clip alone must not recreate the GPU runtimes.
+  const copiesKey = JSON.stringify(modelAttachments.flatMap(m => m.drawSourceId ? [[m.childInstanceId, m.drawSourceId]] : []));
+  const copies = useMemo(() => new Map<string, string>(JSON.parse(copiesKey)), [copiesKey]);
+  const previewInstances = useMemo(() => {
+    if (!copies.size) return sourceInstances;
+    return [...sourceInstances, ...Array.from(copies).flatMap(([id, source]) => {
+      const instance = sourceInstances.find(i => i.id === source);
+      return instance ? [{ ...instance, id }] : [];
+    })];
+  }, [sourceInstances, copies]);
   const modelRootRef = useRef<Group>(null);
   const controlsRef = useRef<OrbitControlsImpl>(null);
   const camera = useThree((s) => s.camera);
@@ -1571,8 +1586,9 @@ const Scene = memo(function Scene({
         map.get(previewInstances[0]!.id)!.push(d);
       }
     }
+    for (const [id, source] of copies) map.set(id, map.get(source) ?? []);
     return map;
-  }, [draws, previewInstances, singleInstance]);
+  }, [draws, previewInstances, singleInstance, copies]);
   const instanceGroupRefs = useRef<Map<string, Group>>(new Map());
   const hostMaterialDefaultsRef = useRef(new WeakMap<Material, {
     color: Color | null;
@@ -1690,7 +1706,8 @@ const Scene = memo(function Scene({
       updateGpuSkeletonWorld(runtime);
       runtime.skeleton.update();
     }
-  }, [gpuRuntimeByInstance, motionControlInstanceId, motionScrubbing, motionStatesByInstanceId, previewInstances]);
+    invalidate();
+  }, [gpuRuntimeByInstance, motionControlInstanceId, motionScrubbing, motionStatesByInstanceId, previewInstances, modelAttachments, invalidate]);
 
   useFrame((_, delta) => {
     const activeRuntime =
@@ -1970,10 +1987,21 @@ const Scene = memo(function Scene({
         continue;
       }
 
+      // Both passes run on the same render tick. The React frame only advances
+      // on seek/pause, so use the renderer's fractional playhead during playback.
+      if (attachment.companion && attachment.clockId) {
+        const source = motionStatesByInstanceId.get(attachment.clockId);
+        if (source?.poseEnabled && source.clip) {
+          const pose = sampleLinkedMotion(attachment.companion, source, playbackFrameRef.current.get(attachment.clockId),
+            motionScrubbing && motionControlInstanceId === attachment.clockId);
+          applyLocalPoseToObjects(childRuntime.bones, pose.boneLocals);
+        }
+      }
+
       // Host: pure skeleton world (bones must not sit under the mesh group —
       // SkinnedMesh bindMode is "detached").
       for (const root of parentRuntime.rootBones) {
-        if (root.parent && !(root.parent as Bone).isBone) {
+        if (!attachedChildIds.has(attachment.parentInstanceId) && root.parent && !(root.parent as Bone).isBone) {
           root.removeFromParent();
         }
       }
