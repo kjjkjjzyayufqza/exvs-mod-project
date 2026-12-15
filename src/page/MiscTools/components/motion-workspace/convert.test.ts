@@ -97,6 +97,19 @@ describe("OB motion workspace", () => {
     await expect(convert(plan, temp, "changed", noop)).rejects.toThrow("changed");
     expect(await fs.readFile(file, "utf8")).toBe("new edits");
   });
+
+  it("discards a partially copied batch without modifying its source or unrelated files", async () => {
+    const folder = join(temp, "original");
+    await fs.mkdir(folder);
+    await fs.writeFile(join(folder, "a.fbx"), "first");
+    await fs.writeFile(join(folder, "b.fbx"), "second");
+    const plan = await scan({ ...inputs, folder });
+    await expect(convert(plan, temp, "converted", () => { throw new Error("interrupted"); }))
+      .rejects.toThrow("interrupted");
+    expect(await fs.readdir(temp)).toEqual(["original"]);
+    expect(await fs.readFile(join(folder, "a.fbx"), "utf8")).toBe("first");
+    expect(await fs.readFile(join(folder, "b.fbx"), "utf8")).toBe("second");
+  });
 });
 
 // Opt-in local round trip. No game files or machine paths are committed.
@@ -108,29 +121,57 @@ for (const [i, pack] of packs.entries()) {
     const root = await convert(plan, temp, "classified", noop);
     const structure = join(root, "motion_structure.json");
     const original = JSON.parse(await fs.readFile(pack, "utf8"));
-    const byIndex = new Map(plan.rows.map(row => [row.fileIndex, row]));
-    const target = plan.rows.find(row => row.references?.length === 1)!;
-    for (const run of ["unchanged", "one-change"]) {
-      // An extra trailing marker exercises payload routing only, not in-game animation playback.
-      if (run === "one-change") await fs.appendFile(join(root, target.to), Buffer.from("roundtrip-probe"));
-      const dst = join(temp, run);
+    // Compare against a native extraction of the original data. The workspace
+    // name and its on-disk classification are not part of the OB directory tree.
+    const baseline = join(temp, "baseline");
+    await fs.mkdir(baseline);
+    for (const row of plan.rows) {
+      const copy = join(baseline, row.from);
+      await fs.mkdir(dirname(copy), { recursive: true });
+      await fs.copyFile(join(dirname(pack), row.from), copy);
+    }
+    const baselineStructure = join(baseline, basename(pack));
+    await fs.copyFile(pack, baselineStructure);
+    async function rebuild(input: string, name: string) {
+      const dst = join(temp, name);
       await fs.mkdir(dst);
-      execFileSync(tool!, ["pack", structure, "--output", join(dst, "pack.fhm2d")]);
-      const packed = (await fs.readdir(dst)).find(name => name.endsWith(".fhm2d"))!;
+      execFileSync(tool!, ["pack", input, "--output", join(dst, "pack.fhm2d")]);
+      const packed = (await fs.readdir(dst)).find(file => file.endsWith(".fhm2d"))!;
       execFileSync(tool!, ["extract", join(dst, packed), "--output", join(dst, "motion"), "--type", "motion", "--layout", "folder"]);
       const result = JSON.parse(await fs.readFile(join(dst, "motion_structure.json"), "utf8"));
       expect(result.SubFileStructure).toEqual(original.SubFileStructure);
       expect(result.SubFileData).toHaveLength(plan.rows.length);
+      return { dst, result, packed: await fs.readFile(join(dst, packed)) };
+    }
+    const reference = await rebuild(baselineStructure, "reference");
+    const byIndex = new Map(plan.rows.map(row => [row.fileIndex, row]));
+    const replacement = process.env.OB_MOTION_EDITED_NUANMB;
+    const target = plan.rows.find(row => replacement
+      ? row.fileIndex === Number(process.env.OB_MOTION_EDITED_INDEX) : row.references?.length === 1);
+    if (!target) throw new Error("No matching target slot for this pack");
+    for (const run of ["unchanged", "one-change"]) {
+      if (run === "one-change") {
+        // Use a real edited clip when supplied. Otherwise exercise payload routing only.
+        if (replacement) await fs.copyFile(replacement, join(root, target.to));
+        else await fs.appendFile(join(root, target.to), Buffer.from("roundtrip-probe"));
+      }
+      const { dst, result, packed } = await rebuild(structure, run);
+      if (run === "unchanged") expect(packed.equals(reference.packed)).toBe(true);
       let changes = 0;
       for (const file of result.SubFileData) {
         const row = byIndex.get(file.fileIndex)!;
         const relative = file.fileUrl.replaceAll("\\", "/").replace(/^\.\//, "");
-        expect(relative).toBe(row.from);
+        expect(file.fileUrl).toBe(reference.result.SubFileData.find(
+          (entry: { fileIndex: number }) => entry.fileIndex === file.fileIndex,
+        )?.fileUrl);
         const actual = await fs.readFile(join(dst, relative));
         const expected = await fs.readFile(join(root, row.to));
         const hash = (b: Buffer) => createHash("sha256").update(b).digest("hex");
         expect(hash(actual)).toBe(hash(expected));
-        if (hash(actual) !== hash(await fs.readFile(join(dirname(pack), row.from)))) changes++;
+        if (hash(actual) !== hash(await fs.readFile(join(dirname(pack), row.from)))) {
+          expect(file.fileIndex).toBe(target.fileIndex);
+          changes++;
+        }
       }
       expect(changes).toBe(run === "unchanged" ? 0 : 1);
       console.log(basename(pack), run, plan.rows.length, "files,", changes, "changed,",
