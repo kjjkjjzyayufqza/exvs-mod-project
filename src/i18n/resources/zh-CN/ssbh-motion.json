@@ -147,6 +147,7 @@
     "noSample": "当前帧没有所选骨骼的采样变换。"
   },
   "fbxImport": {
+    "keepNativeName": "输出文件名会写入动作内部。替换原动作时，请在单独的目录里保留原名 {{name}}，确认后再替换。",
     "inspectFailed": "FBX 检查失败",
     "outputAbsolute": "输出 NUANMB 必须是绝对路径。请点击输出栏选择保存位置。",
     "outputRequired": "需要输出路径",

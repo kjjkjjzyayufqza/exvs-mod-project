@@ -147,6 +147,7 @@
     "noSample": "No sampled transform for the selected bone at this frame."
   },
   "fbxImport": {
+    "keepNativeName": "The output filename becomes the internal motion name. To replace the original, save a copy named {{name}} in a separate folder and verify it first.",
     "inspectFailed": "FBX inspect failed",
     "outputAbsolute": "Output NUANMB must be an absolute path. Click the output field to choose a save location.",
     "outputRequired": "Output path required",

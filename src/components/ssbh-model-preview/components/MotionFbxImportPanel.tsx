@@ -118,16 +118,19 @@ export function MotionFbxImportPanel({
 
   const needsStackChoice = Boolean(inspect && inspect.stacks.length > 1 && !stackName);
 
-  /** Suggested *file name only* for the save dialog — from output field's own basename, else FBX stem. */
+  // The native header is named from the destination. Suggest only the leaf so
+  // importing a workbench take never silently selects the original as output.
+  const templateName = preserveGroups && selectedNuanmbPath ? fileBasename(selectedNuanmbPath) : "";
   const outputSaveFileName = useMemo(() => {
     const out = outputNuanmbPath.trim();
     if (out) {
       const base = fileBasename(ensureNuanmbExtension(out));
       if (base) return base;
     }
+    if (templateName) return templateName;
     if (fbxPath.trim()) return `${fileStem(fbxPath)}.nuanmb`;
     return "imported.nuanmb";
-  }, [fbxPath, outputNuanmbPath]);
+  }, [fbxPath, outputNuanmbPath, templateName]);
 
   const inspectFbx = useCallback(async (path: string) => {
     const trimmed = path.trim();
@@ -357,6 +360,11 @@ export function MotionFbxImportPanel({
           </Button>
         </div>
 
+        {templateName && outputNuanmbPath.trim() && outputSaveFileName !== templateName && (
+          <p className="break-all text-[11px] text-amber-600 dark:text-amber-400" role="status">
+            {t("fbxImport.keepNativeName", { name: templateName })}
+          </p>
+        )}
         <div className="flex items-center gap-1.5">
           <Checkbox
             id="motion-fbx-import-preserve-groups"

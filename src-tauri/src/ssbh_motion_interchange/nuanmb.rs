@@ -697,11 +697,12 @@ fn encode_bool_uncompressed(values: &[bool]) -> Result<Vec<u8>, MotionInterchang
         data.extend_from_slice(&v.to_le_bytes());
         return Ok(data);
     }
-    // Multi-frame: 0x1019 stream (same layout as ssbh_data uncompressed path).
+    // A 0x1019 stream stores one little-endian u16 per frame. Byte-sized
+    // samples truncate the stream and lose the template's visibility keys.
     data.extend_from_slice(&0x1019u32.to_le_bytes());
     data.extend_from_slice(&(values.len() as u32).to_le_bytes());
     for &v in values {
-        data.push(if v { 1 } else { 0 });
+        data.extend_from_slice(&u16::from(v).to_le_bytes());
     }
     while data.len() % 4 != 0 {
         data.push(0);

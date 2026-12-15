@@ -286,7 +286,7 @@ pub(crate) fn read_dcc_motion_clip(
     let scene = load_dcc_fbx(fbx_path)?;
     let axis_conversion = declared_axes_to_game_conversion(&scene.settings.axes)?;
     let candidate = candidate_skeleton_canonical(&scene)?;
-    let binding_report = super::validate_rig_binding(reference, &candidate, policy)?;
+    let mut binding_report = super::validate_rig_binding(reference, &candidate, policy)?;
     let stack = select_stack(&scene, stack_name)?;
 
     // Map each reference bone to its scene node index once; evaluated scenes
@@ -314,6 +314,18 @@ pub(crate) fn read_dcc_motion_clip(
         })
         .collect::<Result<Vec<usize>, MotionInterchangeError>>()?;
 
+    let lengths = reference.bones.iter().zip(&reference_node_indices).filter_map(|(bone, &node)| {
+        bone.parent_index?;
+        let source = bone.rest_local.translation.length();
+        let imported = mat4_from_ufbx(&scene.nodes[node].node_to_parent).w_axis.truncate().length();
+        (source > 1.0e-4).then_some(imported / source)
+    });
+    let unit_ratio = bind_length_ratio(lengths);
+    if unit_ratio != 1.0 {
+        binding_report.warnings.push(format!(
+            "FBX bind offsets are {unit_ratio:.6} times the source skeleton. Restored translations to source units."
+        ));
+    }
     let frame_count = sampled_frame_count_60hz(stack.time_begin, stack.time_end)?;
     let mut frames = Vec::with_capacity(frame_count);
     let mut previous_rotations: Vec<Option<Quat>> = vec![None; reference.bones.len()];
@@ -337,6 +349,7 @@ pub(crate) fn read_dcc_motion_clip(
             .collect::<Vec<Mat4>>();
         let mut local_transforms = rebase_reference_locals(reference, &worlds)?;
         for (bone_index, transform) in local_transforms.iter_mut().enumerate() {
+            transform.translation /= unit_ratio;
             if let Some(previous) = previous_rotations[bone_index] {
                 if previous.dot(transform.rotation) < 0.0 {
                     transform.rotation = -transform.rotation;
@@ -355,6 +368,23 @@ pub(crate) fn read_dcc_motion_clip(
     };
     clip.validate()?;
     Ok((clip, binding_report))
+}
+
+// Calibrated exports bake scene units into bone offsets. Blender may change the
+// file's unit metadata on re-export. Compare bind offsets, never animated poses,
+// so changing a root translation or a pose doesn't change the inferred units.
+fn bind_length_ratio(ratios: impl Iterator<Item = f32>) -> f32 {
+    let mut ratios: Vec<_> = ratios.collect();
+    if ratios.len() < 3 {
+        return 1.0;
+    }
+    ratios.sort_unstable_by(f32::total_cmp);
+    let median = ratios[ratios.len() / 2];
+    if !median.is_finite() || median <= 0.0 || (median - 1.0).abs() < 1.0e-4 {
+        return 1.0;
+    }
+    let matches = ratios.iter().filter(|&&ratio| (ratio / median - 1.0).abs() < 0.001).count();
+    if matches * 10 >= ratios.len() * 9 { median } else { 1.0 }
 }
 
 fn select_stack<'a>(
@@ -406,6 +436,15 @@ mod tests {
         assert_eq!(canonical_bone_name("rig:ROOT"), "ROOT");
         assert_eq!(canonical_bone_name("scene|armature|rig:HAND"), "HAND");
         assert_eq!(canonical_bone_name(""), "");
+    }
+
+    #[test]
+    fn uniform_bind_offsets_restore_units_without_guessing_on_partial_rigs() {
+        for ratio in [0.1, 1.0, 10.0] {
+            assert_eq!(bind_length_ratio([ratio; 5].into_iter()), ratio);
+        }
+        assert_eq!(bind_length_ratio([10.0, 10.0].into_iter()), 1.0);
+        assert_eq!(bind_length_ratio([1.0, 10.0, 10.0, 10.0].into_iter()), 1.0);
     }
 
     fn identity_transform() -> Transform {
