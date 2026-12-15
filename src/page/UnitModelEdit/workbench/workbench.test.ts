@@ -136,6 +136,30 @@ describe("unit export", () => {
     expect(readManifest(manifest)).toHaveLength(4);
     expect(manifest.entries[1].sourceFileIndex).toBe(0);
   });
+  it.each([true, false])("reports the optional preview separately from the selected FBX files (success = %s)", async ok => {
+    io.write.mockClear();
+    const assembly = { form: "normal", body: planTasks(plan)[1].path, mounts: [] };
+    io.invoke.mockClear();
+    io.invoke.mockImplementation(async (cmd, args) => {
+      if (cmd !== "ssbh_export_blender_preview") return io.exportFile(cmd, args);
+      if (!ok) throw new Error("preview unavailable");
+      return { frameCount: 60, warnings: [] };
+    });
+    try {
+      const result = await runExport("D:/Output", { ...plan, name: "Assemble" + ok, assembly, buildPreview: true },
+        new AbortController().signal, vi.fn());
+      expect(io.invoke).toHaveBeenLastCalledWith("ssbh_export_blender_preview",
+        expect.objectContaining({ root: result.root, layout: assembly }));
+      expect(result).toMatchObject({ count: 4, status: ok ? "completed" : "failed" });
+      expect(result.preview).toBe(ok ? "Preview.blend" : undefined);
+      if (!ok) expect(result.error).toContain("preview unavailable");
+      const manifest = JSON.parse(io.write.mock.calls.find(([file]) => file.endsWith("ImportManifest.json"))![1]);
+      expect(manifest.assembly).toEqual(assembly);
+      expect(readManifest(manifest)).toHaveLength(4);
+    } finally {
+      io.invoke.mockImplementation(io.exportFile);
+    }
+  });
   it("stops the queue at the next boundary and reports only completed files", async () => {
     const job = new AbortController();
     io.files.clear();

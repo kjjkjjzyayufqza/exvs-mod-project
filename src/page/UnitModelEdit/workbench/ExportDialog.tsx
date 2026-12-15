@@ -14,13 +14,15 @@ import type { LibraryState } from "./useUnitLibrary";
 import type { Part } from "./parts";
 import type { Motion, Unit } from "./library";
 import { accent, control } from "./UnitLibraryPanel";
+import { assemblyFor, type AssemblySource } from "./assembly";
 
 type Props = {
+  assemblySource?: AssemblySource;
   root: string; state: LibraryState; parts: Part[]; groups: Map<string, Motion[]>;
   defaultFolder: string; selection?: ReadonlySet<string>; imageExport?: { unit?: Unit; images: ImageItem[] };
   close: () => void;
 };
-export function ExportDialog({ root, state, parts, groups, selection, imageExport, defaultFolder, close }: Props) {
+export function ExportDialog({ root, state, parts, groups, selection, imageExport, defaultFolder, close, assemblySource }: Props) {
   const { t } = useTranslation("ob-workspace", { keyPrefix: "studio" });
   const p = useSsbhModelPreview();
   const unit = imageExport ? imageExport.unit : state.loaded?.unit;
@@ -31,6 +33,8 @@ export function ExportDialog({ root, state, parts, groups, selection, imageExpor
   const [scope, setScope] = useState<Plan["scope"]>(selection ? "selected" : "none");
   const [textures, setTextures] = useState<Plan["textures"]>(imageExport || (selection && !parts.some(p => selection.has(p.id))) ? "off" : "png");
   const [models, setModels] = useState(!imageExport);
+  const [previewPath, setPreviewPath] = useState("");
+  const [previewEnabled, setPreviewEnabled] = useState<boolean>();
   const [running, setRunning] = useState(false);
   const [progress, setProgress] = useState({ done: 0, total: 0, file: "" });
   const [result, setResult] = useState<Awaited<ReturnType<typeof runExport>>>();
@@ -47,6 +51,12 @@ export function ExportDialog({ root, state, parts, groups, selection, imageExpor
     current: selected, profiles: p.materialProfileIdByInstanceId, structure: imageExport ? undefined : state.loaded?.structure };
   const tasks = planTasks(plan);
   const count = tasks.filter(task => task.clip).length;
+  const hosts = assemblySource ? tasks.filter(task => task.part?.id === assemblySource.form.body.id) : [];
+  const host = hosts.find(task => task.path === previewPath) ?? hosts.find(task => task.clip && task.clip.path === selected)
+    ?? hosts.find(task => task.clip) ?? hosts[0];
+  const assembly = host && assemblySource ? assemblyFor(assemblySource, parts, groups, tasks, host) : undefined;
+  const buildPreview = Boolean(assembly && (previewEnabled ??
+    (selection && host?.clip && assembly.mounts.length > 0)));
   const validCm = Number.isFinite(cm) && cm >= 0.0001 && cm <= 100000;
   const canExport = validName(name) && folder && validCm && (scope === "selected" ? tasks.length > 0 :
     (tasks.length || textures !== "off") && (scope === "none" || count));
@@ -60,7 +70,8 @@ export function ExportDialog({ root, state, parts, groups, selection, imageExpor
     controller.current = job;
     setRunning(true); setError(""); setResult(undefined);
     try {
-      setResult(await runExport(folder, plan, job.signal, (done, total, file) => setProgress({ done, total, file })));
+      setResult(await runExport(folder, { ...plan, assembly, buildPreview }, job.signal,
+        (done, total, file) => setProgress({ done, total, file })));
     } catch (e) {
       const key = e instanceof Error ? e.message : String(e);
       setError(t(key, { defaultValue: key }));
@@ -106,7 +117,20 @@ export function ExportDialog({ root, state, parts, groups, selection, imageExpor
                   <option value="current" disabled={!selected || !p.motionClip}>{t("current")}</option>
                   <option value="all" disabled={!state.loaded?.clips.length}>{t("all")}</option>
                 </select></label>}
-              {(count > 0 || scope === "all" || scope === "current") && <>
+              {assembly && <div className="space-y-2 border-t pt-2">
+                <label className="flex items-center gap-2">
+                  <input type="checkbox" checked={buildPreview} onChange={e => setPreviewEnabled(e.target.checked)} />
+                  {t("assemble")} · {assembly.form} · {t("linkedParts", { n: assembly.mounts.length })}
+                </label>
+                {buildPreview && <>
+                  <select className={cn(control, "w-full")} aria-label={t("previewTake")} value={host.path}
+                    onChange={e => setPreviewPath(e.target.value)}>
+                    {hosts.map(item => <option key={item.path} value={item.path}>{item.clip?.label ?? t("staticModels")}</option>)}
+                  </select>
+                  <p className="leading-5 text-muted-foreground">{t("previewHint")}</p>
+                </>}
+              </div>}
+              {(count > 0 || scope === "all" || scope === "current" || buildPreview) && <>
                 <p className="leading-5 text-muted-foreground">{t("blender")}</p>
                 <BlenderExecutablePathField disabled={running} />
               </>}
@@ -122,6 +146,8 @@ export function ExportDialog({ root, state, parts, groups, selection, imageExpor
       {result && <div className="rounded-md bg-muted p-3 text-xs" role="status">
         {t(result.status)} · {result.count} {result.warnings.length > 0 && " · " + t("warnings") + " " + result.warnings.length}
         <button className="ml-3 text-sky-500" onClick={() => void openPath(result.reports).catch(e => setError(String(e)))}>{t("report")}</button>
+        {result.preview && <button className="ml-3 text-sky-500"
+          onClick={() => void openPath(result.root).catch(e => setError(String(e)))}>{t("showPreview")}</button>}
         {result.error && <p className="mt-2 break-all text-destructive">{result.error}</p>}
       </div>}
       {error && <div role="alert" className="break-all text-xs text-destructive">{error}</div>}

@@ -22,6 +22,7 @@ export type UnitModelExportCapabilities = {
 };
 
 export type UnitModelFbxExportEntry = {
+  baseColors?: Record<string, string>;
   rootPath: string;
   outputName: string;
 };

@@ -187,11 +187,27 @@ pub fn import_cascadeur_bridge_to_nuanmb(
 }
 
 #[tauri::command]
+pub async fn ssbh_export_blender_preview(
+    root: String,
+    layout: serde_json::Value,
+    blender_path: Option<String>,
+) -> Result<(), String> {
+    run_blocking(move || {
+        blender_compose::export_preview(Path::new(&root), layout, blender_path.as_deref().map(Path::new))
+    }).await
+}
+
+#[tauri::command]
 pub async fn ssbh_export_complete_motion_fbx(
     request: CompleteMotionFbxExportRequest,
     scene_units: Option<[f64; 2]>,
+    base_colors: Option<std::collections::HashMap<String, String>>,
 ) -> Result<CompleteMotionFbxExportReport, String> {
-    run_blocking(move || blender_compose::export_complete_motion_fbx_with_units(request, scene_units)).await
+    run_blocking(move || {
+        blender_compose::export_complete_motion_fbx_with_units(
+            request, scene_units, base_colors.unwrap_or_default(),
+        )
+    }).await
 }
 
 #[tauri::command]

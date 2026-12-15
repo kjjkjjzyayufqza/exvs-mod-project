@@ -130,7 +130,7 @@ describe("model editor tabs", () => {
     render(<Studio />);
     await user.click(screen.getByText("Set up paths"));
     await user.type(screen.getByRole("textbox", { name: /EXVS2 workspace/ }), "D:/Space");
-    await user.type(screen.getByRole("textbox", { name: /Blender 5.1/ }), "D:/Blender");
+    await user.type(screen.getByRole("textbox", { name: /Blender executable/ }), "D:/Blender");
     await user.click(screen.getByText("Save paths"));
     expect(await screen.findByRole("alert")).toHaveTextContent("blender.exe");
     expect(save).not.toHaveBeenCalled();
@@ -138,7 +138,7 @@ describe("model editor tabs", () => {
     expect(save).not.toHaveBeenCalled();
     await user.click(screen.getByText("Path settings"));
     await user.type(screen.getByRole("textbox", { name: /Default export folder/ }), "D:/Exports");
-    await user.type(screen.getByRole("textbox", { name: /Blender 5.1/ }), "D:/Blender/blender.exe");
+    await user.type(screen.getByRole("textbox", { name: /Blender executable/ }), "D:/Blender/blender.exe");
     await user.click(screen.getByText("Save paths"));
     await waitFor(() => expect(getBlender51PathOverride()).toBe("D:/Blender/blender.exe"));
     expect(save).toHaveBeenCalledWith("modelStudioExportFolder", "D:/Exports");

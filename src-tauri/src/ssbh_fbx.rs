@@ -40,6 +40,8 @@ impl FbxUpAxis {
 pub struct BatchFbxExportEntry {
     root_path: String,
     output_name: String,
+    #[serde(default)]
+    base_colors: HashMap<String, String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -275,6 +277,7 @@ pub async fn unit_model_batch_export_fbx(
                 &config,
                 &mut texture_state,
                 scene_unit_cm,
+                &entry.base_colors,
             ) {
                 Ok(file) => exported.push(file),
                 Err(error) => errors.push(format!("{}: {error:#}", entry.output_name)),
@@ -299,10 +302,12 @@ fn export_single_model(
     config: &ExportConfig,
     texture_state: &mut BatchTextureExportState,
     scene_unit_cm: f64,
+    base_colors: &HashMap<String, String>,
 ) -> Result<BatchFbxExportedFile> {
     let model = load_ssbh_model(root_path)?;
     let output_path = output_dir.join(format!("{output_name}.fbx"));
-    let (scene, texture_count) = build_export_scene(&model, output_dir, config, texture_state)?;
+    let (mut scene, texture_count) = build_export_scene(&model, output_dir, config, texture_state)?;
+    link_base_colors(&mut scene, base_colors);
     let mesh_count = scene.meshes.len();
     let vertex_count = scene.meshes.iter().map(|mesh| mesh.positions.len()).sum();
     write_scene_fbx_with_units(&output_path, &scene, config.up_axis, scene_unit_cm)?;
@@ -961,11 +966,20 @@ fn write_scene_fbx_with_units(
     Ok(())
 }
 
-/// Write a model-only FBX (armature + skinned meshes) without textures.
-///
-/// Used as the model half of MotionFbxExport StagingFbxPair (BlenderCompose).
-/// Scale 1.0, Y-up, textures off — matches unit model export defaults for this flow.
-pub(crate) fn write_model_fbx_no_textures(numdlb_path: &Path, output_fbx: &Path) -> Result<()> {
+fn link_base_colors(scene: &mut ExportScene, paths: &HashMap<String, String>) {
+    for mesh in &mut scene.meshes {
+        if let Some(path) = paths.get(&mesh.material.name) {
+            mesh.material.texture_path = Some(path.clone());
+        }
+    }
+}
+
+/// Stage the source rig at its native scale. Reuse workbench images if present.
+pub(crate) fn write_motion_model_fbx(
+    numdlb_path: &Path,
+    output_fbx: &Path,
+    base_colors: &HashMap<String, String>,
+) -> Result<()> {
     let config = ExportConfig {
         scale_factor: 1.0,
         up_axis: FbxUpAxis::YUp,
@@ -979,7 +993,8 @@ pub(crate) fn write_model_fbx_no_textures(numdlb_path: &Path, output_fbx: &Path)
         )
     })?;
     let mut texture_state = BatchTextureExportState::default();
-    let (scene, _) = build_export_scene(&model, output_dir, &config, &mut texture_state)?;
+    let (mut scene, _) = build_export_scene(&model, output_dir, &config, &mut texture_state)?;
+    link_base_colors(&mut scene, base_colors);
     write_scene_fbx(output_fbx, &scene, config.up_axis)?;
     Ok(())
 }
@@ -1235,13 +1250,15 @@ fn write_header<W: Write + Seek>(
     write_prop_int(writer, "OriginalUpAxisSign", 1)?;
     write_prop_double(writer, "UnitScaleFactor", scene_unit_cm)?;
     write_prop_double(writer, "OriginalUnitScaleFactor", scene_unit_cm)?;
+    // Blender imports the scene rate even for a static attachment. Keep the
+    // motion sampling rate when parts are imported after an animated model.
+    write_prop_enum_int(writer, "TimeMode", FBX_TIME_MODE_60_FPS)?;
+    write_prop_double(writer, "CustomFrameRate", 60.0)?;
     if let Some(metadata) = motion_metadata {
-        write_prop_enum_int(writer, "TimeMode", FBX_TIME_MODE_60_FPS)?;
         write_prop_enum_int(writer, "TimeProtocol", 2)?;
         write_prop_enum_int(writer, "SnapOnFrameMode", 0)?;
         write_prop_time(writer, "TimeSpanStart", 0)?;
         write_prop_time(writer, "TimeSpanStop", metadata.end_time()?)?;
-        write_prop_double(writer, "CustomFrameRate", 60.0)?;
     }
     writer.close_node().map_err(io_error)?;
     writer.close_node().map_err(io_error)?;

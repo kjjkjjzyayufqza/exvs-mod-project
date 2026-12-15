@@ -21,9 +21,10 @@ export type CompleteMotionFbxExportReport = {
 export function exportCompleteMotionFbx(
   request: CompleteMotionFbxExportRequest,
   sceneUnits?: [number, number],
+  baseColors?: Record<string, string>,
 ): Promise<CompleteMotionFbxExportReport> {
   return invoke<CompleteMotionFbxExportReport>("ssbh_export_complete_motion_fbx",
-    sceneUnits ? { request, sceneUnits } : { request });
+    sceneUnits ? { request, sceneUnits, baseColors } : { request });
 }
 
 export type MotionFbxComposeJobStatus = {

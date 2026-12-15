@@ -148,6 +148,7 @@ export function useModelStudio({ structureJson, structurePath, structureModelNam
     dialog: <>
       {paths.dialog}
       {dialog && <ExportDialog root={(dialog === "images" ? imageRoot ?? library?.workspaceRoot : root) ?? ""}
+        assemblySource={form && dialog !== "images" ? { form, choices: linked.choices, manual: p.modelAttachments } : undefined}
         defaultFolder={paths.output} state={libraryState} selection={dialog === "selected" ? selection.keys : undefined}
         imageExport={dialog === "images" ? { unit: imageUnit, images: pictures.selected } : undefined}
         parts={parts} groups={groups} close={() => setDialog(undefined)} />}

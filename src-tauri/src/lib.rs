@@ -115,6 +115,7 @@ pub fn run() {
             ssbh_motion::ssbh_load_motion_clip,
             ssbh_motion::ssbh_sample_motion_frame,
             ssbh_motion_interchange::ssbh_export_complete_motion_fbx,
+            ssbh_motion_interchange::ssbh_export_blender_preview,
             ssbh_motion_interchange::ssbh_motion_fbx_compose_job_status,
             ssbh_motion_interchange::ssbh_stop_motion_fbx_compose,
             ssbh_motion_interchange::ssbh_inspect_motion_fbx,

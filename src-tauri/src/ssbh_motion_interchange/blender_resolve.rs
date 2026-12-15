@@ -62,6 +62,20 @@ pub fn candidate_blender_51_paths() -> Vec<PathBuf> {
                 .join(blender_file_name()),
         );
     }
+    #[cfg(windows)]
+    for key in ["ProgramFiles(x86)", "ProgramFiles"] {
+        if let Some(root) = std::env::var_os(key) {
+            let steamapps = PathBuf::from(root).join("Steam/steamapps");
+            if let Ok(config) = std::fs::read_to_string(steamapps.join("libraryfolders.vdf")) {
+                for library in steam_libraries(&config) {
+                    push_unique(
+                        &mut paths,
+                        library.join("steamapps/common/Blender").join(blender_file_name()),
+                    );
+                }
+            }
+        }
+    }
     if let Ok(local_app_data) = std::env::var("LOCALAPPDATA") {
         push_foundation_installs(
             &mut paths,
@@ -180,6 +194,38 @@ fn blender_auto_detect_rank(path: &Path) -> u8 {
     } else {
         1
     }
+}
+
+#[cfg(any(windows, test))]
+fn steam_libraries(config: &str) -> impl Iterator<Item = PathBuf> + '_ {
+    config.lines().filter_map(|line| {
+        let value = line.trim().strip_prefix("\"path\"")?.trim();
+        let path = value.strip_prefix('"')?.strip_suffix('"')?.replace("\\\\", "\\");
+        let bytes = path.as_bytes();
+        // Only local drive paths from Steam's own library list.
+        if bytes.len() < 3 || !bytes[0].is_ascii_alphabetic() || bytes[1] != b':'
+            || !matches!(bytes[2], b'\\' | b'/') || path.contains('"')
+            || path.split(['\\', '/']).any(|s| s == "..")
+        {
+            return None;
+        }
+        Some(PathBuf::from(path))
+    })
+}
+
+#[test]
+fn steam_library_paths_support_other_local_drives_and_spaces() {
+    let config = r#"
+        "path"   "E:\\Game Library"
+        "label"  "ignore"
+        "path"   "\\\\server\\remote"
+        "path"   "folder"
+        "path"   "E:\\dir\\..\\other"
+    "#;
+    assert_eq!(
+        steam_libraries(config).collect::<Vec<_>>(),
+        vec![PathBuf::from(r"E:\Game Library")]
+    );
 }
 
 fn is_empty_path(path: &Path) -> bool {

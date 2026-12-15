@@ -302,7 +302,7 @@ def export_complete_fbx(bpy: Any, output_path: Path, calibrated: bool = False) -
         # reimport (see MotionJson rationale in the module docstring).
         bake_anim_simplify_factor=0.0,
         object_types={"ARMATURE", "MESH"},
-        path_mode="AUTO",
+        path_mode="RELATIVE" if calibrated else "AUTO",
         **({"apply_scale_options": "FBX_SCALE_ALL"} if calibrated else {}),
     )
     if "FINISHED" not in result:

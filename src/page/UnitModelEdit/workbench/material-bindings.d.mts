@@ -1,6 +1,6 @@
 import type { MatlEntryJson, MatlPreviewProfileCatalog, TextureRefResolve } from "@/components/ssbh-model-preview/types";
 
-type Reference = { reference: string; parameter: string; textureId?: string | null };
+type Reference = { reference: string; parameter: string; textureId?: string | null; enabled?: boolean };
 export function workbenchMaterial(entry: MatlEntryJson, strict?: boolean): {
   maps: Record<string, Reference & { enabled: boolean }>;
   roughnessScale: number;

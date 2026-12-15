@@ -7,6 +7,7 @@
 //! because Blender's FBX importer drops all-constant animation curves, which
 //! silently reverted bones whose animated value differs from rest.
 
+use std::collections::HashMap;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -432,12 +433,13 @@ fn write_motion_basis_json(
 pub fn export_complete_motion_fbx(
     request: CompleteMotionFbxExportRequest,
 ) -> Result<CompleteMotionFbxExportReport, MotionInterchangeError> {
-    export_complete_motion_fbx_with_units(request, None)
+    export_complete_motion_fbx_with_units(request, None, HashMap::new())
 }
 
 pub(super) fn export_complete_motion_fbx_with_units(
     request: CompleteMotionFbxExportRequest,
     scene_units: Option<[f64; 2]>,
+    base_colors: HashMap<String, String>,
 ) -> Result<CompleteMotionFbxExportReport, MotionInterchangeError> {
     if let Some(units) = scene_units {
         if units.iter().any(|v| !v.is_finite() || !(0.0001..=100000.0).contains(v)) {
@@ -471,7 +473,7 @@ pub(super) fn export_complete_motion_fbx_with_units(
     let staging = StagingComposeInputs::create()?;
     // Ensure cleanup on every exit path (Drop + explicit for clarity).
     let result = run_compose_with_staging(
-        &validated, &clip, &blender_path, &staging, action_name, scene_units,
+        &validated, &clip, &blender_path, &staging, action_name, scene_units, &base_colors,
     );
     staging.cleanup();
     result
@@ -484,8 +486,9 @@ fn run_compose_with_staging(
     staging: &StagingComposeInputs,
     action_name: String,
     scene_units: Option<[f64; 2]>,
+    base_colors: &HashMap<String, String>,
 ) -> Result<CompleteMotionFbxExportReport, MotionInterchangeError> {
-    crate::ssbh_fbx::write_model_fbx_no_textures(&validated.numdlb_path, &staging.model_fbx)
+    crate::ssbh_fbx::write_motion_model_fbx(&validated.numdlb_path, &staging.model_fbx, base_colors)
         .map_err(|error| {
             MotionInterchangeError::Compose(format!(
                 "failed to write model staging FBX {}: {error:#}",
@@ -699,18 +702,57 @@ fn run_blender_compose(
         }
     }
 
-    let mut command = Command::new(blender_path);
+    let mut command = blender_command(blender_path, script_path);
     command
-        .arg("-b")
-        .arg("-P")
-        .arg(script_path)
-        .arg("--")
         .arg("--model-fbx")
         .arg(model_fbx)
         .arg("--motion-json")
         .arg(motion_json)
         .arg("--output-fbx")
-        .arg(output_fbx)
+        .arg(output_fbx);
+    run_blender_job(command, blender_path, output_fbx)
+}
+
+fn blender_command(blender: &Path, script: &Path) -> Command {
+    let mut command = Command::new(blender);
+    command
+        .args(["-b", "--factory-startup", "--disable-autoexec", "--python-exit-code", "1", "-P"])
+        .arg(script)
+        .arg("--");
+    command
+}
+
+pub(super) fn export_preview(
+    root: &Path,
+    layout: Value,
+    blender_override: Option<&Path>,
+) -> Result<(), MotionInterchangeError> {
+    let blender = resolve_blender_51_executable(blender_override)?;
+    let staging = StagingComposeInputs::create()?;
+    let script = staging.temp_dir.join("preview.py");
+    let spec = staging.temp_dir.join("layout.json");
+    let output = root.join("Preview.blend");
+    let error = |e: std::io::Error| MotionInterchangeError::Compose(e.to_string());
+    if !root.is_dir() || output.exists() {
+        return Err(MotionInterchangeError::Compose("Invalid or occupied preview destination".into()));
+    }
+    std::fs::write(&script, include_str!("../../../tools/ob_blender_preview.py")).map_err(error)?;
+    std::fs::write(&spec, layout.to_string()).map_err(error)?;
+    let mut command = blender_command(&blender, &script);
+    command.arg(&spec).arg(root);
+    let result = run_blender_job(command, &blender, &output)?;
+    if !output.is_file() || !parse_compose_success_from_stdout(&result.stdout) {
+        return Err(MotionInterchangeError::Compose("Blender preview was not saved".into()));
+    }
+    Ok(())
+}
+
+fn run_blender_job(
+    mut command: Command,
+    blender_path: &Path,
+    output_fbx: &Path,
+) -> Result<ComposeProcessOutput, MotionInterchangeError> {
+    command
         .env("PYTHONUNBUFFERED", "1")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())

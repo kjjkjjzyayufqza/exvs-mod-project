@@ -8,6 +8,7 @@ import { buildMaterialBindings } from "./material-bindings.mjs";
 import { exportImage, type ImageItem } from "./images";
 import type { Motion, Unit } from "./library";
 import type { Part } from "./parts";
+import type { Assembly } from "./assembly";
 
 // A common clip can be bound to two forms. Its owner is part of the selection.
 export const clipKey = (id: string, path: string) => JSON.stringify([id, path]);
@@ -21,6 +22,7 @@ export function sceneUnits(preset: Preset, cm: number) {
 }
 
 export type Plan = {
+  assembly?: Assembly; buildPreview?: boolean;
   name: string; preset: Preset; cm: number; unit?: Unit;
   parts: Part[]; groups: Map<string, Motion[]>; scope: "all" | "current" | "none" | "selected"; current?: string | null;
   selection?: ReadonlySet<string>;
@@ -136,6 +138,10 @@ export async function runExport(parent: string, plan: Plan, signal: AbortSignal,
     JSON.stringify(body, null, 2), { createNew: true });
   const results = [];
   const warnings: string[] = [];
+  const owners = new Set(tasks.filter(task => !task.clip).map(task => task.part?.id));
+  const materialPlan = plan.scope === "selected" ? { ...plan, parts: plan.parts.filter(p => owners.has(p.id)) } : plan;
+  const materials = plan.textures !== "off" && materialPlan.parts.length && !signal.aborted
+    ? await materialExport(root, materialPlan, signal, progress) : null;
   for (const [i, { path, part, clip, partName, image }] of tasks.entries()) {
     if (signal.aborted) break;
     progress(i, tasks.length, path);
@@ -148,17 +154,30 @@ export async function runExport(parent: string, plan: Plan, signal: AbortSignal,
       const dir = dest.slice(0, dest.lastIndexOf("/"));
       await mkdir(dir, { recursive: true });
       if (await exists(dest)) throw new Error("occupied");
+      const model = materials?.models.find(m => m.sourceModelKey === part?.instance.displayLabel);
+      const baseColors: Record<string, string> = {};
+      if (model) {
+        for (const mat of model.materials) {
+          const texture = model.textures.find(t => t.id === mat.maps.map?.textureId);
+          if (texture && mat.maps.map?.enabled !== false) {
+            // Static FBX paths are relative to the file. Blender stages the
+            // animated model elsewhere and rewrites image paths on export.
+            const prefix = clip ? root + "/" : "../".repeat(path.split("/").length - 1);
+            baseColors[mat.fbxName] = prefix + texture.relative;
+          }
+        }
+      }
       let frameCount: number | undefined;
       if (image) await exportImage(image, dest);
       else if (part && clip) {
         const result = await exportCompleteMotionFbx({
           nuanmbPath: clip.path, nusktbPath: part.instance.bundle.skelPath!, numdlbPath: part.instance.modlPath,
           outputFbxPath: dest, actionName: info.action, blenderPath: getBlender51PathOverride(),
-        }, [plan.cm, units.centimetersPerSceneUnit]);
+        }, [plan.cm, units.centimetersPerSceneUnit], baseColors);
         frameCount = result.frameCount;
         warnings.push(...result.warnings);
       } else if (part) {
-        const report = await exportUnitModelsAsFbx([{ rootPath: part.instance.modlPath, outputName: fileName(dest).slice(0, -4) }],
+        const report = await exportUnitModelsAsFbx([{ rootPath: part.instance.modlPath, outputName: fileName(dest).slice(0, -4), baseColors }],
           dir, { scaleFactor: units.sourceToScene, sceneUnitCm: units.centimetersPerSceneUnit, upAxis: "y_up", exportTextures: false });
         if (!report.totalExported) throw new Error(report.errors.join("\n") || "FBX export failed");
       }
@@ -169,15 +188,24 @@ export async function runExport(parent: string, plan: Plan, signal: AbortSignal,
       if (clip) break; // A missing Blender or invalid rig must not start hundreds more processes.
     }
   }
-  const owners = new Set(tasks.filter(task => !task.clip).map(task => task.part?.id));
-  const materialPlan = plan.scope === "selected" ? { ...plan, parts: plan.parts.filter(p => owners.has(p.id)) } : plan;
-  const materials = plan.textures !== "off" && materialPlan.parts.length && !signal.aborted
-    ? await materialExport(root, materialPlan, signal, progress) : null;
   const exported = results.filter(r => r.status === "exported");
   const errors = results.filter(r => "error" in r);
-  const status = signal.aborted ? "stopped" : errors.length || (materials && !materials.models.length) ? "failed" : "completed";
+  let preview: string | undefined;
+  let previewError: string | undefined;
+  if (plan.buildPreview && plan.assembly && !signal.aborted && !errors.length) {
+    try {
+      progress(0, 1, "Preview.blend");
+      await invoke("ssbh_export_blender_preview", { root, layout: plan.assembly, blenderPath: getBlender51PathOverride() });
+      preview = "Preview.blend";
+    } catch (error) {
+      previewError = String(error);
+      warnings.push("Preview.blend · " + previewError);
+    }
+  }
+  const status = signal.aborted ? "stopped" : errors.length || previewError || (materials && !materials.models.length) ? "failed" : "completed";
   const common = { unitId: plan.unit && "U" + plan.unit.id, exportName: plan.name, status,
-    sourceRoot: root, sceneUnits: units, scope: plan.scope, createdAt: date, ueImport: "not-executed" };
+    sourceRoot: root, sceneUnits: units, scope: plan.scope, createdAt: date, ueImport: "not-executed",
+    assembly: status === "stopped" || errors.length ? undefined : plan.assembly, preview };
   if (materials) await write("MaterialBindings", { ...common, schema: "exvs-mod-project-materials-v1", ...materials });
   if (plan.images.length) await write("ImageBindings", { ...common, schema: "exvs-mod-project-images-v1", results: exported.filter(r => r.kind === "image") });
   await write("ExportReport", { ...common, unitName: plan.unit?.name, results, expected: tasks.length, warnings,
@@ -185,5 +213,6 @@ export async function runExport(parent: string, plan: Plan, signal: AbortSignal,
   await write("ImportManifest", { ...common, schema: "exvs-mod-project-asset-export-v3",
     materials: materials ? "MaterialBindings.json" : null, entries: exported,
     images: plan.images.length ? "ImageBindings.json" : null });
-  return { status, root, reports, count: exported.length, error: errors[0]?.error, warnings: [...warnings, ...materials?.warnings ?? []] };
+  return { status, root, reports, count: exported.length, preview, error: errors[0]?.error ?? previewError,
+    warnings: [...warnings, ...materials?.warnings ?? []] };
 }

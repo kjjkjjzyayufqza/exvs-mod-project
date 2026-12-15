@@ -9,6 +9,7 @@ import { listClips, type Motion } from "./library";
 import { previewForms } from "./forms";
 import { describeParts, groupClips, pairedMotion, suggestMounts } from "./parts";
 import { resolveLinks } from "./linkage";
+import { assemblyFor } from "./assembly";
 import { scanTracks } from "./useRecognition";
 import { useLinkedPreview } from "./useLinkedPreview";
 
@@ -97,6 +98,19 @@ describe("linked equipment preview", () => {
     const changed = resolveLinks(normal, parts, groups, body,
       { wep_bsaber00: { visible: true, responses: { striker: "follow" } } }, []);
     expect(changed.find(r => r.part.name === "bsaber00")?.companion).toBeUndefined();
+  });
+  it("assembles only exported parts, preferring the linked motion and following nested mounts", () => {
+    const source = { form: normal, manual: [], choices: {} };
+    const host = { part: parts[1], path: "body.fbx", clip: body };
+    const item = { part: parts[3], path: "static.fbx" };
+    const response = { part: parts[3], path: "response.fbx", clip: guest };
+    const assembly = (tasks: typeof item[]) => assemblyFor(source, parts, groups, tasks, host).mounts;
+    expect(assembly([item, response])).toMatchObject([{ parent: 0, path: "response.fbx" }]);
+    expect(assembly([item])).toMatchObject([{ parent: 0, path: "static.fbx" }]);
+    expect(assembly([])).toHaveLength(0);
+    const nested = [{ part: parts[2], path: "main.fbx" }, { part: parts[5], path: "child.fbx" }];
+    expect(assemblyFor(source, parts, groups, nested, { path: "static.fbx", part: parts[1] }).mounts)
+      .toMatchObject([{ parent: 0, path: "main.fbx" }, { parent: 1, path: "child.fbx" }]);
   });
   it("uses the live, paused or scrubbed frame without starting an independent clock", () => {
     const x = (playing: boolean, scrubbing: boolean) =>
