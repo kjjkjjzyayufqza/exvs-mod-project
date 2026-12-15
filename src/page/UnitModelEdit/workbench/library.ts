@@ -85,12 +85,18 @@ export function filterUnits(units: Unit[], search: string, series: string, role:
       [u.name, u.series, u.pilot, u.id, int32ToHashHex(u.model), int32ToHashHex(u.motion)].join(" ").toLowerCase().includes(q)));
 }
 
-export async function lookup(lib: Library, unit: Unit) {
-  const params = { workspaceRoot: lib.workspaceRoot, workspaceDocument: lib.workspaceDocument,
+function assetPaths(lib: Library) {
+  return { workspaceRoot: lib.workspaceRoot, workspaceDocument: lib.workspaceDocument,
     obDplCachePath: lib.obDplCachePath, obModPath: lib.obModPath };
+}
+export function lookupModel(lib: Library, unit: Unit) {
+  return getAssetRefInfo({ ...assetPaths(lib), fieldKey: "Model", value: unit.model });
+}
+
+export async function lookup(lib: Library, unit: Unit) {
   const [model, motion] = await Promise.all([
-    getAssetRefInfo({ ...params, fieldKey: "Model", value: unit.model }),
-    unit.motion ? getAssetRefInfo({ ...params, fieldKey: "Motion", value: unit.motion }) : null,
+    lookupModel(lib, unit),
+    unit.motion ? getAssetRefInfo({ ...assetPaths(lib), fieldKey: "Motion", value: unit.motion }) : null,
   ]);
   return { model, motion, unit };
 }

@@ -8,6 +8,8 @@ import { cn } from "@/lib/utils";
 import type { Part } from "./parts";
 import type { Motion } from "./library";
 import { control } from "./UnitLibraryPanel";
+import { ExportCheck, type ExportSelection } from "./selection";
+import { clipKey } from "./exporter";
 
 export type FrameTick = (clip: MotionClip, frame: number) => void;
 
@@ -59,8 +61,9 @@ export function Transport({ listener }: { listener: RefObject<FrameTick | null> 
   </div>;
 }
 
-const ClipList = memo(function ClipList({ clips, current, onPlay }: {
+const ClipList = memo(function ClipList({ clips, current, onPlay, owner, selection }: {
   clips: Motion[]; current: string | null; onPlay: (path: string) => void;
+  owner: string; selection?: ExportSelection;
 }) {
   const { t } = useTranslation("ob-workspace", { keyPrefix: "studio" });
   const [category, setCategory] = useState("");
@@ -70,7 +73,12 @@ const ClipList = memo(function ClipList({ clips, current, onPlay }: {
     c.source.toLowerCase().includes(query.trim().toLowerCase())), [category, query, clips]);
   return <>
     <div className="flex items-center justify-between gap-2 px-3 pt-3 text-sm font-semibold">
-      {t("Motion")}<span className="text-xs font-normal tabular-nums text-muted-foreground">{filtered.length} / {clips.length}</span>
+      <label className="flex items-center gap-2">
+        {selection && <ExportCheck group selection={selection} label={t("selectClips")}
+          items={filtered.map(c => clipKey(owner, c.path))} />}
+        {t("Motion")}
+      </label>
+      <span className="text-xs font-normal tabular-nums text-muted-foreground">{filtered.length} / {clips.length}</span>
     </div>
     <div className="space-y-2 p-3">
       <select aria-label={t("category")} value={category} className={cn(control, "w-full")} onChange={e => setCategory(e.target.value)}>
@@ -83,33 +91,47 @@ const ClipList = memo(function ClipList({ clips, current, onPlay }: {
       </div>
     </div>
     <div key={category + query} className="min-h-0 flex-1 overflow-auto px-2 pb-2">
-      {filtered.map(clip => <button key={clip.path} title={clip.source} aria-pressed={clip.path === current} onClick={() => onPlay(clip.path)}
-        className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-xs hover:bg-muted aria-pressed:bg-sky-500/15 aria-pressed:text-sky-500">
-        <Play className={cn("size-3 shrink-0", clip.path === current ? "fill-current" : "text-muted-foreground")} />
-        <span className="truncate">{clip.label}</span>
-      </button>)}
+      {filtered.map(clip => <div key={clip.path} className="flex items-center gap-1 rounded-md hover:bg-muted">
+        {selection && <ExportCheck selection={selection} items={[clipKey(owner, clip.path)]} label={clip.label} />}
+        <button title={clip.source} aria-pressed={clip.path === current} onClick={() => onPlay(clip.path)}
+          className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-2 text-left text-xs aria-pressed:bg-sky-500/15 aria-pressed:text-sky-500">
+          <Play className={cn("size-3 shrink-0", clip.path === current ? "fill-current" : "text-muted-foreground")} />
+          <span className="truncate">{clip.label}</span>
+        </button>
+      </div>)}
       {!filtered.length && <p className="px-2 py-4 text-xs leading-5 text-muted-foreground">{t(clips.length ? "empty" : "noClips")}</p>}
     </div>
   </>;
 });
 
 const empty: Motion[] = [];
-export function MotionBrowser({ parts, active, groups, hidden, toggle, onSelect, panel }: {
+export function MotionBrowser({ parts, active, groups, hidden, toggle, onSelect, panel, selection }: {
   parts: Part[]; active?: Part; groups: Map<string, Motion[]>; hidden: ReadonlySet<string>;
   toggle: (id: string) => void; onSelect: (p: Part) => void; panel?: React.ReactNode;
+  selection?: ExportSelection;
 }) {
   const p = useSsbhModelPreview();
   const { t } = useTranslation("ob-workspace", { keyPrefix: "studio" });
   const [unbound, setUnbound] = useState(false);
   const key = unbound && groups.has("") ? "" : active?.id ?? "";
   const profiles = active?.instance.bundle.matlProfileCatalog;
+  const exportable = parts.filter(p => p.instance.bundle.sourceKind === "disk" && p.instance.modlPath).map(p => p.id);
+  const clipCounts = (id: string) => {
+    const clips = groups.get(id) ?? empty;
+    const picked = selection && clips.filter(clip => selection.keys.has(clipKey(id, clip.path))).length;
+    return picked ? <span className="text-sky-500">{picked} / {clips.length}</span> : clips.length;
+  };
   return <section className="flex h-full min-h-0 flex-col border-l bg-card">
     <div className="flex shrink-0 items-center justify-between gap-2 p-3">
-      <h3 className="text-sm font-semibold">{t("parts")} <span className="text-xs text-muted-foreground">{parts.length}</span></h3>
+      <label className="flex items-center gap-2 text-sm font-semibold">
+        {selection && <ExportCheck group selection={selection} items={exportable} label={t("selectParts")} />}
+        {t("parts")} <span className="text-xs text-muted-foreground">{parts.length}</span>
+      </label>
       {panel}
     </div>
     <div className="max-h-[28%] overflow-y-auto border-b px-2 pb-2">
       {parts.map(part => <div className={cn("flex items-center rounded-md text-xs hover:bg-muted", active?.id === part.id && "bg-sky-500/10")} key={part.id}>
+        {selection && <ExportCheck selection={selection} items={exportable.includes(part.id) ? [part.id] : []} label={part.name} />}
         <button className="p-2 text-muted-foreground" title={t("visibility")} aria-label={t("visibility") + " " + part.name}
           aria-pressed={!hidden.has(part.id)} onClick={() => toggle(part.id)}>
           {hidden.has(part.id) ? <EyeOff className="size-4" /> : <Eye className="size-4 text-sky-500" />}
@@ -117,7 +139,7 @@ export function MotionBrowser({ parts, active, groups, hidden, toggle, onSelect,
         <button onClick={() => { onSelect(part); setUnbound(false); }} title={part.instance.displayLabel}
           className="flex min-w-0 flex-1 items-center gap-1 py-2 pr-2 text-left">
           <span className="truncate">{part.body ? t("body") + " · " : ""}{part.name}</span>
-          <span className="ml-auto text-muted-foreground">{groups.get(part.id)?.length ?? 0}</span>
+          <span className="ml-auto text-muted-foreground">{clipCounts(part.id)}</span>
         </button>
       </div>)}
       {!parts.length && <p className="px-1 pb-2 text-xs leading-5 text-muted-foreground">{t("pick")}</p>}
@@ -135,6 +157,7 @@ export function MotionBrowser({ parts, active, groups, hidden, toggle, onSelect,
       </button>}
     </div>}
     {unbound && groups.has("") && <p className="px-3 pt-2 text-xs text-amber-500">{t("manual")} · {active?.name}</p>}
-    {active && <ClipList key={key} clips={groups.get(key) ?? empty} current={p.motionSelectedNuanmbPath} onPlay={p.loadWorkspaceMotionPath} />}
+    {active && <ClipList key={key} owner={key} selection={key && exportable.includes(key) && active.instance.bundle.skelPath ? selection : undefined}
+      clips={groups.get(key) ?? empty} current={p.motionSelectedNuanmbPath} onPlay={p.loadWorkspaceMotionPath} />}
   </section>;
 }

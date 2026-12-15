@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Box, Boxes, Download, FolderOpen, Images, PanelsTopLeft } from "lucide-react";
+import { Box, Boxes, Download, FolderOpen, Images, PanelsTopLeft, X } from "lucide-react";
+import { TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { useSsbhModelPreview } from "@/components/ssbh-model-preview/SsbhModelPreviewContext";
 import type { Part } from "./parts";
@@ -13,6 +14,13 @@ import { MotionBrowser, Transport, type FrameTick } from "./MotionBrowser";
 import { ExportDialog } from "./ExportDialog";
 import { useWorkbenchMaterials } from "./useWorkbenchMaterials";
 
+import { useImageBrowser } from "./ImageBrowser";
+import { useExportSelection } from "./selection";
+import { useStudioPaths } from "./StudioPaths";
+import type { Unit } from "./library";
+
+const tabs = [["browse", Boxes], ["images", Images], ["edit", PanelsTopLeft]] as const;
+type Mode = typeof tabs[number][0];
 type Props = ModelSource & {
   root: string | null; link?: UnitLink; foreground: boolean; common: boolean; busy: boolean; editing: boolean;
   load: (root: string) => Promise<void>; pickFolder: () => void; onWorkspace: () => void;
@@ -20,15 +28,33 @@ type Props = ModelSource & {
 export function useModelStudio({ structureJson, structurePath, structureModelNames, root, foreground, link, common, busy, editing, load, pickFolder, onWorkspace }: Props) {
   const p = useSsbhModelPreview();
   const { t } = useTranslation("ob-workspace", { keyPrefix: "studio" });
-  const [browse, setBrowse] = useState(true);
-  const [dialog, setDialog] = useState<"3d" | "2d">();
-  const active = browse && !common;
+  const [tab, setTab] = useState<Mode>("browse");
+  const [dialog, setDialog] = useState<"all" | "selected" | "images">();
+  const mode = common ? "edit" : tab;
+  const imageMode = mode === "images";
+  const active = mode !== "edit";
   const materials = useWorkbenchMaterials(active ? p.drawMaterialBindingsByDrawKey : undefined);
   const listener = useRef<FrameTick | null>(null);
   const onFrameTick = useCallback<FrameTick>((clip, frame) => listener.current?.(clip, frame), []);
   const blocked = busy || p.loading || editing;
   const libraryState = useUnitLibrary(foreground, root, link, load, blocked);
-  const { loaded, loading } = libraryState;
+  const { loaded, loading, library } = libraryState;
+  const paths = useStudioPaths(blocked || loading);
+  const selection = useExportSelection(JSON.stringify([library?.workspaceRoot, root, loaded?.unit.id]));
+  const [imageUnitId, setImageUnitId] = useState<number>();
+  const selectImageUnit = useCallback((unit: Unit) => setImageUnitId(unit.id), []);
+  const imageUnit = (imageMode && library?.units.find(u => u.id === imageUnitId)) || loaded?.unit;
+  const imageRoot = imageUnit?.id === loaded?.unit.id ? root : null;
+  const pictures = useImageBrowser(imageMode, imageRoot, library, imageUnit);
+  const switchTab = (next: string) => {
+    if (next !== "browse" && next !== "edit" && next !== "images") return;
+    if (next === "images") setImageUnitId(loaded?.unit.id);
+    if (imageMode && next === "browse" && imageUnit && imageUnit.id !== loaded?.unit.id) {
+      void libraryState.select(imageUnit);
+    }
+    setTab(next);
+  };
+  const displayedUnit = imageMode ? imageUnit : loaded?.unit;
   const source = useMemo(() => ({ structureJson, structurePath, structureModelNames }),
     [structureJson, structurePath, structureModelNames]);
   const { parts, forms, groups, scanning } = useRecognition(p.previewInstances, source, loaded?.unit.id, loaded?.clips);
@@ -39,7 +65,7 @@ export function useModelStudio({ structureJson, structurePath, structureModelNam
   const state = active && body ? p.motionStatesByInstanceId.get(body.id) : undefined;
   const linked = useLinkedPreview(form, parts, groups, state, p.modelAttachments, p.activePreviewInstanceId);
   const { hidden, attachments, update } = linked;
-  useEffect(() => { if (link) setBrowse(true); }, [link]);
+  useEffect(() => { if (link) setTab("browse"); }, [link]);
   useEffect(() => { setSelected(""); }, [root]);
   const currentBody = useRef<string | undefined>(undefined);
   useEffect(() => {
@@ -64,27 +90,42 @@ export function useModelStudio({ structureJson, structurePath, structureModelNam
     else update(id, { visible: hidden.has(id) });
   };
   const canExport = Boolean(root && parts.length && !loading && !blocked && !p.loadError && !common);
+  const count = imageMode ? pictures.selected.length : selection.keys.size;
   return {
-    active, hidden, attachments, loading, materials, onFrameTick,
-    header: <div className="flex min-w-0 shrink-0 items-center gap-2 overflow-x-auto border-b bg-card px-3 py-2">
-      <div className="flex shrink-0 rounded-md bg-muted p-1">
-        {([true, false] as const).map(mode => <button key={String(mode)} aria-pressed={active === mode}
-          disabled={mode && common || loading} onClick={() => setBrowse(mode)}
-          className="inline-flex h-7 items-center gap-1.5 rounded px-3 text-xs font-medium text-muted-foreground hover:text-foreground aria-pressed:bg-background aria-pressed:text-sky-600 aria-pressed:shadow-sm dark:aria-pressed:text-sky-300">
-          {mode ? <Boxes className="size-4" /> : <PanelsTopLeft className="size-4" />}{t(mode ? "browse" : "edit")}
-        </button>)}
+    active, hidden, attachments, loading, materials, onFrameTick, mode, switchTab, imageMode, pictures,
+    header: <>
+      <div className="flex min-w-0 shrink-0 items-center gap-2 overflow-x-auto border-b bg-card px-3 py-2">
+        <TabsList aria-label={t("title")} className="shrink-0">
+          {tabs.map(([key, Icon]) => <TabsTrigger key={key} value={key}
+            disabled={(key !== "edit" && common) || loading}
+            className="h-7 gap-1.5 rounded px-3 text-xs data-[state=active]:text-sky-600 dark:data-[state=active]:text-sky-300">
+            <Icon className="size-4" />{t(key)}
+          </TabsTrigger>)}
+        </TabsList>
+        <div className="min-w-0 flex-1 truncate px-2 text-sm font-medium" title={displayedUnit?.name ?? root ?? ""}>
+          {displayedUnit ? <>{displayedUnit.name} <span className="ml-1 font-mono text-xs text-muted-foreground">{displayedUnit.id}</span></> :
+            root?.split(/[\\/]/).at(-1) || t("title")}
+        </div>
+        {paths.button}
+        {mode === "browse" && <Button variant="outline" size="sm" disabled={loading || blocked} onClick={pickFolder}>
+          <FolderOpen />{t("open")}</Button>}
+        {active && <div className="flex shrink-0 items-center gap-1">
+          {!imageMode && count > 0 && <Button variant="ghost" size="icon" className="size-7"
+            aria-label={t("clearSelection")} title={t("clearSelection")} onClick={selection.clear}><X /></Button>}
+          <Button size="sm" variant={imageMode || count ? "default" : "outline"} className={imageMode || count ? accent : ""}
+            disabled={!count || loading || (!imageMode && (!canExport || scanning))}
+            onClick={() => setDialog(imageMode ? "images" : "selected")}>
+            <Download />{t("exportSelected")} · {count}
+          </Button>
+        </div>}
+        {!common && !imageMode && <Button size="sm" variant={mode === "browse" && count ? "outline" : "default"}
+          className={mode === "browse" && count ? "" : accent} disabled={!canExport || scanning} onClick={() => setDialog("all")}>
+          <Download />{t("export")}</Button>}
       </div>
-      <div className="min-w-0 flex-1 truncate px-2 text-sm font-medium" title={root ?? ""}>
-        {loaded ? <>{loaded.unit.name} <span className="ml-1 font-mono text-xs text-muted-foreground">{loaded.unit.id}</span></> :
-          root?.split(/[\\/]/).at(-1) || t("title")}
-      </div>
-      {active && <Button variant="outline" size="sm" disabled={loading || blocked} onClick={pickFolder}><FolderOpen />{t("open")}</Button>}
-      {!common && <>
-        <Button size="sm" variant="outline" disabled={!canExport} onClick={() => setDialog("2d")}><Images />{t("images")}</Button>
-        <Button size="sm" className={accent} disabled={!canExport || scanning} onClick={() => setDialog("3d")}><Download />{t("export")}</Button>
-      </>}
-    </div>,
-    library: <UnitLibraryPanel state={libraryState} blocked={blocked} onWorkspace={onWorkspace} />,
+      {active && paths.guide}
+    </>,
+    library: <UnitLibraryPanel state={libraryState} blocked={blocked} onWorkspace={onWorkspace}
+      images={imageMode ? { unit: imageUnit, select: selectImageUnit } : undefined} />,
     banner: active && <div className="flex shrink-0 items-center gap-3 border-b bg-muted/20 px-3 py-2 text-xs">
       <Box className="size-4 shrink-0 text-sky-500" />
       {form && <select aria-label={t("form")} className={control} value={form.id} onChange={e => {
@@ -102,9 +143,14 @@ export function useModelStudio({ structureJson, structurePath, structureModelNam
         disabled={!chosen || p.loading}>{t("openClip")}</button>
     </div>,
     transport: active && <Transport listener={listener} />,
-    motions: <MotionBrowser key={form?.id} parts={parts} active={chosen ?? body} groups={groups} hidden={hidden}
+    motions: <MotionBrowser selection={selection} key={form?.id} parts={parts} active={chosen ?? body} groups={groups} hidden={hidden}
       onSelect={selectPart} toggle={toggle} panel={form && <LinkPanel form={form} preview={linked} />} />,
-    dialog: dialog && root && <ExportDialog root={root} imagesOnly={dialog === "2d"} state={libraryState}
-      parts={parts} groups={groups} close={() => setDialog(undefined)} />,
+    dialog: <>
+      {paths.dialog}
+      {dialog && <ExportDialog root={(dialog === "images" ? imageRoot ?? library?.workspaceRoot : root) ?? ""}
+        defaultFolder={paths.output} state={libraryState} selection={dialog === "selected" ? selection.keys : undefined}
+        imageExport={dialog === "images" ? { unit: imageUnit, images: pictures.selected } : undefined}
+        parts={parts} groups={groups} close={() => setDialog(undefined)} />}
+    </>,
   };
 }

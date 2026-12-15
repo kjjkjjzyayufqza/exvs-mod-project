@@ -9,6 +9,9 @@ import { exportImage, type ImageItem } from "./images";
 import type { Motion, Unit } from "./library";
 import type { Part } from "./parts";
 
+// A common clip can be bound to two forms. Its owner is part of the selection.
+export const clipKey = (id: string, path: string) => JSON.stringify([id, path]);
+
 export type Preset = "exvs" | "ue" | "unity";
 export function sceneUnits(preset: Preset, cm: number) {
   if (!Number.isFinite(cm) || cm < 0.0001 || cm > 100000) throw new Error("calibration");
@@ -19,7 +22,8 @@ export function sceneUnits(preset: Preset, cm: number) {
 
 export type Plan = {
   name: string; preset: Preset; cm: number; unit?: Unit;
-  parts: Part[]; groups: Map<string, Motion[]>; scope: "all" | "current" | "none"; current?: string | null;
+  parts: Part[]; groups: Map<string, Motion[]>; scope: "all" | "current" | "none" | "selected"; current?: string | null;
+  selection?: ReadonlySet<string>;
   models: boolean; textures: "png" | "dds" | "off"; profiles: Readonly<Record<string, string>>;
   images: ImageItem[]; structure?: string;
 };
@@ -38,12 +42,15 @@ export function planTasks(plan: Plan) {
       "Part_" + clean(part.name), used);
     const folder = "FBX/" + (part.body ? "" : "Equipment/") + partName + "/";
     const base = plan.name + "_" + partName;
-    if (plan.models) tasks.push({ path: folder + "Models/" + base + ".fbx", part, partName });
+    if (plan.models && (plan.scope !== "selected" || plan.selection?.has(part.id))) {
+      tasks.push({ path: folder + "Models/" + base + ".fbx", part, partName });
+    }
     if (plan.scope === "none" || !part.instance.bundle.skelPath) continue;
     const names = new Set<string>();
     const clips = plan.groups.get(part.id) ?? [];
     const activeClips = plan.scope === "current" ? [...clips, ...selected].filter(clip => clip.path === plan.current) : clips;
     for (const clip of activeClips) {
+      if (plan.scope === "selected" && !plan.selection?.has(clipKey(part.id, clip.path))) continue;
       const file = nextUniqueExportName(base + "_" + clean(clip.label) + ".fbx", names);
       tasks.push({ path: folder + "Animations/" + clip.category + "/" + file, clip, part, partName });
     }
@@ -162,7 +169,10 @@ export async function runExport(parent: string, plan: Plan, signal: AbortSignal,
       if (clip) break; // A missing Blender or invalid rig must not start hundreds more processes.
     }
   }
-  const materials = plan.textures !== "off" && !signal.aborted ? await materialExport(root, plan, signal, progress) : null;
+  const owners = new Set(tasks.filter(task => !task.clip).map(task => task.part?.id));
+  const materialPlan = plan.scope === "selected" ? { ...plan, parts: plan.parts.filter(p => owners.has(p.id)) } : plan;
+  const materials = plan.textures !== "off" && materialPlan.parts.length && !signal.aborted
+    ? await materialExport(root, materialPlan, signal, progress) : null;
   const exported = results.filter(r => r.status === "exported");
   const errors = results.filter(r => "error" in r);
   const status = signal.aborted ? "stopped" : errors.length || (materials && !materials.models.length) ? "failed" : "completed";

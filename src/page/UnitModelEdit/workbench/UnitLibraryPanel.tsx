@@ -3,13 +3,14 @@ import { useTranslation } from "react-i18next";
 import { Box, LoaderCircle, RefreshCw, Search, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { filterUnits } from "./library";
+import { filterUnits, type Unit } from "./library";
 import type { LibraryState } from "./useUnitLibrary";
 
 export const control = "h-8 min-w-0 rounded-md border bg-background px-2 text-xs focus-visible:outline-sky-500";
 export const accent = "bg-sky-600 text-white hover:bg-sky-500";
-export function UnitLibraryPanel({ state, blocked, onWorkspace }: {
+export function UnitLibraryPanel({ state, blocked, onWorkspace, images }: {
   state: LibraryState; blocked: boolean; onWorkspace: () => void;
+  images?: { unit?: Unit; select: (unit: Unit) => void };
 }) {
   const { t } = useTranslation("ob-workspace", { keyPrefix: "studio" });
   const [query, setQuery] = useState("");
@@ -24,13 +25,13 @@ export function UnitLibraryPanel({ state, blocked, onWorkspace }: {
     costs: [...new Set(units.flatMap(u => u.cost === undefined ? [] : [u.cost]))].sort((a, b) => b - a),
     roles: [...new Set(units.map(u => u.role))],
   }), [units]);
-  const selected = selection?.unit ?? loaded?.unit;
+  const selected = images ? images.unit : selection?.unit ?? loaded?.unit;
   const container = useRef<HTMLDivElement>(null);
   useEffect(() => {
     container.current?.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.scrollIntoView?.({ block: "nearest" });
   }, [selected?.id]);
   // The preview context updates at playback rate. Retain the rows while the filter is unchanged.
-  const select = state.select;
+  const select = images?.select ?? state.select;
   const rows = useMemo(() => results.map(u => <button key={u.id} disabled={blocked || loading} aria-pressed={selected?.id === u.id}
     onClick={() => void select(u)}
     className="flex w-full flex-col gap-1 border-b border-l-2 border-l-transparent px-3 py-2.5 text-left hover:bg-muted aria-pressed:border-l-sky-500 aria-pressed:bg-sky-500/10">
@@ -52,7 +53,7 @@ export function UnitLibraryPanel({ state, blocked, onWorkspace }: {
         <Search className="absolute left-2 top-2 size-4 text-muted-foreground" />
         <input className={cn(control, "w-full px-8")} placeholder={t("search")} value={query}
           onChange={e => setQuery(e.target.value)} onKeyDown={e => {
-            if (e.key === "Enter" && !e.nativeEvent.isComposing && results[0] && !loading && !blocked) void state.select(results[0]);
+            if (e.key === "Enter" && !e.nativeEvent.isComposing && results[0] && !loading && !blocked) void select(results[0]);
           }} />
         {query && <button className="absolute right-2 top-2" aria-label={t("clear")} onClick={() => setQuery("")}><X className="size-4" /></button>}
       </div>
@@ -75,7 +76,7 @@ export function UnitLibraryPanel({ state, blocked, onWorkspace }: {
     {problem && <div role="alert" className="break-words bg-amber-500/10 p-3 text-xs leading-5">{problem}
       {!library && <Button className="mt-2 block" size="sm" variant="outline" onClick={onWorkspace}>{t("workspaceButton")}</Button>}
     </div>}
-    {selection && <div className="border-b bg-sky-500/10 p-3 text-xs leading-5">
+    {!images && selection && <div className="border-b bg-sky-500/10 p-3 text-xs leading-5">
       <b>{selection.unit.name}</b> · {t("missing")}
       {[selection.model, selection.motion].map(a => a && !a.workspacePack.existing && a.sourceExists &&
         <div key={a.fieldKey}>{t(a.fieldKey)} · {a.hashHex}</div>)}

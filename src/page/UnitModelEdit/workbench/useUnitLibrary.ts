@@ -12,10 +12,12 @@ export function useUnitLibrary(active: boolean, root: string | null, link: UnitL
   const { t, i18n } = useTranslation("ob-workspace");
   const store = useConfigStore(s => s.store);
   const cache = useConfigStore(s => s.obDplCachePath);
+  const workspace = useConfigStore(s => s.testEditorFolder);
+  const mod = useConfigStore(s => s.obModPath);
   const [library, setLibrary] = useState<Library>();
   const [version, setVersion] = useState(0);
   const [selection, setSelection] = useState<Selection>();
-  const [loaded, setLoaded] = useState<{ root: string; unit: Unit; clips: Motion[]; structure?: string }>();
+  const [loaded, setLoaded] = useState<{ root: string; workspaceRoot: string; unit: Unit; clips: Motion[]; structure?: string }>();
   const [loading, setLoading] = useState(false);
   const [problem, setProblem] = useState("");
   const token = useRef(0);
@@ -34,13 +36,16 @@ export function useUnitLibrary(active: boolean, root: string | null, link: UnitL
     void loadLibrary(zh, link?.workspaceRoot).then(next => {
       if (id !== token.current) return;
       setLibrary(next);
-      setLoaded(prev => prev && next.units.some(u => u.id === prev.unit.id &&
-        u.model === prev.unit.model && u.motion === prev.unit.motion) ? prev : undefined);
+      setLoaded(prev => {
+        const unit = prev && next.units.find(u => u.id === prev.unit.id &&
+          u.model === prev.unit.model && u.motion === prev.unit.motion);
+        return prev && unit && key(next.workspaceRoot) === key(prev.workspaceRoot) ? { ...prev, unit } : undefined;
+      });
     }).catch(error => {
       if (id === token.current) { setLibrary(undefined); setLoaded(undefined); setProblem(describe(error)); }
     }).finally(() => { if (id === token.current) setLoading(false); });
     return () => { ++token.current; };
-  }, [active, version, store, cache, link?.workspaceRoot, zh, describe]);
+  }, [active, version, store, cache, workspace, mod, link?.workspaceRoot, zh, describe]);
 
   const select = useCallback(async (unit: Unit, extract = false, linkedRoot?: string) => {
     if (!library || blocked) return;
@@ -61,7 +66,7 @@ export function useUnitLibrary(active: boolean, root: string | null, link: UnitL
       }
       if (key(root) !== key(model.folderPath)) await load(model.folderPath);
       if (id !== token.current) return;
-      const current = { root: model.folderPath, unit, clips: [] as Motion[] };
+      const current = { root: model.folderPath, workspaceRoot: library.workspaceRoot, unit, clips: [] as Motion[] };
       setLoaded(current);
       if (!next.motion) return;
       const motion = await prepare(next.motion, extract);

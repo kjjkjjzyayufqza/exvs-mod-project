@@ -644,6 +644,7 @@ function UnitModelEditWorkspace({
         </button>
         <span className="truncate text-muted-foreground">{w("openedFrom")} · ID {fromUnit.characterId}</span>
       </div>}
+      <Tabs value={studio.mode} onValueChange={studio.switchTab} className="flex min-h-0 min-w-0 flex-1 flex-col">
       <UnitModelEditorShell
         type="exvs2"
         defaultLayout={unitEditLayout}
@@ -742,18 +743,26 @@ function UnitModelEditWorkspace({
             </Tabs>
           </div>
         }
-        viewport={<div className="flex h-full min-h-0 flex-col">
+        viewport={<>
+          <TabsContent value="images" className="absolute inset-0 mt-0">{studio.pictures.viewport}</TabsContent>
+          <TabsContent forceMount value={studio.active ? "browse" : "edit"} aria-hidden={studio.imageMode}
+            inert={studio.imageMode} className="mt-0 flex h-full min-h-0 flex-col data-[state=inactive]:invisible">
           {studio.banner}
           <div className="relative min-h-0 flex-1">
             <SsbhModelPreviewViewport embedded={studio.active} showTimeline={!studio.active}
+              hostSuspended={studio.imageMode}
               workbenchMaterials={studio.materials}
               hostModelAttachments={studio.active ? studio.attachments : undefined}
               onMotionFrameTick={studio.active ? studio.onFrameTick : undefined}
               hostHiddenPreviewInstanceIds={studio.active ? studio.hidden : undefined} />
           </div>
           {studio.transport}
-        </div>}
-        properties={studio.active ? studio.motions :
+          </TabsContent>
+        </>}
+        properties={studio.active ? <>
+          <div className={studio.imageMode ? "hidden" : "h-full"}>{studio.motions}</div>
+          {studio.imageMode && studio.pictures.panel}
+        </> :
           <UnitModelPropertiesPanel
             unitRoot={workspace.activeRoot}
             structurePath={workspace.structurePath}
@@ -767,6 +776,7 @@ function UnitModelEditWorkspace({
         }
       />
 
+      </Tabs>
       {studio.dialog}
       <DaeExportDialog
         open={daeExportDialog.open}

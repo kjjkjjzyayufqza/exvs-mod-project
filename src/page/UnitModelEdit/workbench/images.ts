@@ -7,7 +7,7 @@ import { collectVirtualFiles } from "@/page/MiscTools/components/fhm2d-image-vie
 import { int32ToHashHex } from "@/page/TestEditor/components/character-id-table/assetRef";
 import { listUnitModelWeaponIcons } from "../utils/unitModelWeaponIconService";
 import { inferUnitModelStructurePath } from "../utils/unitModelRepackService";
-import type { Library, Unit } from "./library";
+import { lookupModel, type Library, type Unit } from "./library";
 
 const fields = {
   Unit: ["msIghR", "msVsL", "msVsR", "msTracker", "msMsL", "msMsS", "msMn", "msCrs", "rnkML"],
@@ -34,20 +34,25 @@ async function inMemory<T>(sourcePath: string, run: (files: ReturnType<typeof co
   } finally { await disposeFhm2dMemorySession(session.sessionId); }
 }
 
-export async function listImages(root: string, lib?: Library, unit?: Unit) {
+export async function listImages(root: string | null, lib?: Library, unit?: Unit, cancelled = () => false) {
   const images: ImageItem[] = [], warnings: string[] = [];
   try {
-    const inventory = await listUnitModelWeaponIcons(root, inferUnitModelStructurePath(root));
-    for (const icon of inventory.icons) if (icon.exists) images.push({
-      category: "Icons", name: "Icon_" + icon.hudIndex, fields: [icon.filename], file: icon.path,
-    });
+    // Browsing GUI archives must not require loading the 3D model or extracting motions.
+    const folder = root ?? (lib && unit ? (await lookupModel(lib, unit)).workspacePack.existing?.folderPath : null);
+    if (folder && !cancelled()) {
+      const inventory = await listUnitModelWeaponIcons(folder, inferUnitModelStructurePath(folder));
+      for (const icon of inventory.icons) if (icon.exists) images.push({
+        category: "Icons", name: "Icon_" + icon.hudIndex, fields: [icon.filename], file: icon.path,
+      });
+    } else if (!folder) warnings.push("iconsNeedModel");
   } catch (e) { warnings.push(String(e)); }
   const refs = imageReferences(unit?.record);
-  if (lib && refs.size) {
+  if (lib && refs.size && !cancelled()) {
     const packs = await resolveGuiPacks([...refs.keys()], {
       workspaceRoot: lib.workspaceRoot, dplCachePath: lib.obDplCachePath, obModPath: lib.obModPath || null,
-    });
+    }).catch(e => { warnings.push(String(e)); return []; });
     for (const pack of packs) {
+      if (cancelled()) break;
       const info = refs.get(pack.dplid >>> 0);
       if (!info) continue;
       const prefix = int32ToHashHex(pack.dplid) + "_";

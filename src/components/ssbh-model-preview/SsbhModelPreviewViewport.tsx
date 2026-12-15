@@ -50,6 +50,8 @@ export const SsbhModelPreviewViewport = forwardRef<
     /** Host-local visibility override that does not mutate the shared preview collection service. */
     hostHiddenPreviewInstanceIds?: ReadonlySet<string>;
     hostModelAttachments?: readonly PreviewMount[];
+    /** Keep the existing camera and scene while the host displays a different tab. */
+    hostSuspended?: boolean;
   }
 >(function SsbhModelPreviewViewport(
   {
@@ -65,6 +67,7 @@ export const SsbhModelPreviewViewport = forwardRef<
     hostInstanceTransformsRef,
     hostHiddenPreviewInstanceIds,
     hostModelAttachments,
+    hostSuspended = false,
   },
   ref,
 ) {
@@ -358,7 +361,7 @@ export const SsbhModelPreviewViewport = forwardRef<
               boneTransformMode={p.boneTransformMode}
               bonePoseResetNonce={p.bonePoseResetNonce}
               previewRenderStyle={workbenchMaterials ? "standard" : p.previewRenderStyle}
-              previewSuspended={p.previewSuspended}
+              previewSuspended={hostSuspended || p.previewSuspended}
               onViewportBoneSelect={onViewportBoneSelect}
               onViewportBoneSelectionClear={onViewportBoneSelectionClear}
               onBoneTransformHotkey={p.setBoneTransformMode}

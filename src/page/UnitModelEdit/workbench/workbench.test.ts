@@ -4,7 +4,7 @@ import type { MotionClip, MotionFrameSample } from "@/components/ssbh-model-prev
 import { classifiedPack, filterUnits, listClips, type Unit } from "./library";
 import { imageReferences } from "./images";
 import { describeParts, groupClips, suggestMounts } from "./parts";
-import { outputRoot, planTasks, sceneUnits, validName, runExport, type Plan } from "./exporter";
+import { clipKey, outputRoot, planTasks, sceneUnits, validName, runExport, type Plan } from "./exporter";
 import type { SsbhModelPreviewInstance } from "@/components/ssbh-model-preview/types";
 import { readManifest } from "@/page/MiscTools/components/motion-workspace/plan";
 import { buildMaterialBindings } from "./material-bindings.mjs";
@@ -86,6 +86,27 @@ describe("OB unit browser", () => {
   });
 });
 describe("unit export", () => {
+  it("exports only checked parts and owner-specific motions, retaining whole-unit names", () => {
+    const groups = new Map([[parts[0].id, [clips[0]]], [parts[1].id, [clips[0], clips[1]]]]);
+    const selection = new Set([parts[0].id, clipKey(parts[1].id, clips[0].path)]);
+    const tasks = planTasks({ ...plan, groups, selection, scope: "selected" });
+    expect(tasks.map(task => [task.part?.id, task.clip?.path])).toEqual([
+      [parts[0].id, undefined], [parts[1].id, clips[0].path],
+    ]);
+    expect(tasks[0].path).toBe(planTasks(plan)[0].path);
+    expect(planTasks({ ...plan, selection: new Set(), scope: "selected" })).toEqual([]);
+  });
+  it("does not add an FBX model or materials to a motion-only selection", async () => {
+    io.write.mockClear();
+    const selection = new Set([clipKey(parts[0].id, clips[0].path)]);
+    const report = await runExport("D:/Out", { ...plan, name: "Action", scope: "selected", selection,
+      textures: "png" }, new AbortController().signal, vi.fn());
+    expect(report).toMatchObject({ count: 1, status: "completed" });
+    expect(io.write.mock.calls.some(([file]) => file.endsWith("MaterialBindings.json"))).toBe(false);
+    const manifest = JSON.parse(io.write.mock.calls.find(([file]) => file.endsWith("ImportManifest.json"))![1]);
+    expect(readManifest(manifest)).toHaveLength(1);
+    expect(manifest.entries[0].sourceFileIndex).toBe(0);
+  });
   it("keeps numeric scaling and FBX physical units consistent", () => {
     for (const preset of ["exvs", "ue", "unity"] as const) {
       const units = sceneUnits(preset, 10);
