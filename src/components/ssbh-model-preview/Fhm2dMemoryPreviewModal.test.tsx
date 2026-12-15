@@ -74,6 +74,15 @@ function createPreviewContext() {
 
 describe("Fhm2dMemoryPreviewModal character picker", () => {
   beforeEach(() => {
+    // The floating layer disables pointers inline. jsdom doesn't load the
+    // Tailwind utilities which re-enable them on the draggable dialog.
+    const style = document.createElement("style");
+    style.textContent = ".pointer-events-none { pointer-events: none } .pointer-events-auto { pointer-events: auto }";
+    document.head.appendChild(style);
+    return () => style.remove();
+  });
+
+  beforeEach(() => {
     createFhm2dMemorySessionMock.mockReset();
     listFhm2dMemoryPreviewCandidatesMock.mockReset();
     loadCharacterIdMemoryPreviewOptionsMock.mockReset();
