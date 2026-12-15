@@ -693,16 +693,29 @@ CLUSTERS: tuple[Cluster, ...] = (
             "global170",
             "global143",
             "sys_4B",
+            "sys_4B 0x6",
+            "render mode",
+            "material set",
+            "Trans-am red",
+            "_m001",
         ),
         read_first=(
             R("func1044-slot-callback-atlas.md"),
             R("shell-loadout-func-887-888.md"),
         ),
         docs=(R("func1044-simulated-renames.md"),),
-        related=("docs/exvs-msc-func-887-888-shell-loadout-notes.md",),
+        related=(
+            "docs/exvs-msc-func-887-888-shell-loadout-notes.md",
+            "docs/render-mode-material-sets.md",
+        ),
         settled=(
             "func_887 selects default shell loadout; it is not the whole transform system.",
             "global143 meaning is unit-specific (WR flag on Delta Plus, form/shell on others).",
+            "E2/E3 2026-12-15: sys_4B(0x6, shell id, mode) sets a shell's render mode = material set index "
+            "(sub_14067F620 case 6 -> sub_140613DD0 -> CDrawModelBase +208); a mode without a packed set draws "
+            "nothing. 46 projectile classes set their drawn shell to mode 1 while the owner is awakened. OB mode 1 = "
+            "Trans-am red (00 Gundam func_1138, QAN[T] func_1077), QAN[T] mode 2 = quantum cyan-green. Owner: "
+            "docs/render-mode-material-sets.md.",
         ),
     ),
     Cluster(

@@ -19,7 +19,7 @@ A character model folder ships one mesh (`.numshb`), one skeleton
 |---|---|---|
 | `*__maya__.numatb` | `.numdlb` `material_file_names[0]` | Authoring profile. Every entry has an empty `shader_label`. Holds `Diffuse`, `Specular`, `DiffuseMap`, `SpecularMap`, UV transforms, and `CosinePower`. |
 | `*__nust__.numatb` | `.numdlb` `material_file_names[1]` | Runtime profile. Entries carry a shader label such as `vsngCharaBasic`. This is the set the mesh bindings draw in the normal state. |
-| `*_m001__nust__.numatb`, `*_m002__nust__.numatb` | This editor, not the game | Extra MATL blobs packed in the same model group after the two names the `.numdlb` declares. `build_extra_nust_numatb_desired_file_name` in `src-tauri/src/format/fhm2d_numdlb_character.rs` numbers them `_m001`, `_m002`, … The exe contains no `_m001` string. |
+| `*_m001__nust__.numatb`, `*_m002__nust__.numatb` | This editor, not the game | Extra MATL blobs packed in the same model group after the two names the `.numdlb` declares. `build_extra_nust_numatb_desired_file_name` in `src-tauri/src/format/fhm2d_numdlb_character.rs` numbers them `_m001`, `_m002`, … in group order. The exe contains no `_m001` string. The render mode a blob serves is its structure `unk3` minus 1, and in shipped packs the extracted number can differ: QAN[T]'s body `_m002` is mode 1. See [Render modes and numbered material sets](render-mode-material-sets.md#which-packed-file-is-which-mode). |
 
 Profile identity in this repository follows the file contents: any non-empty
 `shader_label` means Nust, and an all-empty file means Maya
@@ -78,9 +78,18 @@ written up for a different body in `docs/agent-sessions/2026-09-13-quntfs-body-l
 `1,1,1,1` is the constant at `0x141B4F7C0`. Float `1` is `1065353216`.
 Float `0.1` is `1036831949`.
 
-Which gameplay state later selects set index 1 versus set index 2 is not
-proven here. Both extra sets are built at load, before the player enters a
-special visual state.
+Both extra sets are built at load, before the player enters a special visual
+state. At run time the draw object's render mode (`CDrawModelBase +208`)
+selects the set:
+
+- MSC `sys_4B(0x6, shell id, mode)` sets it for the unit's own shells.
+- Projectile classes set it for the shells they draw. 46 of them set mode 1
+  while the owner is awakened.
+- A mode without a set draws nothing.
+
+OB uses mode 1 for Trans-am red (00 Gundam, QAN[T] burst) and QAN[T] uses
+mode 2 for its quantum form. See
+[Render modes and numbered material sets](render-mode-material-sets.md).
 
 ## From a NUMATB value to a shader uniform
 
@@ -206,7 +215,9 @@ Mesh subindexes `0..3` use labels `emiMtl`, `pbr1Mtl`, `pbr2Mtl`, `spark1`.
 
 So the two extra files are alternate sets, not a stack. `_m001` retints the
 emissive and sparkle materials. `_m002` does that and also lifts the PBR
-materials' emissive multiply and scale. Nothing in the exe names those sets
+materials' emissive multiply and scale. Which extracted file serves which
+render mode follows `unk3`, not the extracted number (see above). Nothing in
+the exe names those sets
 after a specific attack or awakening state.
 
 ## Parameters the game accepts that a normal body does not store

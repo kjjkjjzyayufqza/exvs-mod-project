@@ -360,6 +360,7 @@ function OnVanish(reason) {                 // 77
 2. **换类**：把 `0x0D6A5CD5` 改成另一个类 ID，这一行就换成那个类的全部行为。前提：
    - 新类读的列要按新类的用途重新填（同一列意义可能不同）。
    - 新类的 Manager 可能依赖特定的模型、动作、骨骼、常驻表或父子弹关系，跨机借用必须实机测（**E3**）。
+   - Render modes: 46 classes (Zabanya `Funnel_Fly` 270050101, Cherudim, Reborns, Raphael, Quanta Full Saber, Hot Scramble, Next Gen …) switch their drawn shell to material set 1 every frame while the owner is awakened (`sub_140EC6230`, vtable slots 2 / 12). A model with no `_m001` set vanishes during burst. The class list and the fix are in `docs/render-mode-material-sets.md`.
 3. **找同类行为**：想要"会挡子弹的浮游物"，用 `capabilities` 含 `barrier` 筛；想要"环绕机体"，看 `FunnelSwarm` 原型下的类。
 
 ### 9.2 必须改 exe 的事
