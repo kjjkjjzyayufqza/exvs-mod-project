@@ -7,9 +7,6 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { CHARACTER_ASSET_ROUTE_BY_FIELD } from "@/services/testEditorWorkspace/defaults";
-import { resolveExistingFhm2dPack } from "@/services/testEditorWorkspace/paths";
-import type { TestEditorWorkspaceDocument } from "@/services/testEditorWorkspace/types";
-import { MotionWorkspaceTool } from "@/page/MiscTools/components/motion-workspace/MotionWorkspaceTool";
 import { findFhm2dNameMapping } from "@/utils/fhm2dNameMapping";
 import { int32ToHashHex } from "./assetRef";
 import { characterLabel } from "./characterCatalog";
@@ -26,8 +23,6 @@ const fields = [
 ] as const;
 
 interface Props {
-  workspaceRoot: string;
-  workspaceDocument: TestEditorWorkspaceDocument;
   rows: CharacterIdTableRowRef[];
   position: number;
   onNavigate: (position: number) => void;
@@ -35,7 +30,7 @@ interface Props {
   onOpen: (field: ResourceField, item: CharacterIdTableRowRef) => void;
 }
 
-export function CharacterResourcePreview({ rows, position, onNavigate, onEdit, onOpen, workspaceRoot, workspaceDocument }: Props) {
+export function CharacterResourcePreview({ rows, position, onNavigate, onEdit, onOpen }: Props) {
   const { t, i18n } = useTranslation("ob-workspace");
   const item = rows[position];
   if (!item) {
@@ -46,13 +41,6 @@ export function CharacterResourcePreview({ rows, position, onNavigate, onEdit, o
   const { row, idx } = item;
   const label = characterLabel(row.CharacterId, i18n.language.startsWith("zh"));
   const referenceCount = fields.filter(([field]) => row[field] !== 0).length;
-  async function resolveMotionPack() {
-    const pack = await resolveExistingFhm2dPack(workspaceRoot, workspaceDocument, "unit.motion", int32ToHashHex(row.Motion));
-    // For duplicate layouts let the user choose the actual source explicitly.
-    if (pack.duplicateLayout) return undefined;
-    return pack.existing?.structureJsonPath;
-  }
-
   async function copyHash(hash: string) {
     try {
       await writeText(hash);
@@ -131,13 +119,6 @@ export function CharacterResourcePreview({ rows, position, onNavigate, onEdit, o
             </div>;
           })}
         </div>
-        {row.Motion !== 0 && <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t pt-4">
-          <div className="min-w-0 flex-1 basis-52">
-            <h3 className="text-sm font-semibold">{t("motionWorkspace")}</h3>
-            <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{t("motionHint")}</p>
-          </div>
-          <MotionWorkspaceTool key={row.Motion} compact resolvePack={resolveMotionPack} />
-        </div>}
       </div>
     </section>
   );

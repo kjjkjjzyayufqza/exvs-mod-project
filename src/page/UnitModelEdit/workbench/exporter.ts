@@ -1,8 +1,9 @@
+import { assertNotNuanmbExport } from "@/utils/nuanmbExportPaths";
 import { invoke } from "@tauri-apps/api/core";
 import { exists, mkdir, readFile, writeTextFile } from "@tauri-apps/plugin-fs";
 import { exportCompleteMotionFbx, getBlender51PathOverride } from "@/components/ssbh-model-preview/motionFbxExportService";
 import type { ModlDataJson } from "@/components/ssbh-model-preview/types";
-import { fileName, relativePath } from "@/page/MiscTools/components/motion-workspace/plan";
+import { fileName, relativePath } from "./assetPaths";
 import { exportUnitModelsAsFbx, nextUniqueExportName } from "../utils/unitModelExport";
 import { buildMaterialBindings } from "./material-bindings.mjs";
 import { exportImage, type ImageItem } from "./images";
@@ -63,6 +64,7 @@ export function planTasks(plan: Plan) {
 
 export async function outputRoot(parent: string, name: string) {
   if (!parent || !validName(name)) throw new Error("invalidName");
+  assertNotNuanmbExport(parent);
   const root = parent.replace(/[\\/]+$/, "") + "/" + name;
   if (await exists(root)) throw new Error("occupied");
   return root;
@@ -129,6 +131,11 @@ export async function runExport(parent: string, plan: Plan, signal: AbortSignal,
   const units = sceneUnits(plan.preset, plan.cm);
   const root = await outputRoot(parent, plan.name);
   const tasks = planTasks(plan);
+  // planTasks also renders the dialog. Reject invalid selections only on
+  // Start, before creating a directory, report, model or FBX.
+  for (const { clip } of tasks) {
+    if (clip) assertNotNuanmbExport(clip.path, clip.source);
+  }
   if (!tasks.length && plan.textures === "off") throw new Error("empty");
   const date = new Date().toISOString();
   const reports = root + "/_Reports/" + date.replace(/[:.]/g, "-") + "_" + crypto.randomUUID().slice(0, 8);

@@ -1,8 +1,8 @@
 import { Buffer } from "buffer";
 import { invoke } from "@tauri-apps/api/core";
 import { join } from "@tauri-apps/api/path";
-import { exists, mkdir, readFile, readTextFile, remove, rename, writeTextFile } from "@tauri-apps/plugin-fs";
-import { clearFhm2dPackResolutionCache, type ResolvedFhm2dPackPaths } from "@/services/testEditorWorkspace/paths";
+import { exists, readFile, readTextFile } from "@tauri-apps/plugin-fs";
+import { clearFhm2dPackResolutionCache } from "@/services/testEditorWorkspace/paths";
 import { CharacterIdTable } from "@/models/characterIdTable";
 import { CharacterCost } from "@/models/characterCost";
 import { loadWorkspaceDocumentFor } from "@/services/testEditorWorkspace/resolveFromRoot";
@@ -13,8 +13,9 @@ import { getAssetRefInfo, int32ToHashHex, type AssetRefInfo } from "@/page/TestE
 import { extractAsset } from "@/page/TestEditor/components/character-id-table/extractFhm2d";
 import { parseMotionClipFileName } from "@/components/ssbh-model-preview/components/motionClipPathGroups";
 import { parseModelIdLe } from "@/components/ssbh-model-preview/shlEditorUtils";
-import { classify, fileName, planConversion, relativePath } from "@/page/MiscTools/components/motion-workspace/plan";
-import { scan } from "@/page/MiscTools/components/motion-workspace/convert";
+import { fileName, relativePath } from "./assetPaths";
+import { nuanmbCategory } from "@/utils/nuanmbCategory";
+import { assertNotNuanmbExport } from "@/utils/nuanmbExportPaths";
 
 export const roles = ["playable", "boss", "zako"] as const;
 type Character = { entryId: number; characterName: string; seriesId: number } & Record<string, unknown>;
@@ -103,65 +104,22 @@ export async function lookup(lib: Library, unit: Unit) {
 
 export type Selection = Awaited<ReturnType<typeof lookup>>;
 
-export function classifiedPack(original: unknown, folder: string) {
-  if (relativePath(folder).includes("/")) throw new Error("invalidPack");
-  const { rows, structure } = planConversion(original);
-  if (!structure || !rows.every(row => row.from.startsWith(folder + "/"))) throw new Error("invalidPack");
-  const mapped = rows.map(row => ({ ...row, to: folder + row.to.slice("motion".length) }));
-  const files = structure.SubFileData.map((file, i) => ({
-    ...file, fileUrl: ".\\" + mapped[i].to.replaceAll("/", "\\"),
-  }));
-  return { rows: mapped, structure: { ...structure, SubFileData: files } };
-}
-
-// Only new, explicitly requested extractions pass here. The OB tree, shared
-// references and file indices are kept verbatim, only fileUrl is remapped.
-async function extractMotion(asset: AssetRefInfo, target: ResolvedFhm2dPackPaths) {
-  await mkdir(target.routeRootPath, { recursive: true });
-  const stage = await join(target.routeRootPath, ".ob-unit-" + crypto.randomUUID());
-  await mkdir(stage);
-  try {
-    const name = fileName(target.folderPath);
-    const staged = { ...target, routeRootPath: stage, folderPath: await join(stage, name),
-      structureJsonPath: await join(stage, name + "_structure.json") };
-    const result = await extractAsset(asset, staged);
-    if (!result.success || result.namingWarning) throw new Error(result.error || result.namingWarning || "extractFailed");
-    const source = await scan({ pack: staged.structureJsonPath, folder: "", manifest: "" });
-    const plan = classifiedPack(source.original, name);
-    const dirs = new Set<string>();
-    for (const [i, row] of plan.rows.entries()) {
-      const destination = stage + "/" + row.to;
-      const dir = destination.slice(0, destination.lastIndexOf("/"));
-      if (!dirs.has(dir)) { await mkdir(dir, { recursive: true }); dirs.add(dir); }
-      await rename(source.files[i].source, destination);
-    }
-    const metadata = await join(staged.folderPath, "_Metadata");
-    await mkdir(metadata);
-    await rename(staged.structureJsonPath, await join(metadata, "OriginalStructure.json"));
-    if (await exists(target.folderPath) || await exists(target.structureJsonPath)) throw new Error("occupied");
-    await rename(staged.folderPath, target.folderPath);
-    await writeTextFile(target.structureJsonPath, JSON.stringify(plan.structure, null, 2), { createNew: true });
-  } finally {
-    // This random staging directory was created by this invocation only.
-    await remove(stage, { recursive: true }).catch(() => {});
-  }
-}
-
 export async function prepare(asset: AssetRefInfo, extract: boolean) {
   const { existing, configured, duplicateLayout } = asset.workspacePack;
   if (duplicateLayout) throw new Error("duplicatePack");
   if (existing) {
+    assertNotNuanmbExport(existing.folderPath, existing.structureJsonPath);
     if (!await exists(existing.structureJsonPath) || !await exists(existing.folderPath)) throw new Error("missingStructure");
     return existing;
   }
   if (!extract || !asset.sourceExists) return null;
+  assertNotNuanmbExport(configured.folderPath, configured.structureJsonPath);
   // Never silently replace an existing directory or an orphaned structure.
   if (await exists(configured.folderPath) || await exists(configured.structureJsonPath)) throw new Error("occupied");
-  if (asset.isMotionAsset) await extractMotion(asset, configured);
-  else {
-    const result = await extractAsset(asset, configured);
-    if (!result.success || result.namingWarning) throw new Error(result.error || result.namingWarning || "extractFailed");
-  }
+  // Workbench projects always use the native extraction. Categories are
+  // derived for display only; they must not replace fileUrl or the action tree.
+  const result = await extractAsset(asset, configured);
+  if (!result.success || result.namingWarning) throw new Error(result.error || result.namingWarning || "extractFailed");
   clearFhm2dPackResolutionCache(configured.routeRootPath);
   if (!await exists(configured.structureJsonPath)) throw new Error("missingStructure");
   return configured;
@@ -171,7 +129,7 @@ export function listClips(structure: unknown, structurePath: string): Motion[] {
   const directory = structurePath.replace(/[\\/][^\\/]+$/, "");
   const items = (structure as { SubFileData?: { fileUrl: string; fileIndex: number }[] })?.SubFileData;
   if (!Array.isArray(items)) throw new Error("missingStructure");
-  // Folder indices survive directory reclassification. Repeated references to a
+  // The game tree supplies bundle identity. Repeated references to a
   // file in different actions are distinct channels, even with identical paths.
   type Node = { type: string; fileIndex: number; unk1?: string; unk2?: string; endMarkCount?: number };
   const nodes = (structure as { SubFileStructure?: Node[] }).SubFileStructure;
@@ -190,16 +148,18 @@ export function listClips(structure: unknown, structurePath: string): Motion[] {
   });
   return items.filter(item => /\.nuanmb$/i.test(item.fileUrl)).flatMap(item => {
     const source = relativePath(item.fileUrl);
+    assertNotNuanmbExport(source);
     const name = fileName(source);
     const parts = parseMotionClipFileName(name);
     const path = directory + "/" + source;
     const clip = { path: directory.includes("\\") ? path.replaceAll("/", "\\") : path,
       source, index: item.fileIndex, label: parts.source ? parts.remainder : name.replace(/\.nuanmb$/i, ""),
-      category: classify(name).category };
+      category: nuanmbCategory(name) };
     return (slots.get(item.fileIndex) ?? [{}]).map(slot => ({ ...clip, ...slot }));
   });
 }
 
 export async function readClips(path: string) {
+  assertNotNuanmbExport(path);
   return listClips(JSON.parse((await readTextFile(path)).replace(/^\uFEFF/, "")), path);
 }

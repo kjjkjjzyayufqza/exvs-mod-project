@@ -1819,7 +1819,7 @@ export default function CharacterIdTableView({
                                 </>
                             ) : (
                                 <CharacterResourcePreview rows={filteredRows} position={previewPosition} onNavigate={previewAt} onOpen={openResource}
-                                    workspaceRoot={folderPath} workspaceDocument={workspaceDocument} onEdit={handleSelect} />
+                                    onEdit={handleSelect} />
                             )}
                         </div>
                     </div>

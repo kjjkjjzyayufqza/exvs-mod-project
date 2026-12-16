@@ -1,7 +1,7 @@
 import type { MeshDataJson, SsbhModelPreviewInstance, SkelDataJson } from "@/components/ssbh-model-preview/types";
 import type { ShlRecord } from "@/components/ssbh-model-preview/shlIoService";
 import type { PreviewModelAttachment } from "@/components/ssbh-model-preview/SsbhModelPreviewContext";
-import { fileName } from "@/page/MiscTools/components/motion-workspace/plan";
+import { fileName } from "./assetPaths";
 import type { Motion } from "./library";
 
 export function unique<T>(values: T[]) {

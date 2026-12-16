@@ -251,12 +251,7 @@
     "About": "About",
     "MissionNodeEditor": "Mission Node Editor"
   },
-  "converter": "Organize motions",
   "rowHint": "Double-click or press Enter to edit",
-  "unitConverter": "Organize unit motions",
-  "motionWorkspace": "OB motion workspace",
-  "motionHint": "Find this unit’s extracted motions and optionally include legacy FBX files. Review the categories before copying to a new folder.",
-  "missingPack": "Could not identify a unique motion pack. Select an extracted *_structure.json or extract the motions in the editor first.",
   "untitled": "Unnamed character",
   "rows": "Characters",
   "add": "Add",

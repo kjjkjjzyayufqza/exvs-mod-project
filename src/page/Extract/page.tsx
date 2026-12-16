@@ -10,6 +10,8 @@ import {
   Fhm2d_type_format,
   PS4FhmData,
 } from "@/models/fhm2d";
+import { exportNuanmbFolder } from "./nuanmbFolderExport";
+import { assertNotNuanmbExport, FOLDER_LAYOUT, nuanmbExportRoot } from "@/utils/nuanmbExportPaths";
 import { IOReadFile } from "@/IO/fileSystem";
 import { useConfigStore } from "@/store/configStore";
 import { repackFolderUsingStructure } from "@/utils/repackRunner";
@@ -180,6 +182,7 @@ export default function SingleFhm2dPage() {
   const [createSubfolder, setCreateSubfolder] = useState(true);
   const [writeMetaBin, setWriteMetaBin] = useState(false);
   const [formatKey, setFormatKey] = useState<string>("generic");
+  const [exportType, setExportType] = useState<"default" | "folder">("default");
   const [isExtracting, setIsExtracting] = useState(false);
   const [preview, setPreview] = useState<ArchivePreviewState>({ status: "idle" });
 
@@ -196,6 +199,8 @@ export default function SingleFhm2dPage() {
     [formatKey],
   );
 
+  const isMotion = selectedFormat.format === Fhm2d_type_format.fhm2d_motion;
+  const folderLayout = isMotion && exportType === "folder";
   const inputStem = useMemo(() => {
     const base = basenameFromPath(inputFilePath);
     return base.replace(/\.fhm2d$/i, "");
@@ -205,18 +210,20 @@ export default function SingleFhm2dPage() {
   const selectedOutputFolderName = sanitizeFhm2dStructureName(
     basenameFromPath(outputFolderPath) || requestedName,
   );
-  const effectiveName = createSubfolder ? requestedName : selectedOutputFolderName;
+  const effectiveName = createSubfolder || folderLayout ? requestedName : selectedOutputFolderName;
   const effectiveOutputFolderPath = outputFolderPath
-    ? createSubfolder
-      ? joinPreviewPath(outputFolderPath, effectiveName)
-      : outputFolderPath
+    ? folderLayout
+      ? nuanmbExportRoot(outputFolderPath.trim(), requestedName)
+      : createSubfolder
+        ? joinPreviewPath(outputFolderPath, effectiveName)
+        : outputFolderPath
     : "";
-  const effectiveStructureJsonPath = effectiveOutputFolderPath
+  const effectiveStructureJsonPath = !folderLayout && effectiveOutputFolderPath
     ? `${effectiveOutputFolderPath}_structure.json`
     : "";
   const hashPreview = normalizeFhm2dHashName(inputFilePath);
   const repackOutputPreview =
-    hashPreview && effectiveOutputFolderPath
+    !folderLayout && hashPreview && effectiveOutputFolderPath
       ? joinPreviewPath(parentFromPath(effectiveOutputFolderPath), `${hashPreview}.fhm2d`)
       : null;
 
@@ -272,6 +279,15 @@ export default function SingleFhm2dPage() {
       });
     }
   }, []);
+
+  function changeInputFile(path: string) {
+    // Keep a choice made before picking the first file, but do not silently
+    // carry it over from one archive to a different one.
+    if (inputFilePath && inputFilePath !== path && /\.fhm2d$/i.test(inputFilePath)) {
+      setExportType("default");
+    }
+    setInputFilePath(path);
+  }
 
   const applySuggestedName = useCallback((filePath: string) => {
     const stem = basenameFromPath(filePath).replace(/\.fhm2d$/i, "");
@@ -337,6 +353,15 @@ export default function SingleFhm2dPage() {
 
     setIsExtracting(true);
     try {
+      if (folderLayout) {
+        const exported = await exportNuanmbFolder(inputFilePath.trim(), outputFolderPath.trim(), outputName);
+        toast.success(t("folderLayoutDone", { total: exported.count }), {
+          description: exported.folder,
+          duration: 12_000,
+        });
+        return;
+      }
+      assertNotNuanmbExport(targetOutDir);
       const extractResult = await ExtractFHMData(
         inputFilePath.trim(),
         targetOutDir,
@@ -408,11 +433,11 @@ export default function SingleFhm2dPage() {
         <header className="space-y-1">
           <h1 className="text-2xl font-semibold tracking-tight">{t("title")}</h1>
           <p className="max-w-3xl text-sm text-muted-foreground">
-            {t("intro")}
+            {folderLayout ? t("folderLayoutHelp") : t("intro")}
           </p>
         </header>
 
-        <Tabs defaultValue="unpack" className="flex min-h-0 flex-col gap-4">
+        <Tabs defaultValue="unpack" onValueChange={() => setExportType("default")} className="flex min-h-0 flex-col gap-4">
           <TabsList className="grid w-full max-w-sm grid-cols-2">
             <TabsTrigger value="unpack" className="gap-2 text-xs">
               <PackageOpen className="h-3.5 w-3.5" />
@@ -451,13 +476,13 @@ export default function SingleFhm2dPage() {
                     <FilePathInput
                       id="extract-input"
                       value={inputFilePath}
-                      onChange={(e) => setInputFilePath(e.target.value)}
+                      onChange={(e) => changeInputFile(e.target.value)}
                       storeKey="inputFilePath"
                       placeholder={t("selectFhm2d")}
                       picker={{ kind: "file", multiple: false }}
                       onPickedValue={(picked) => {
                         if (Array.isArray(picked)) return;
-                        setInputFilePath(picked);
+                        changeInputFile(picked);
                         applySuggestedName(picked);
                         void loadArchivePreview(picked);
                       }}
@@ -467,7 +492,7 @@ export default function SingleFhm2dPage() {
 
                 <SectionBlock
                   title={t("destination")}
-                  description={t("destinationDescription")}
+                  description={folderLayout ? t("folderLayoutDestination") : t("destinationDescription")}
                 >
                   <div className="space-y-1.5">
                     <Label htmlFor="extract-output" className="text-xs">
@@ -492,25 +517,29 @@ export default function SingleFhm2dPage() {
                     folderPath={effectiveOutputFolderPath || null}
                     structureJsonPath={effectiveStructureJsonPath || null}
                     description={
-                      createSubfolder
-                        ? t("nameDescription")
-                        : t("nameDescriptionNoSubfolder")
+                      folderLayout
+                        ? t("folderLayoutName")
+                        : createSubfolder
+                          ? t("nameDescription")
+                          : t("nameDescriptionNoSubfolder")
                     }
                   />
 
-                  <label className="flex items-start gap-2 text-xs">
-                    <Checkbox
-                      checked={createSubfolder}
-                      onCheckedChange={(v) => setCreateSubfolder(v === true)}
-                      className="mt-0.5"
-                    />
-                    <span>
-                      <span className="font-medium">{t("createSubfolder")}</span>
-                      <span className="block text-muted-foreground">
-                        {t("createSubfolderHelp")}
+                  {!folderLayout && (
+                    <label className="flex items-start gap-2 text-xs">
+                      <Checkbox
+                        checked={createSubfolder}
+                        onCheckedChange={(v) => setCreateSubfolder(v === true)}
+                        className="mt-0.5"
+                      />
+                      <span>
+                        <span className="font-medium">{t("createSubfolder")}</span>
+                        <span className="block text-muted-foreground">
+                          {t("createSubfolderHelp")}
+                        </span>
                       </span>
-                    </span>
-                  </label>
+                    </label>
+                  )}
                 </SectionBlock>
 
                 <SectionBlock
@@ -518,9 +547,12 @@ export default function SingleFhm2dPage() {
                   description={t("namingDescription")}
                 >
                   <div className="space-y-1.5">
-                    <Label className="text-xs">{t("assetFormat")}</Label>
-                    <Select value={formatKey} onValueChange={setFormatKey}>
-                      <SelectTrigger>
+                    <Label className="text-xs" htmlFor="extract-format">{t("assetFormat")}</Label>
+                    <Select value={formatKey} onValueChange={(format) => {
+                      setFormatKey(format);
+                      setExportType("default");
+                    }}>
+                      <SelectTrigger id="extract-format">
                         <SelectValue placeholder={t("selectFormat")} />
                       </SelectTrigger>
                       <SelectContent>
@@ -534,19 +566,41 @@ export default function SingleFhm2dPage() {
                     <p className="text-xs text-muted-foreground">{t(selectedFormat.descriptionKey)}</p>
                   </div>
 
-                  <label className="flex items-start gap-2 text-xs">
-                    <Checkbox
-                      checked={writeMetaBin}
-                      onCheckedChange={(v) => setWriteMetaBin(v === true)}
-                      className="mt-0.5"
-                    />
-                    <span>
-                      <span className="font-medium">{t("writeMeta")}</span>
-                      <span className="block text-muted-foreground">
-                        {t("writeMetaHelp")}
+                  {isMotion && (
+                    <div className="space-y-1.5">
+                      <Label className="text-xs" htmlFor="extract-export-type">{t("exportType")}</Label>
+                      <Select value={exportType} onValueChange={(type) =>
+                        setExportType(type === "folder" ? "folder" : "default")
+                      }>
+                        <SelectTrigger id="extract-export-type" aria-describedby="extract-export-help">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="default">{t("exportDefault")}</SelectItem>
+                          <SelectItem value="folder">{FOLDER_LAYOUT}</SelectItem>
+                        </SelectContent>
+                      </Select>
+                      <p id="extract-export-help" className="text-xs text-muted-foreground">
+                        {folderLayout ? t("folderLayoutHelp") : t("exportDefaultHelp")}
+                      </p>
+                    </div>
+                  )}
+
+                  {!folderLayout && (
+                    <label className="flex items-start gap-2 text-xs">
+                      <Checkbox
+                        checked={writeMetaBin}
+                        onCheckedChange={(v) => setWriteMetaBin(v === true)}
+                        className="mt-0.5"
+                      />
+                      <span>
+                        <span className="font-medium">{t("writeMeta")}</span>
+                        <span className="block text-muted-foreground">
+                          {t("writeMetaHelp")}
+                        </span>
                       </span>
-                    </span>
-                  </label>
+                    </label>
+                  )}
                 </SectionBlock>
 
                 <div className="flex flex-wrap items-center gap-3 p-4">
@@ -573,14 +627,16 @@ export default function SingleFhm2dPage() {
               </SectionPanel>
 
               <div className="space-y-4">
-                <Fhm2dMetadataSummary
-                  name={effectiveName}
-                  hashName={hashPreview}
-                  folderPath={effectiveOutputFolderPath || null}
-                  structureJsonPath={effectiveStructureJsonPath || null}
-                  repackOutputPath={repackOutputPreview}
-                  compact
-                />
+                {!folderLayout && (
+                  <Fhm2dMetadataSummary
+                    name={effectiveName}
+                    hashName={hashPreview}
+                    folderPath={effectiveOutputFolderPath || null}
+                    structureJsonPath={effectiveStructureJsonPath || null}
+                    repackOutputPath={repackOutputPreview}
+                    compact
+                  />
+                )}
                 <ArchivePreviewPanel
                   preview={preview}
                   canReload={Boolean(inputFilePath.trim())}

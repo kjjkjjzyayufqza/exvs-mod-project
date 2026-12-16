@@ -6,7 +6,7 @@
  * Async discovery that needs `readDir` / `readTextFile` lives in `findStructureJsonBesideFolder`.
  */
 
-import { basenameFromPath, joinPreviewPath, parentFromPath } from "@/components/fhm2d-metadata";
+import { basenameFromPath, joinPreviewPath, parentFromPath } from "@/components/fhm2d-metadata/pathPreview";
 import { buildRepackOutputPath, buildRepackOutputPathFromMetadata } from "@/utils/repackRunner";
 import { normalizeFhm2dHashName } from "@/utils/fhm2dStructureMetadata";
 

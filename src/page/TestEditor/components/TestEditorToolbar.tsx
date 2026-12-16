@@ -1,5 +1,4 @@
 import { Loader2, RefreshCw, Package, Eraser, Settings2, PanelLeftClose, PanelLeftOpen, PackageCheck } from "lucide-react";
-import { MotionWorkspaceTool } from "@/page/MiscTools/components/motion-workspace/MotionWorkspaceTool";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { FilePathInput } from "@/components/ui/filePathInput";
@@ -84,7 +83,6 @@ export function TestEditorToolbar({
 
       <div className="ml-auto flex items-center gap-2">
         <span className="mr-2 hidden text-xs text-muted-foreground 2xl:inline">{dirtyCount ? w("status", { count: dirtyCount }) : w("clean")}</span>
-        <MotionWorkspaceTool compact />
         <Button
           size="sm"
           disabled={!hasDirtyFolders || isLoading}

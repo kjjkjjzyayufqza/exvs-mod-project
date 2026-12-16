@@ -4,7 +4,7 @@ import type { NuanmbManifest } from "@/components/ssbh-model-preview/motionPrevi
 import type { SsbhModelPreviewInstance } from "@/components/ssbh-model-preview/types";
 import { shlReadFile, type ShlRecord } from "@/components/ssbh-model-preview/shlIoService";
 import { jnttblReadFile, type JnttblEntryRow } from "@/components/ssbh-model-preview/jnttblIoService";
-import { relativePath, fileName } from "@/page/MiscTools/components/motion-workspace/plan";
+import { relativePath, fileName } from "./assetPaths";
 import { resolveUnitModelNodeAbsPath } from "../utils/unitModelNodePaths";
 import type { Motion } from "./library";
 import { describeParts, groupClips, unique } from "./parts";

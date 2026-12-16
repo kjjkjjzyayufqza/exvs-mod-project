@@ -1,12 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 import { pinPreviewRoot } from "@/components/ssbh-model-preview/motionPlaybackMath";
 import type { MotionClip, MotionFrameSample } from "@/components/ssbh-model-preview/motionPreviewTypes";
-import { classifiedPack, filterUnits, listClips, type Unit } from "./library";
+import { prepare, filterUnits, listClips, type Unit } from "./library";
 import { imageReferences } from "./images";
 import { describeParts, groupClips, suggestMounts } from "./parts";
 import { clipKey, outputRoot, planTasks, sceneUnits, validName, runExport, type Plan } from "./exporter";
 import type { SsbhModelPreviewInstance } from "@/components/ssbh-model-preview/types";
-import { readManifest } from "@/page/MiscTools/components/motion-workspace/plan";
+import { readManifest } from "./assetPaths";
 import { buildMaterialBindings } from "./material-bindings.mjs";
 
 const io = vi.hoisted(() => {
@@ -19,9 +19,15 @@ const io = vi.hoisted(() => {
     files.add(args.request.outputFbxPath);
     return { frameCount: 60, warnings: [] };
   };
-  return { files, exportFile, exists: vi.fn(async (path: string) => files.has(path)),
+  const extract = vi.fn(async (_asset: unknown, target: { folderPath: string; structureJsonPath: string }) => {
+    files.add(target.folderPath);
+    files.add(target.structureJsonPath);
+    return { success: true };
+  });
+  return { files, exportFile, extract, exists: vi.fn(async (path: string) => files.has(path)),
     invoke: vi.fn(exportFile), write: vi.fn(async (_file: string, _body: string) => {}) };
 });
+vi.mock("@/page/TestEditor/components/character-id-table/extractFhm2d", () => ({ extractAsset: io.extract }));
 vi.mock("@tauri-apps/plugin-fs", () => ({ exists: io.exists, mkdir: vi.fn(), writeTextFile: io.write }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: io.invoke }));
 
@@ -61,16 +67,47 @@ describe("OB unit browser", () => {
     expect(result.boneLocals[0].translation[0]).toBe(0);
     expect(sample.boneLocals[0].translation[0]).toBe(7);
   });
-  it("classifies a new extraction without changing a shared OB reference or touching a sibling pack", () => {
-    const pack = { Magic: 10, UnkCount: 0, Fhm2dTotalCount: 1,
-      SubFileData: [{ fileIndex: 7, index: 3, fileType: ".bin", fileUrl: ".\\unit\\0\\001hito_001aaa_001bbb_001_kamae_sht_gnd_fr.nuanmb" }],
-      SubFileStructure: [{ type: "Item", fileIndex: 7 }, { type: "Item", fileIndex: 7 }] };
-    const next = classifiedPack(pack, "unit");
-    expect(next.structure.SubFileStructure).toEqual(pack.SubFileStructure);
-    expect(next.structure.SubFileData[0].fileUrl).toContain(".\\unit\\Animations\\Movement\\Idle\\");
-    expect(next.rows[0].references).toEqual([0, 1]);
-    expect(pack.SubFileData[0].fileUrl).toContain("\\0\\");
-    expect(() => classifiedPack(pack, "sibling")).toThrow("invalidPack");
+  it("extracts motions to the configured native folder and reuses an existing project without rewriting it", async () => {
+    const configured = { folderPath: "D:/WS/003motion/unit", routeRootPath: "D:/WS/003motion", structureJsonPath: path };
+    const asset = { sourceExists: true, isMotionAsset: true, workspacePack: { configured } } as Parameters<typeof prepare>[0];
+    io.write.mockClear();
+    expect(await prepare(asset, false)).toBeNull();
+    expect(await prepare(asset, true)).toBe(configured);
+    expect(io.extract).toHaveBeenCalledWith(asset, configured);
+    await expect(prepare(asset, true)).rejects.toThrow("occupied");
+    const existing = { ...asset, workspacePack: { ...asset.workspacePack, existing: asset.workspacePack.configured } };
+    expect(await prepare(existing, true)).toBe(configured);
+    expect(io.extract).toHaveBeenCalledTimes(1);
+    expect(io.write).not.toHaveBeenCalled();
+  });
+  it("keeps display categories separate from fileUrl and preserves shared references to body and part slots", () => {
+    const pack = {
+      SubFileData: [{ fileIndex: 7, fileUrl: ".\\unit\\0\\11\\kamae_sht_gnd_fr.nuanmb" }],
+      SubFileStructure: [{ type: "Folder", unk1: "01000000" },
+        { type: "Item", fileIndex: 7, unk2: "01000000" }, { type: "Item", fileIndex: 7, unk2: "02000000" }],
+    };
+    const before = JSON.stringify(pack);
+    const views = listClips(pack, path);
+    expect(views.map(clip => [clip.category, clip.index, clip.bundleKey, clip.modelId])).toEqual([
+      ["Movement/Idle", 7, 0, 1], ["Movement/Idle", 7, 0, 2],
+    ]);
+    expect(views.every(clip => clip.path === "D:/WS/003motion/unit/0/11/kamae_sht_gnd_fr.nuanmb")).toBe(true);
+    expect(JSON.stringify(pack)).toBe(before);
+  });
+  it("does not open or write loose exports as projects", async () => {
+    const root = "D:/Out/unit [FOLDER LAYOUT]";
+    const configured = { folderPath: root + "/motion", structureJsonPath: root + "/motion_structure.json" };
+    const asset = { sourceExists: true, isMotionAsset: true, workspacePack: { configured } } as Parameters<typeof prepare>[0];
+    await expect(prepare(asset, true)).rejects.toThrow("FOLDER LAYOUT");
+    await expect(outputRoot(root, "MyFBX")).rejects.toThrow("FOLDER LAYOUT");
+    const loose = { ...clips[0], path: root + "/motion/Animations/Movement/Idle/file.nuanmb" };
+    const marked = { ...plan, groups: new Map([[parts[0].id, [loose]]]) };
+    expect(() => planTasks(marked)).not.toThrow();
+    io.invoke.mockClear();
+    io.write.mockClear();
+    await expect(runExport("D:/Safe", marked, new AbortController().signal, vi.fn())).rejects.toThrow("FOLDER LAYOUT");
+    expect(io.invoke).not.toHaveBeenCalled();
+    expect(io.write).not.toHaveBeenCalled();
   });
   it("deduplicates picture references and preserves signed hashes", () => {
     const refs = imageReferences({ msVsL: -10, msVsR: -10, vsPL: 1, vsPR: 0 });

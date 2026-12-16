@@ -251,12 +251,7 @@
     "About": "关于",
     "MissionNodeEditor": "任务节点编辑器"
   },
-  "converter": "整理动作",
   "rowHint": "双击或按 Enter 编辑",
-  "unitConverter": "整理此机体动作",
-  "motionWorkspace": "OB 动作工作区",
-  "motionHint": "自动查找本机体已解包的动作，可一并整理旧版 FBX。先预览分类，再复制到新目录。",
-  "missingPack": "无法唯一确定动作包。请手动选择已解包的 *_structure.json，或先在编辑器中提取动作。",
   "untitled": "未命名角色",
   "rows": "角色",
   "add": "新增",
