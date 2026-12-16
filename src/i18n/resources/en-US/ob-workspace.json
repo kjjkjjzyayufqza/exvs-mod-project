@@ -139,6 +139,11 @@
     "warnings": "Warnings",
     "occupied": "Folder already exists. Choose another export name.",
     "missingOutput": "Output file missing",
+    "exportType": "Export Type",
+    "exportStandard": "Standard",
+    "folderLayoutHint": "Save only the final .fbx files in classified folders. No textures, Blender preview or project metadata.",
+    "showFbxFolder": "Open FBX folder",
+    "unexpectedFbxFile": "Only the planned FBX files can be published.",
     "categoryNames": {
       "Movement": "Movement",
       "Idle": "Idle",

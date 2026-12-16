@@ -1,6 +1,6 @@
-import { assertNotNuanmbExport } from "@/utils/nuanmbExportPaths";
+import { assertNativeProjectPaths, finalFbxOutputPath } from "@/utils/nativeProjectPaths";
 import { invoke } from "@tauri-apps/api/core";
-import { exists, mkdir, readFile, writeTextFile } from "@tauri-apps/plugin-fs";
+import { exists, mkdir, readDir, readFile, remove, rename, writeTextFile } from "@tauri-apps/plugin-fs";
 import { exportCompleteMotionFbx, getBlender51PathOverride } from "@/components/ssbh-model-preview/motionFbxExportService";
 import type { ModlDataJson } from "@/components/ssbh-model-preview/types";
 import { fileName, relativePath } from "./assetPaths";
@@ -22,7 +22,10 @@ export function sceneUnits(preset: Preset, cm: number) {
     sourceToScene: cm / perUnit, fbxUnitScaleFactor: perUnit, exportMultiplier: 1, axes: "unchanged" };
 }
 
+export type ExportType = "standard" | "folder-layout";
+
 export type Plan = {
+  exportType?: ExportType;
   assembly?: Assembly; buildPreview?: boolean;
   name: string; preset: Preset; cm: number; unit?: Unit;
   parts: Part[]; groups: Map<string, Motion[]>; scope: "all" | "current" | "none" | "selected"; current?: string | null;
@@ -58,14 +61,18 @@ export function planTasks(plan: Plan) {
       tasks.push({ path: folder + "Animations/" + clip.category + "/" + file, clip, part, partName });
     }
   }
-  for (const image of plan.images) tasks.push({ image, path: "Images/" + image.category + "/" + image.name + ".png" });
+  if (plan.exportType !== "folder-layout") {
+    for (const image of plan.images) tasks.push({ image, path: "Images/" + image.category + "/" + image.name + ".png" });
+  }
   return tasks;
 }
 
-export async function outputRoot(parent: string, name: string) {
+export async function outputRoot(parent: string, name: string, exportType?: ExportType) {
   if (!parent || !validName(name)) throw new Error("invalidName");
-  assertNotNuanmbExport(parent);
-  const root = parent.replace(/[\\/]+$/, "") + "/" + name;
+  assertNativeProjectPaths(parent);
+  const root = exportType === "folder-layout"
+    ? finalFbxOutputPath(parent, name)
+    : parent.replace(/[\\/]+$/, "") + "/" + name;
   if (await exists(root)) throw new Error("occupied");
   return root;
 }
@@ -126,15 +133,110 @@ async function materialExport(root: string, plan: Plan, signal: AbortSignal, pro
   return { models, warnings };
 }
 
-// Each export owns a new directory. A stopped batch retains completed files and an accurate report.
+type SceneUnits = ReturnType<typeof sceneUnits>;
+
+async function writeFbx(part: Part, clip: Motion | undefined, dest: string, units: SceneUnits,
+  action: string | null, baseColors: Record<string, string>, warnings: string[]) {
+  if (clip) {
+    const result = await exportCompleteMotionFbx({
+      nuanmbPath: clip.path, nusktbPath: part.instance.bundle.skelPath!, numdlbPath: part.instance.modlPath,
+      outputFbxPath: dest, actionName: action, blenderPath: getBlender51PathOverride(),
+    }, [units.centimetersPerSourceUnit, units.centimetersPerSceneUnit], baseColors);
+    warnings.push(...result.warnings);
+    return { frameCount: result.frameCount };
+  }
+  const dir = dest.slice(0, dest.lastIndexOf("/"));
+  const report = await exportUnitModelsAsFbx([{ rootPath: part.instance.modlPath, outputName: fileName(dest).slice(0, -4), baseColors }],
+    dir, { scaleFactor: units.sourceToScene, sceneUnitCm: units.centimetersPerSceneUnit, upAxis: "y_up", exportTextures: false });
+  if (!report.totalExported) throw new Error(report.errors.join("\n") || "FBX export failed");
+  return {};
+}
+
+/** Only the exact planned FBX files may leave staging. Never follow links. */
+async function verifyFbxTree(stage: string, paths: readonly string[]) {
+  const files = new Set(paths);
+  const dirs = new Set<string>();
+  for (const path of paths) {
+    for (let i = path.indexOf("/"); i > 0; i = path.indexOf("/", i + 1)) dirs.add(path.slice(0, i));
+  }
+  async function visit(prefix: string) {
+    for (const entry of await readDir(prefix ? stage + "/" + prefix : stage)) {
+      const path = prefix ? prefix + "/" + entry.name : entry.name;
+      if (!entry.isSymlink && entry.isDirectory && dirs.has(path)) await visit(path);
+      else if (entry.isSymlink || !entry.isFile || !files.delete(path)) throw new Error("unexpectedFbxFile");
+    }
+  }
+  await visit("");
+  if (files.size) throw new Error("missingOutput");
+}
+
+async function runFinalFbx(root: string, units: SceneUnits, tasks: Task[],
+  signal: AbortSignal, progress: Progress) {
+  if (!tasks.length) throw new Error("empty");
+  const jobs = tasks.map(({ image, part, clip, path }) => {
+    if (image || !part || !path.startsWith("FBX/") || !path.endsWith(".fbx")) throw new Error("unexpectedFbxFile");
+    return { part, clip, path: relativePath(path) };
+  });
+  const paths = jobs.map(job => job.path);
+  if (new Set(paths.map(path => path.toLowerCase())).size !== paths.length) throw new Error("occupied");
+  const warnings: string[] = [];
+  const finish = (status: "completed" | "stopped" | "failed", count: number, error?: string) =>
+    ({ status, root, reports: undefined, preview: undefined, count, error, warnings });
+
+  if (signal.aborted) return finish("stopped", 0);
+  const parent = root.slice(0, root.lastIndexOf("/"));
+  const stage = parent + "/.exvs-fbx-" + crypto.randomUUID();
+  await mkdir(stage, { recursive: false });
+  let reservedRoot = false;
+  let published = false;
+  try {
+    for (const [i, { part, clip, path }] of jobs.entries()) {
+      if (signal.aborted) return finish("stopped", 0);
+      progress(i, jobs.length, path);
+      const dest = stage + "/" + path;
+      await mkdir(dest.slice(0, dest.lastIndexOf("/")), { recursive: true });
+      if (await exists(dest)) throw new Error("occupied");
+      const action = clip ? fileName(clip.source).replace(/\.nuanmb$/i, "") : null;
+      await writeFbx(part, clip, dest, units, action, {}, warnings);
+    }
+    if (signal.aborted) return finish("stopped", 0);
+    await verifyFbxTree(stage, paths);
+    if (signal.aborted) return finish("stopped", 0);
+    // mkdir without recursion claims a new directory and cannot overwrite.
+    // Publish its one FBX directory atomically on the same volume.
+    if (await exists(root)) throw new Error("occupied");
+    await mkdir(root, { recursive: false });
+    reservedRoot = true;
+    if (signal.aborted) return finish("stopped", 0);
+    await rename(stage + "/FBX", root + "/FBX");
+    published = true;
+    return finish("completed", paths.length);
+  } catch (error) {
+    return finish("failed", 0, error instanceof Error ? error.message : String(error));
+  } finally {
+    // Cleanup errors must not claim an already published export failed or
+    // mask the underlying exporter error. Never recursively remove the root.
+    const clean = async (path: string, recursive: boolean) => {
+      try { await remove(path, { recursive }); }
+      catch (error) { warnings.push(String(error)); }
+    };
+    await clean(stage, true);
+    if (reservedRoot && !published) await clean(root, false);
+  }
+}
+
+// Standard export retains completed files on stop. FOLDER LAYOUT publishes only a completed FBX tree.
 export async function runExport(parent: string, plan: Plan, signal: AbortSignal, progress: Progress) {
   const units = sceneUnits(plan.preset, plan.cm);
-  const root = await outputRoot(parent, plan.name);
+  const root = await outputRoot(parent, plan.name, plan.exportType);
   const tasks = planTasks(plan);
   // planTasks also renders the dialog. Reject invalid selections only on
   // Start, before creating a directory, report, model or FBX.
   for (const { clip } of tasks) {
-    if (clip) assertNotNuanmbExport(clip.path, clip.source);
+    if (clip) assertNativeProjectPaths(clip.path, clip.source);
+  }
+  if (plan.exportType === "folder-layout") {
+    return await runFinalFbx(root, units, tasks, signal, progress);
   }
   if (!tasks.length && plan.textures === "off") throw new Error("empty");
   const date = new Date().toISOString();
@@ -176,18 +278,7 @@ export async function runExport(parent: string, plan: Plan, signal: AbortSignal,
       }
       let frameCount: number | undefined;
       if (image) await exportImage(image, dest);
-      else if (part && clip) {
-        const result = await exportCompleteMotionFbx({
-          nuanmbPath: clip.path, nusktbPath: part.instance.bundle.skelPath!, numdlbPath: part.instance.modlPath,
-          outputFbxPath: dest, actionName: info.action, blenderPath: getBlender51PathOverride(),
-        }, [plan.cm, units.centimetersPerSceneUnit], baseColors);
-        frameCount = result.frameCount;
-        warnings.push(...result.warnings);
-      } else if (part) {
-        const report = await exportUnitModelsAsFbx([{ rootPath: part.instance.modlPath, outputName: fileName(dest).slice(0, -4), baseColors }],
-          dir, { scaleFactor: units.sourceToScene, sceneUnitCm: units.centimetersPerSceneUnit, upAxis: "y_up", exportTextures: false });
-        if (!report.totalExported) throw new Error(report.errors.join("\n") || "FBX export failed");
-      }
+      else if (part) ({ frameCount } = await writeFbx(part, clip, dest, units, info.action, baseColors, warnings));
       if (!await exists(dest)) throw new Error("missingOutput");
       results.push({ ...info, frameCount, status: "exported" });
     } catch (error) {

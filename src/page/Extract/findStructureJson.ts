@@ -3,7 +3,7 @@
  * Uses pure name resolution from `extractRepackPaths` + SubFileStructure validation.
  */
 
-import { EXPORT_ONLY_ERROR, isNuanmbExportPath } from "@/utils/nuanmbExportPaths";
+import { nativeProjectPathError } from "@/utils/nativeProjectPaths";
 import { readDir, readTextFile } from "@tauri-apps/plugin-fs";
 import { basenameFromPath, joinPreviewPath, parentFromPath } from "@/components/fhm2d-metadata/pathPreview";
 import {
@@ -57,9 +57,8 @@ export async function discoverStructureJsonBesideFolder(
 
   // The generic fallback accepts any sibling with SubFileStructure, even
   // an unrelated DEFAULT extraction next to this loose export.
-  if (isNuanmbExportPath(trimmed)) {
-    return { ok: false, folderPath: trimmed, error: EXPORT_ONLY_ERROR };
-  }
+  const exportError = nativeProjectPathError(trimmed);
+  if (exportError) return { ok: false, folderPath: trimmed, error: exportError };
   const parentDir = parentFromPath(trimmed);
   if (!parentDir) {
     return {
@@ -86,7 +85,7 @@ export async function discoverStructureJsonBesideFolder(
 
   const validated: string[] = [];
   for (const name of jsonFileNames) {
-    if (isNuanmbExportPath(name)) continue;
+    if (nativeProjectPathError(name)) continue;
     const path = joinPreviewPath(parentDir, name);
     try {
       const parsed = JSON.parse(await readTextFile(path)) as unknown;

@@ -1,4 +1,4 @@
-import { assertNotNuanmbExport } from "@/utils/nuanmbExportPaths";
+import { assertNativeProjectPaths } from "@/utils/nativeProjectPaths";
 import { invoke } from "@tauri-apps/api/core";
 import { exists, mkdir, readDir, readTextFile, remove, rename, writeTextFile } from "@tauri-apps/plugin-fs";
 
@@ -577,7 +577,7 @@ export async function inspectMotionFolder(
   motionRoot: string,
   structureJsonPath = inferMotionFolderStructurePath(motionRoot),
 ): Promise<MotionFolderInventory> {
-  assertNotNuanmbExport(motionRoot, structureJsonPath);
+  assertNativeProjectPaths(motionRoot, structureJsonPath);
   const raw = await readTextFile(toWindowsPath(structureJsonPath));
   const parsed = JSON.parse(raw) as MotionStructureProject;
   return parseMotionProject(parsed, toWindowsPath(motionRoot), toWindowsPath(structureJsonPath));
@@ -589,7 +589,7 @@ export async function saveMotionFolderStructure(params: {
   rootName: string;
   structureJsonPath: string;
 }): Promise<MotionStructureProject> {
-  assertNotNuanmbExport(params.structureJsonPath);
+  assertNativeProjectPaths(params.structureJsonPath);
   const nextProject = serializeMotionProject(params.project, params.nodes, params.rootName);
   await writeTextFile(toWindowsPath(params.structureJsonPath), `${JSON.stringify(nextProject, null, 2)}\n`);
   return nextProject;
@@ -799,7 +799,7 @@ export function suggestNextMotionBundleFolderName(parent: MotionFolderNode): str
 
 /** List top-level `.nuanmb` files in a directory (non-recursive). */
 export async function listNuanmbFilesInDirectory(dirPath: string): Promise<string[]> {
-  assertNotNuanmbExport(dirPath);
+  assertNativeProjectPaths(dirPath);
   const normalized = trimTrailingSeparators(toWindowsPath(dirPath));
   if (!(await exists(normalized))) {
     throw new Error(`Directory not found: ${normalized}`);
@@ -1183,7 +1183,7 @@ export async function copyMotionSourceToItem(
   targetPath: string,
   options?: { overwrite?: boolean },
 ): Promise<void> {
-  assertNotNuanmbExport(sourcePath, targetPath);
+  assertNativeProjectPaths(sourcePath, targetPath);
   const normalizedSource = toWindowsPath(sourcePath);
   if (!normalizedSource.toLowerCase().endsWith(MOTION_EXT)) {
     throw new Error("Only .nuanmb files are supported for now");

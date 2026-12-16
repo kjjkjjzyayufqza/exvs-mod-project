@@ -92,6 +92,7 @@ describe("model editor tabs", () => {
     await user.click(screen.getByLabelText("Select filtered images"));
     await user.click(screen.getByRole("button", { name: /Export selected · 2/ }));
     const dialog = within(screen.getByRole("dialog"));
+    expect(dialog.queryByLabelText("Export Type")).toBeNull();
     expect(dialog.getByText("Images/Unit/img0.png")).toBeInTheDocument();
     expect(dialog.getByText("Images/Pilot/img1.png")).toBeInTheDocument();
     expect(dialog.queryByText(/img2|\.fbx/)).toBeNull();
@@ -119,6 +120,13 @@ describe("model editor tabs", () => {
     expect(dialog.getByText(/Body_walk\.fbx/)).toBeInTheDocument();
     expect(dialog.getByText(/Part_pack00\.fbx/)).toBeInTheDocument();
     expect(dialog.queryByText(/jump\.fbx|Body\.fbx/)).toBeNull();
+    const type = dialog.getByLabelText("Export Type");
+    expect(type).toHaveValue("standard");
+    await user.selectOptions(type, "folder-layout");
+    expect(dialog.getByRole("option", { name: "FOLDER LAYOUT" })).toBeInTheDocument();
+    expect(dialog.queryByText(/Create assembled Blender preview|DDS fallback/)).toBeNull();
+    expect(dialog.getByText(/Body_walk\.fbx/)).toBeInTheDocument();
+    expect(dialog.getByText(/Part_pack00\.fbx/)).toBeInTheDocument();
     expect(select).not.toHaveBeenCalled();
   });
 
@@ -143,6 +151,15 @@ describe("model editor tabs", () => {
     await waitFor(() => expect(getBlender51PathOverride()).toBe("D:/Blender/blender.exe"));
     expect(save).toHaveBeenCalledWith("modelStudioExportFolder", "D:/Exports");
     await user.click(screen.getByRole("button", { name: "Export unit" }));
-    expect(within(screen.getByRole("dialog")).getByText(/D:\/Exports/)).toBeInTheDocument();
+    const dialog = within(screen.getByRole("dialog"));
+    expect(dialog.getByText(/D:\/Exports/)).toBeInTheDocument();
+    const type = dialog.getByLabelText("Export Type");
+    expect(type).toHaveValue("standard");
+    expect(dialog.getByText(/DDS fallback/)).toBeInTheDocument();
+    await user.selectOptions(type, "folder-layout");
+    expect(dialog.getByText(/\[FBX Export\]/)).toBeInTheDocument();
+    expect(dialog.queryByText(/DDS fallback/)).toBeNull();
+    await user.selectOptions(type, "standard");
+    expect(dialog.getByText(/DDS fallback/)).toBeInTheDocument();
   });
 });

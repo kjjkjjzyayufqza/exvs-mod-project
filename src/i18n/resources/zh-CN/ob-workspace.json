@@ -139,6 +139,11 @@
     "warnings": "提示",
     "occupied": "目标目录已存在，请换一个导出名称。",
     "missingOutput": "未生成输出文件",
+    "exportType": "导出类型",
+    "exportStandard": "标准",
+    "folderLayoutHint": "只将最终 .fbx 文件按类别保存，不导出贴图、Blender 预览或项目元数据。",
+    "showFbxFolder": "打开 FBX 文件夹",
+    "unexpectedFbxFile": "只能发布计划中的 FBX 文件。",
     "categoryNames": {
       "Movement": "移动",
       "Idle": "待机",

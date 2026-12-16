@@ -5,7 +5,6 @@ import SingleFhm2dPage from "./page";
 
 const mocks = vi.hoisted(() => ({
   invoke: vi.fn().mockResolvedValue({}),
-  folder: vi.fn().mockResolvedValue({ folder: "out/motion [FOLDER LAYOUT]", count: 2 }),
   config: { getSetting: vi.fn().mockResolvedValue("") },
 }));
 vi.mock("@/store/configStore", () => ({
@@ -22,41 +21,26 @@ vi.mock("@/utils/fhm2dNameMapping", () => ({
   findFhm2dNameMapping: () => null,
   suggestFhm2dStructureName: () => null,
 }));
-vi.mock("./nuanmbFolderExport", () => ({ exportNuanmbFolder: mocks.folder }));
 
-it("offers a resettable export type for Motion only and preserves the default extract call", { timeout: 15_000 }, async () => {
+it("extracts Motion through the original path and meta option with no classified export", async () => {
   await appI18n.changeLanguage("en-US");
   HTMLElement.prototype.hasPointerCapture ??= () => false;
   HTMLElement.prototype.scrollIntoView ??= () => {};
   const { container } = render(<SingleFhm2dPage />);
   const input = (id: string, value: string) =>
     fireEvent.change(container.querySelector(id)!, { target: { value } });
-  const choose = async (id: string, name: string) => {
-    fireEvent.keyDown(container.querySelector(id)!, { key: "Enter" });
-    fireEvent.click(await screen.findByRole("option", { name }));
-  };
-  const unpack = () => fireEvent.click(screen.getByRole("button", { name: "Unpack" }));
-  const exportType = "#extract-export-type";
   input("#extract-input", "test.fhm2d");
   input("#extract-output", "out");
   input("#extract-structure-name", "motion");
-  expect(container.querySelector(exportType)).toBeNull();
-  await choose("#extract-format", "Motion");
-  expect(container.querySelector(exportType)).toHaveTextContent("Default");
-  unpack();
+  fireEvent.keyDown(screen.getByLabelText("Asset format"), { key: "Enter" });
+  fireEvent.click(await screen.findByRole("option", { name: "Motion" }));
+  expect(screen.queryByText("Export Type")).toBeNull();
+  expect(screen.queryByText("FOLDER LAYOUT")).toBeNull();
+  expect(container.textContent).toContain("motion_structure.json");
+  fireEvent.click(screen.getByRole("checkbox", { name: /Write meta.bin/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Unpack" }));
   await waitFor(() => expect(mocks.invoke).toHaveBeenCalledWith("extract_fhm2d_to_folder", {
     sourcePath: "test.fhm2d", outDir: "out/motion", format: "fhm2d_motion",
-    listOutputFileName: undefined, writeMetaBin: false,
+    listOutputFileName: undefined, writeMetaBin: true,
   }));
-  expect(mocks.folder).not.toHaveBeenCalled();
-  await choose(exportType, "FOLDER LAYOUT");
-  expect(screen.queryByText("Write meta.bin")).toBeNull();
-  expect(container.textContent).not.toContain("motion_structure.json");
-  unpack();
-  await waitFor(() => expect(mocks.folder).toHaveBeenCalledWith("test.fhm2d", "out", "motion"));
-  expect(mocks.invoke).toHaveBeenCalledTimes(1);
-  await choose("#extract-format", "Sound");
-  expect(container.querySelector(exportType)).toBeNull();
-  await choose("#extract-format", "Motion");
-  expect(container.querySelector(exportType)).toHaveTextContent("Default");
 });

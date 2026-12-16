@@ -6,9 +6,10 @@ import { Download, FolderOpen, Square } from "lucide-react";
 import { BlenderExecutablePathField } from "@/components/ssbh-model-preview/components/BlenderExecutablePathField";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { FOLDER_LAYOUT, finalFbxOutputPath } from "@/utils/nativeProjectPaths";
 import { cn } from "@/lib/utils";
 import { useSsbhModelPreview } from "@/components/ssbh-model-preview/SsbhModelPreviewContext";
-import { planTasks, runExport, sceneUnits, validName, type Plan, type Preset } from "./exporter";
+import { planTasks, runExport, sceneUnits, validName, type ExportType, type Plan, type Preset } from "./exporter";
 import type { ImageItem } from "./images";
 import type { LibraryState } from "./useUnitLibrary";
 import type { Part } from "./parts";
@@ -28,6 +29,8 @@ export function ExportDialog({ root, state, parts, groups, selection, imageExpor
   const unit = imageExport ? imageExport.unit : state.loaded?.unit;
   const [name, setName] = useState((unit ? "U" + unit.id : "Model") + (imageExport ? "_2D" : selection ? "_Selected" : ""));
   const [folder, setFolder] = useState(defaultFolder);
+  const [exportType, setExportType] = useState<ExportType>("standard");
+  const finalFbx = !imageExport && exportType === "folder-layout";
   const [preset, setPreset] = useState<Preset>("ue");
   const [cm, setCm] = useState(10);
   const [scope, setScope] = useState<Plan["scope"]>(selection ? "selected" : "none");
@@ -47,19 +50,20 @@ export function ExportDialog({ root, state, parts, groups, selection, imageExpor
     return new Map(current && p.activePreviewInstanceId ? [[p.activePreviewInstanceId, [current]]] : []);
   }, [scope, groups, selected, p.activePreviewInstanceId, state.loaded]);
   const plan: Plan = { name, preset, cm, unit, parts: imageExport ? [] : parts,
-    groups: currentGroups, models, scope, selection, textures, images: imageExport?.images ?? [],
+    groups: currentGroups, models, scope, selection, textures: finalFbx ? "off" : textures, images: imageExport?.images ?? [],
+    exportType: finalFbx ? "folder-layout" : "standard",
     current: selected, profiles: p.materialProfileIdByInstanceId, structure: imageExport ? undefined : state.loaded?.structure };
   const tasks = planTasks(plan);
   const count = tasks.filter(task => task.clip).length;
   const hosts = assemblySource ? tasks.filter(task => task.part?.id === assemblySource.form.body.id) : [];
   const host = hosts.find(task => task.path === previewPath) ?? hosts.find(task => task.clip && task.clip.path === selected)
     ?? hosts.find(task => task.clip) ?? hosts[0];
-  const assembly = host && assemblySource ? assemblyFor(assemblySource, parts, groups, tasks, host) : undefined;
+  const assembly = !finalFbx && host && assemblySource ? assemblyFor(assemblySource, parts, groups, tasks, host) : undefined;
   const buildPreview = Boolean(assembly && (previewEnabled ??
     (selection && host?.clip && assembly.mounts.length > 0)));
   const validCm = Number.isFinite(cm) && cm >= 0.0001 && cm <= 100000;
   const canExport = validName(name) && folder && validCm && (scope === "selected" ? tasks.length > 0 :
-    (tasks.length || textures !== "off") && (scope === "none" || count));
+    (tasks.length || plan.textures !== "off") && (scope === "none" || count));
   async function choose() {
     const path = await open({ directory: true, multiple: false, defaultPath: folder || undefined });
     if (path) { setFolder(path); setError(""); }
@@ -70,7 +74,7 @@ export function ExportDialog({ root, state, parts, groups, selection, imageExpor
     controller.current = job;
     setRunning(true); setError(""); setResult(undefined);
     try {
-      setResult(await runExport(folder, { ...plan, assembly, buildPreview }, job.signal,
+      setResult(await runExport(folder, finalFbx ? plan : { ...plan, assembly, buildPreview }, job.signal,
         (done, total, file) => setProgress({ done, total, file })));
     } catch (e) {
       const key = e instanceof Error ? e.message : String(e);
@@ -90,10 +94,21 @@ export function ExportDialog({ root, state, parts, groups, selection, imageExpor
         {!validName(name) && <p className="text-amber-500">{t("invalidName")}</p>}
         <div className="flex min-w-0 items-center gap-2">
           <Button size="sm" variant="outline" onClick={() => void choose().catch(e => setError(String(e)))}><FolderOpen />{t("choose")}</Button>
-          <span className="break-all text-muted-foreground">{folder ? folder + "\\" + name : t("newOnly")}</span>
+          <span className="break-all text-muted-foreground">{folder ? finalFbx ? finalFbxOutputPath(folder, name) : folder + "\\" + name : t("newOnly")}</span>
         </div>
         {imageExport ? <p>{t("images")} · {tasks.length} PNG</p> :
           <>
+            <label className="grid grid-cols-[7rem_1fr] items-center gap-2" htmlFor="studio-export-type">
+              {t("exportType")}
+              <select id="studio-export-type" className={control} value={exportType} onChange={e => {
+                setExportType(e.target.value === "folder-layout" ? "folder-layout" : "standard");
+                setError(""); setResult(undefined);
+              }}>
+                <option value="standard">{t("exportStandard")}</option>
+                <option value="folder-layout">{FOLDER_LAYOUT}</option>
+              </select>
+            </label>
+            {finalFbx && <p className="text-muted-foreground">{t("folderLayoutHint")}</p>}
             <div className="grid grid-cols-[7rem_1fr_1fr] items-center gap-2">
               <span>{t("scale")}</span>
               <select className={control} value={preset} aria-label={t("scale")} onChange={e => setPreset(e.target.value as Preset)}>
@@ -107,7 +122,7 @@ export function ExportDialog({ root, state, parts, groups, selection, imageExpor
               {selection ? <div className="flex justify-between gap-2">
                 <span>{t("staticModels")} · {tasks.length - count}</span><span>{t("Motion")} · {count}</span>
               </div> : <label className="flex items-center gap-2"><input type="checkbox" checked={models} onChange={e => setModels(e.target.checked)} />{t("staticModels")} · {parts.length}</label>}
-              {(!selection || tasks.length > count) && <label className="flex items-center justify-between gap-2">{t("materials")}
+              {!finalFbx && (!selection || tasks.length > count) && <label className="flex items-center justify-between gap-2">{t("materials")}
                 <select className={control} value={textures} onChange={e => setTextures(e.target.value as Plan["textures"])}>
                   <option value="png">PNG · {t("fallback")}</option><option value="dds">DDS</option><option value="off">{t("skip")}</option>
                 </select></label>}
@@ -145,10 +160,12 @@ export function ExportDialog({ root, state, parts, groups, selection, imageExpor
         <p className="truncate">{progress.done} / {progress.total} · {progress.file}</p></div>}
       {result && <div className="rounded-md bg-muted p-3 text-xs" role="status">
         {t(result.status)} · {result.count} {result.warnings.length > 0 && " · " + t("warnings") + " " + result.warnings.length}
-        <button className="ml-3 text-sky-500" onClick={() => void openPath(result.reports).catch(e => setError(String(e)))}>{t("report")}</button>
+        {result.reports ? <button className="ml-3 text-sky-500" onClick={() => void openPath(result.reports!).catch(e => setError(String(e)))}>{t("report")}</button> :
+          result.status === "completed" && <button className="ml-3 text-sky-500"
+            onClick={() => void openPath(result.root).catch(e => setError(String(e)))}>{t("showFbxFolder")}</button>}
         {result.preview && <button className="ml-3 text-sky-500"
           onClick={() => void openPath(result.root).catch(e => setError(String(e)))}>{t("showPreview")}</button>}
-        {result.error && <p className="mt-2 break-all text-destructive">{result.error}</p>}
+        {result.error && <p className="mt-2 break-all text-destructive">{t(result.error, { defaultValue: result.error })}</p>}
       </div>}
       {error && <div role="alert" className="break-all text-xs text-destructive">{error}</div>}
       <div className="flex justify-end gap-2">

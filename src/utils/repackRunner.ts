@@ -1,4 +1,4 @@
-import { assertNotNuanmbExport } from "./nuanmbExportPaths";
+import { assertNativeProjectPaths } from "./nativeProjectPaths";
 import { invoke } from "@tauri-apps/api/core";
 import { readTextFile } from "@tauri-apps/plugin-fs";
 import { repackEffectFolderToModFolder } from "@/services/effectFolder/effectFolderService";
@@ -73,7 +73,7 @@ export async function repackFolderUsingStructure({
   structurePath,
   inputFolderPath,
 }: RepackParams): Promise<RepackResult> {
-  assertNotNuanmbExport(inputFolderPath, structurePath);
+  assertNativeProjectPaths(inputFolderPath, structurePath);
   const normalizedInput = toWindowsPath(inputFolderPath);
   const parentDir = getParentDir(normalizedInput);
   const outputPath = await buildRepackOutputPathFromMetadata(structurePath, parentDir);
@@ -90,7 +90,7 @@ export async function repackFolderUsingStructureToDir({
   inputFolderPath,
   outputDir,
 }: RepackToDirParams): Promise<RepackResult> {
-  assertNotNuanmbExport(inputFolderPath, structurePath);
+  assertNativeProjectPaths(inputFolderPath, structurePath);
   const outputPath = await buildRepackOutputPathFromMetadata(structurePath, outputDir);
 
   return await invoke<RepackResult>("repack_fhm2d", {
@@ -115,7 +115,7 @@ export async function repackFolderUsingStructureToModFolder({
   inputFolderPath,
   modFolderPath,
 }: RepackParams & { modFolderPath: string }): Promise<RepackResult> {
-  assertNotNuanmbExport(inputFolderPath, structurePath);
+  assertNativeProjectPaths(inputFolderPath, structurePath);
   const trimmedMod = modFolderPath.trim();
   if (!trimmedMod) {
     throw new Error("OB Mod folder is not configured. Set it in Config before repacking.");
@@ -135,7 +135,7 @@ export async function repackFolderToFhm2dFile({
   inputFolderPath,
   outputFilePath,
 }: RepackToFileParams): Promise<void> {
-  assertNotNuanmbExport(inputFolderPath, structurePath);
+  assertNativeProjectPaths(inputFolderPath, structurePath);
   const normalizedStructure = toWindowsPath(structurePath);
   const normalizedOutput = toWindowsPath(outputFilePath);
 

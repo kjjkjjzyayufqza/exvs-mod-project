@@ -15,7 +15,7 @@ import { parseMotionClipFileName } from "@/components/ssbh-model-preview/compone
 import { parseModelIdLe } from "@/components/ssbh-model-preview/shlEditorUtils";
 import { fileName, relativePath } from "./assetPaths";
 import { nuanmbCategory } from "@/utils/nuanmbCategory";
-import { assertNotNuanmbExport } from "@/utils/nuanmbExportPaths";
+import { assertNativeProjectPaths } from "@/utils/nativeProjectPaths";
 
 export const roles = ["playable", "boss", "zako"] as const;
 type Character = { entryId: number; characterName: string; seriesId: number } & Record<string, unknown>;
@@ -108,12 +108,12 @@ export async function prepare(asset: AssetRefInfo, extract: boolean) {
   const { existing, configured, duplicateLayout } = asset.workspacePack;
   if (duplicateLayout) throw new Error("duplicatePack");
   if (existing) {
-    assertNotNuanmbExport(existing.folderPath, existing.structureJsonPath);
+    assertNativeProjectPaths(existing.folderPath, existing.structureJsonPath);
     if (!await exists(existing.structureJsonPath) || !await exists(existing.folderPath)) throw new Error("missingStructure");
     return existing;
   }
   if (!extract || !asset.sourceExists) return null;
-  assertNotNuanmbExport(configured.folderPath, configured.structureJsonPath);
+  assertNativeProjectPaths(configured.folderPath, configured.structureJsonPath);
   // Never silently replace an existing directory or an orphaned structure.
   if (await exists(configured.folderPath) || await exists(configured.structureJsonPath)) throw new Error("occupied");
   // Workbench projects always use the native extraction. Categories are
@@ -148,7 +148,7 @@ export function listClips(structure: unknown, structurePath: string): Motion[] {
   });
   return items.filter(item => /\.nuanmb$/i.test(item.fileUrl)).flatMap(item => {
     const source = relativePath(item.fileUrl);
-    assertNotNuanmbExport(source);
+    assertNativeProjectPaths(source);
     const name = fileName(source);
     const parts = parseMotionClipFileName(name);
     const path = directory + "/" + source;
@@ -160,6 +160,6 @@ export function listClips(structure: unknown, structurePath: string): Motion[] {
 }
 
 export async function readClips(path: string) {
-  assertNotNuanmbExport(path);
+  assertNativeProjectPaths(path);
   return listClips(JSON.parse((await readTextFile(path)).replace(/^\uFEFF/, "")), path);
 }
