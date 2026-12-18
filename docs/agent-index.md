@@ -69,6 +69,28 @@ Before doing any task, every AI agent must:
    Protocol: `docs/msc-research/msc-evidence-grade-and-ingame-audit-protocol.md`.
    Checker: `python tools/check_msc_doc_evidence.py`.
 
+## Testing Scope (All Agents)
+
+Owner rule (2026-12-18): keep tests to what is necessary; spend the effort on
+building the feature and handling the details behind it.
+
+- No TDD or test-first by default. Do not add tests just to show a change works.
+- Write a new test only for core logic that breaks easily (binary format
+  readers/writers and round trips, hash/endian maths, MSC toolchain codegen),
+  for a bug fix that needs a guard against coming back, or when the user asks.
+- Put the saved effort into the details: edge cases, malformed input, error
+  messages, UI states, and the data each format really carries.
+- Verify with the narrowest check that covers the change: the affected test,
+  or `cargo check --lib --bins` (rule 7g still applies to `.rs` edits), or one
+  type/build check. Do not chain full suites. Docs/rules/skill-only changes
+  run no app tests.
+- Existing tests, typecheck, build and CI must still pass. Do not delete or
+  skip tests to get there.
+- This does not change the MSC evidence gate above. E1/E2/E3 grading and
+  in-game runs for behaviour claims are evidence rules, not test-writing
+  rules. In-game tests (`ai-game-test`) run when a change needs in-game
+  evidence, the user reports an in-game problem, or the user asks.
+
 ## GPT/Codex Fast Path (Mandatory For Non-MSC Work)
 
 For GPT-5.6 Sol and other GPT coding models, minimize elapsed time, tool calls,

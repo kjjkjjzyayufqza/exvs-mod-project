@@ -1,6 +1,6 @@
 ---
 name: ai-game-test
-description: Launch and drive EXVS2 Over Boost yourself to verify a change in the real game - boot the LM and client, walk the menus into a training battle, press moves, capture frames, read the run log, trace tasks in memory, triage crashes with IDA, deploy packs and plugin builds, clean up. Runs in the background by default, so the user's desktop, focus and keyboard are left alone; it can switch to the foreground at any time. Use whenever a change needs in-game evidence, when the user reports a crash or wrong behaviour in game, when asked to test, run, try, smoke test, reproduce or verify something in game, or before handing a build to the user. AI驱动游戏测试, 实机测试, 开游戏测试, 后台测试.
+description: Launch and drive EXVS2 Over Boost yourself to verify a change in the real game - boot the LM and client, walk the menus into a training battle, press moves, capture frames, read the run log, trace tasks in memory, triage crashes with IDA, deploy packs and plugin builds, clean up. Runs in the background by default, so the user's desktop, focus and keyboard are left alone; it can switch to the foreground at any time. Use whenever a change needs in-game evidence, when the user reports a crash or wrong behaviour in game, when asked to test, run, try, smoke test, reproduce or verify something in game. AI驱动游戏测试, 实机测试, 开游戏测试, 后台测试.
 ---
 
 # AI-driven game test
