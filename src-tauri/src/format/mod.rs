@@ -135,4 +135,5 @@ pub mod unit_model_shell_resources;
 pub mod unit_model_textures;
 pub mod unit_model_validate;
 pub mod unit_model_weapon_icons;
+pub mod unit_param_table;
 pub mod vernier_table;

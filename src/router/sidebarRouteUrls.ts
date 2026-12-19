@@ -13,6 +13,7 @@ export const SIDEBAR_ROUTE_URLS: readonly string[] = [
   "/",
   "/SingleFhm2d",
   "/SceneEdit",
+  "/StoryEditor",
   "/UnitModelEdit",
   "/ResourceRegistry",
   "/MiscTools",

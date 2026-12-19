@@ -278,6 +278,26 @@ Placement recommendation for Gyan N2 rocket mod:
 
 See `docs/msc-research/gyan-session-2026-07-11-handoff.md` §4.
 
+## Camera multipliers, verified in game (2026-12-17)
+
+IDA plus a live memory read of 1P's camera during a training battle:
+
+- Target camera: CCameraThirdPerson (vtable `0x141344CF8`, ctor `sub_14063F5E0`) at
+  `*(CUnitTaskCharacterAbstract + 0x34EA8) + 0x10` (block built by `sub_1406057B0`, stored by `sub_1406055F0`).
+- Interpolator (`sub_14030B900`): +0 start, +4 target, +8 current, +12 elapsed, +16 duration, +20 t, +24 curve
+  (0 linear, 2 sin ease-out = default). Every call starts from the current value.
+- Units: value arguments are percent; the duration argument is **frames x 100** (`0x3e8` = 10 frames, default 5).
+  `sub_140640F40` adds the camera step (+456, 1.0 per frame after reset `sub_140641420`) to every elapsed time.
+- `0x1` (height %, distance %, frames x 100, curve) = groups +180 / +208; `0x2` (height %, distance %, frames x 100,
+  curve, third %) = groups +236 / +264 / +292. `sub_140640230` multiplies the characterparam heights by current
+  +188 x +244 and the back distance by current +216 x +272, weighted by (1 - high-elevation blend); the blend
+  (`sub_140640DE0`) is 0 unless the look-at point is more than 15 deg above the unit.
+- Scripts that start an action write `sys_53(0x2, 0x64, 0x64)`, so a pull-back that must outlive an action
+  start belongs on `0x1`.
+- Pitfall: an attack action (requested through `global6`) is dispatched into `global4`; `global3` is the body
+  layer. A "restore the camera when the action is interrupted" test must read the layer the action runs on, or
+  it fires on the first frame and undoes the pull-back.
+
 ---
 
 ## 仍待确认的问题

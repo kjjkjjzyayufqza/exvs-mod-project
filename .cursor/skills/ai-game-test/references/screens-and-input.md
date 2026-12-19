@@ -61,10 +61,14 @@ series with Wing Gundam Zero Rebellion (`left`). Write the found path into SKILL
 
 ## Stage grid
 
-Training Setting's STAGE box opens it on the current stage, Side 7 at first (column 3, row 3, counting from 0). GVS
-tutorial is two rows up and one column right: `up,up,right` (`gt_session.STAGE_GVS_TUTORIAL`, the default of
-`--stage`; `battle` opens the box with `gt_session.TO_STAGE_BOX`). The preview band shows the name of the tile under the
-cursor.
+Training Setting's STAGE box opens it on the current stage, Side 7 at first. Since the RANDOM cell went in front of
+the list (EXVS2-POC training random free mode, 2026-12-10) the grid has 195 stages in 49 columns of 4 and Side 7 is
+column 4, row 0 (counting from 0; log `[StageSelectGrid] training opened ... cursor on column 4 row 0`). GVS tutorial
+is two rows below it: `down,down` (`gt_session.STAGE_GVS_TUTORIAL`, the default of `--stage`; `battle` opens the box
+with `gt_session.TO_STAGE_BOX`). Before 2026-12-10 it was `up,up,right`; after the RANDOM cell that path set
+GVS森林（昼間） (AI run 2026-12-11). `battle` now checks the set stage by name (`[Home] training setting: stage <id>
+(<name>)`, GVSチュートリアル = 2111950078) and stops when the grid moved again; `--expect-stage` checks another one. The
+preview band shows the name of the tile under the cursor.
 
 ## Training Setting
 

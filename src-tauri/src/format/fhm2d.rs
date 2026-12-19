@@ -1200,7 +1200,7 @@ fn apply_naming(
             if try_apply_striker_table_names(&mut output.sub_file_data, files)? {
                 Ok(())
             } else {
-                apply_param_names(&mut output.sub_file_data)
+                apply_param_names(&mut output.sub_file_data, files)
             }
         }
         Some(Fhm2dFormat::CharacterCost) => apply_character_cost_names(&mut output.sub_file_data),
@@ -1298,23 +1298,27 @@ fn apply_list_output_name(
     Ok(())
 }
 
-fn apply_param_names(sub: &mut [OutputSubFileData]) -> Result<(), String> {
-    const PARAM_NAMES: [&str; 9] = [
-        "grapparam.bin",
-        "projectile_depiction_table.bin",
-        "chrsysparam.csyspm",
-        "characterparam.bin",
-        "interactionid.bin",
-        "hitgroupiddef.bin",
-        "bulletparam.bin",
-        "speedparam.bin",
-        "armsparam.bin",
-    ];
-    for item in sub {
-        let name = PARAM_NAMES
-            .get(item.index)
-            .map(|v| (*v).to_string())
-            .unwrap_or_else(|| format!("unknown_{}.bin", item.index));
+/// Names a unit param pack's members by what they hold (`unit_param_table`), not by slot: OB packs and GVS units'
+/// packs order the tables differently. A member that is none of the unit tables is `unknown_<slot>.bin`.
+fn apply_param_names(sub: &mut [OutputSubFileData], files: &[DecodedSubFile]) -> Result<(), String> {
+    use crate::format::unit_param_table::identify_unit_param_table;
+    if sub.len() != files.len() {
+        return Err(format!("param pack has {} entries but {} decoded files", sub.len(), files.len()));
+    }
+    let mut named = HashMap::<&'static str, usize>::new();
+    for (item, file) in sub.iter_mut().zip(files) {
+        let name = match identify_unit_param_table(file.data.as_slice())
+            .map_err(|e| format!("param pack slot {}: {e}", item.index))?
+        {
+            Some(found) => {
+                let name = found.table.file_name();
+                if let Some(first) = named.insert(name, item.index) {
+                    return Err(format!("param pack slots {first} and {} both hold {name}", item.index));
+                }
+                name.to_string()
+            }
+            None => format!("unknown_{}.bin", item.index),
+        };
         let prefix = parent_segments(item.file_url.as_str())?;
         item.file_base_name = Some(strip_extension(name.as_str()));
         item.file_url = build_file_url(prefix.as_slice(), name.as_str());

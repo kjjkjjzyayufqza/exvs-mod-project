@@ -1,4 +1,5 @@
 use super::util::{normalize_type_name, supported_type_list};
+use crate::format::unit_param_table::UnitParamTable;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum InspectType {
@@ -22,6 +23,8 @@ pub enum InspectType {
     Numdlb,
     Nuanmb,
     Vot,
+    /// Any param-bin table no typed view covers (sound tables such as `charaseparamtable`): columns and raw rows.
+    ParamTable,
 }
 
 impl InspectType {
@@ -47,6 +50,37 @@ impl InspectType {
             InspectType::Numdlb => "numdlb",
             InspectType::Nuanmb => "nuanmb",
             InspectType::Vot => "vot",
+            InspectType::ParamTable => "param_table",
+        }
+    }
+
+    /// The unit param table this type reads, for the content check (`unit_param_table`).
+    pub(crate) fn unit_param_table(self) -> Option<UnitParamTable> {
+        match self {
+            InspectType::ArmsParam => Some(UnitParamTable::ArmsParam),
+            InspectType::BulletParam => Some(UnitParamTable::BulletParam),
+            InspectType::CharacterParam => Some(UnitParamTable::CharacterParam),
+            InspectType::ChrSysParam => Some(UnitParamTable::ChrSysParam),
+            InspectType::GrapParam => Some(UnitParamTable::GrapParam),
+            InspectType::HitGroupIdDef => Some(UnitParamTable::HitGroupIdDef),
+            InspectType::InteractionId => Some(UnitParamTable::InteractionId),
+            InspectType::ProjectileDepictionTable => Some(UnitParamTable::ProjectileDepictionTable),
+            InspectType::SpeedParam => Some(UnitParamTable::SpeedParam),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn of_unit_param_table(table: UnitParamTable) -> Self {
+        match table {
+            UnitParamTable::ArmsParam => InspectType::ArmsParam,
+            UnitParamTable::BulletParam => InspectType::BulletParam,
+            UnitParamTable::CharacterParam => InspectType::CharacterParam,
+            UnitParamTable::ChrSysParam => InspectType::ChrSysParam,
+            UnitParamTable::GrapParam => InspectType::GrapParam,
+            UnitParamTable::HitGroupIdDef => InspectType::HitGroupIdDef,
+            UnitParamTable::InteractionId => InspectType::InteractionId,
+            UnitParamTable::ProjectileDepictionTable => InspectType::ProjectileDepictionTable,
+            UnitParamTable::SpeedParam => InspectType::SpeedParam,
         }
     }
 
@@ -72,6 +106,7 @@ impl InspectType {
             "numdlb" | "modl" | "ssbh_modl" => Ok(InspectType::Numdlb),
             "nuanmb" | "anim" | "ssbh_anim" => Ok(InspectType::Nuanmb),
             "vot" | "voice_order_table" => Ok(InspectType::Vot),
+            "param_table" | "paramtable" | "param" => Ok(InspectType::ParamTable),
             other => Err(format!(
                 "Unsupported --type '{other}'. Supported types: {}",
                 supported_type_list()

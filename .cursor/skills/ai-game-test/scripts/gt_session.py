@@ -12,15 +12,16 @@ import subprocess
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
 
 import psutil
 from PIL import Image
 
-from gt_deploy import backup_config_once, read_key, set_config, zero_state_unit
-from gt_logs import PLAYER_PLACED, LogCursor, wait_for_first, wait_for_line, wait_for_regex
+from gt_deploy import backup_config_once, read_key, remove_keys, set_config, zero_state_unit
+from gt_logs import PLAYER_PLACED, LogCursor, read_text, wait_for_first, wait_for_line, wait_for_regex
 from gt_mode import BACKGROUND, FocusGuard, current_mode, send_behind
 from gt_paths import CLIENT_LAUNCHER, GAME_EXE, GAME_ROOT, LM_EXE, LM_LAUNCHER, SHOTS
-from gt_remote import RemoteInput, connect, find_pid, is_lab_client
+from gt_remote import RemoteInput, connect, find_pid, frame_scale, is_lab_client
 from gt_window import GrabFrame, frame_source, game_window, process_windows, save_sheet
 
 DETACHED = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
@@ -38,14 +39,25 @@ AFTER_STAGE = 7.0
 AFTER_SETTING_MOVES = 0.8
 START_ROW_TIMEOUT = 20.0
 START_ROW_SETTLE = 0.8         # after a START press, before the next look
-# A client running alone logs this once it registered itself; the title (FREE PLAY) follows about 12 s
-# later. START on the title, the decide key on the notice window (always shown), START again on the game data
-# page (guest), then the mode select (references/game-flow.md, "Boot").
-STANDALONE_READY_MARK = "registered locally"
+# The game logs this label when the title (FREE PLAY) shows: about 3 s after the client registered itself, but 23 s
+# on a cold boot (2026-12-11), so the presses wait for the title, not a fixed time after the registration. START on
+# the title, the decide key on the notice window (always shown), START again on the game data page (guest), then the
+# mode select (references/game-flow.md, "Boot"). The game's text has a 0x10 byte after [GAME-LOG], so only the label
+# is matched.
+TITLE_SHOWN_MARK = "TITLE_CORNER1"
 # The hook DLL logs where the confirmed start went: the game data page, or, when the native entry
 # rules leave that page out, straight on to the mode select (once in 28 boots, 2026-11-15; the START sent blind then
 # landed on the mode select and opened the OPTION grid). The next press waits for that line.
-TITLE_NOTICE_CONFIRM = "wait:14000,start,wait:2500,shoot"
+TITLE_SETTLE = "wait:11000"
+# A press the game reads in a stalled frame is lost (2026-12-11: the notice decide 2.5 s after START was never read and
+# the boot stopped on the window), so the title START and the notice decide are each pressed until the hook DLL logs
+# the window opening / the confirm, PRESS_TRIES times at most.
+TITLE_START = "start"
+NOTICE_OPENED_MARK = "[Home] notice: window opened"
+NOTICE_DECIDE = "wait:2500,shoot"
+NOTICE_CONFIRMED_MARK = "[Home] notice: confirmed"
+PRESS_TRIES = 3
+PRESS_TRY_SECONDS = 5.0          # of 60 fps game time
 GAME_DATA_PAGE_MARK = "[Home] notice: the game data page opens"
 ENTRY_GOES_ON_MARK = "[Home] notice: the entry goes on without the game data page"
 GAME_DATA_PAGE_TO_MODE_SELECT = "wait:4500,start"
@@ -70,13 +82,16 @@ CARD_DATA_CONFIRM = "wait:2500,shoot"
 GRID_START_KEYS = ("LastUnit",)
 # HOME training goes the CPU battle's way (EXVS2-POC HomeSingle, 2026-11-21): the machine select ends with the EX burst
 # (no stage select) and Training Setting opens on Side 7. Its STAGE box (cards -> strip, right column) opens the stage
-# grid on the current stage; the GVS tutorial stage (flat floor, nothing in the way of a test) is two rows up and one
-# column right of Side 7.
+# grid on the current stage. Since the RANDOM cell went in front of the list (EXVS2-POC training random free mode,
+# 2026-12-10) Side 7 is row 0 of its column and the GVS tutorial stage (flat floor, nothing in the way of a test) two
+# rows below it; the old `up,up,right` landed on GVS森林（昼間） (AI run 2026-12-11). The stage the walk sets is checked
+# by name, so a grid that moves again stops the walk instead of testing on another stage.
 TRAINING_PAGE_MARK = re.compile(r"\[Home\] training setting: the squad cards page")
 TO_STAGE_BOX = "down,wait:300,right,wait:300,right,wait:300"
 STAGE_GRID_MARK = re.compile(r"\[StageSelectGrid\] training opened")
 STAGE_SET_MARK = re.compile(r"\[Home\] training setting: stage \d+ \(([^)\r\n]*)\)")
-STAGE_GVS_TUTORIAL = "up,up,right"
+STAGE_GVS_TUTORIAL = "down,down"
+STAGE_GVS_TUTORIAL_NAME = "GVSチュートリアル"
 # Training Setting is the squad cards page (EXVS2-POC HomeTrainingSetting, 2026-11-15): it opens with the cursor on
 # the PLAYER card; START moves it to the START row under the cards (middle column), whose border turns yellow
 # (share 0.17 in this band, under 0.01 otherwise). A second START would start the battle, so it is pressed once.
@@ -109,6 +124,20 @@ MODE_SELECT_BACK_MARK = re.compile(r"\[Home\] deck: HOME, card \d+")
 EX_GAUGE_FULL ="down,wait:250,down,wait:250,down,wait:250,down,wait:250,down,wait:250,down,wait:400,right,wait:400,right,wait:400"
 SETTINGS_SHOT = SHOTS / "training_setting.jpg"
 
+# The hook DLL's auto training walk (EXVS2-POC game/home/HomeAutoTraining.h, [training] AutoStartBattle): once per boot
+# the client walks from the title into a training battle by itself and sets these [training] keys on TRAINING SETTING.
+# A key left out keeps the page's own value; the DLL stops the boot (a fatal, "[critical]" in the log) on a bad value.
+AUTO_KEYS = ("AutoUnitId", "AutoBurstId", "AutoStageId", "AutoCpuUnitId", "AutoCpuBurstId", "AutoCpuLevel",
+             "AutoGuard", "AutoExGauge", "AutoDamageDisplay", "AutoCommandGuide")
+AUTO_STARTED_MARK = "[Home] auto training: TRAINING SETTING starts the battle"
+AUTO_PLACED_MARK = "[TrainingBattleRules] player placed"
+FATAL_MARK = "] [critical] "
+# Title, notice, guest entry, HOME, TRAINING SETTING: about 50 s at 60 fps.
+AUTO_WALK_TIMEOUT = 180.0
+# Stage names the auto walk takes for --stage, as native stage ids (the log line "[Home] training setting: stage <id>
+# (<name>)" names any other).
+STAGE_IDS = {"side7": 0xFE67F4F9, "gvs-tutorial": 2111950078}
+
 
 @dataclass(frozen=True)
 class BattlePlan:
@@ -119,6 +148,7 @@ class BattlePlan:
     stage: str = ""
     settings: str = ""
     expect_unit: int | None = None
+    expect_stage: str | None = None
 
 
 def launch(executable: str) -> None:
@@ -178,9 +208,9 @@ def start_client(guard: FocusGuard, card: bool = False, mode_select: bool = Fals
     launch(CLIENT_LAUNCHER)
     tick = lambda: guard.tick(game_pids())
     if not lm_required():
-        wait_for_line(STANDALONE_READY_MARK, started, CLIENT_TIMEOUT, tick)
+        wait_for_line(TITLE_SHOWN_MARK, started, CLIENT_TIMEOUT, tick)
         press_through_title(card, RemoteInput(connect()),
-                            lambda patterns: wait_for_first(patterns, started, CLIENT_TIMEOUT, tick)[1])
+                            lambda patterns, timeout: wait_for_first(patterns, started, timeout, tick)[1])
     log, _ = wait_for_line(MODE_SELECT_MARK, started, CLIENT_TIMEOUT, tick)
     if mode_select:
         guarded_sleep(guard, MODE_SELECT_INTRO_SECONDS)
@@ -197,12 +227,27 @@ def start_client(guard: FocusGuard, card: bool = False, mode_select: bool = Fals
     return f"machine select after {time.time() - started:.0f} s, log {log.name}"
 
 
-def press_through_title(card: bool, remote: RemoteInput, wait_first: Callable[[tuple[str, ...]], str]) -> None:
+def press_until(remote: RemoteInput, keys: str, mark: str, wait_first: Callable[[tuple[str, ...], float], str]) -> None:
+    """Play `keys` until the client's log shows `mark`, PRESS_TRIES times at most."""
+    for _ in range(PRESS_TRIES):
+        remote.play(keys)
+        try:
+            wait_first((mark,), PRESS_TRY_SECONDS * frame_scale(remote.memory.pid))
+            return
+        except TimeoutError:
+            continue
+    raise TimeoutError(f"{mark} did not appear after {PRESS_TRIES} presses of {keys}: take a `shot`")
+
+
+def press_through_title(card: bool, remote: RemoteInput,
+                        wait_first: Callable[[tuple[str, ...], float], str]) -> None:
     """The title to the mode select, as a guest or with the card reader key. The press for the game data page waits for
-    the hook DLL's line on where the start confirmed on the notice window went (`wait_first` returns that line from
-    the client's log)."""
-    remote.play(TITLE_NOTICE_CONFIRM)
-    line = wait_first((GAME_DATA_PAGE_MARK, ENTRY_GOES_ON_MARK))
+    the hook DLL's line on where the start confirmed on the notice window went (`wait_first(patterns, timeout)` returns
+    that line from the client's log)."""
+    remote.play(TITLE_SETTLE)
+    press_until(remote, TITLE_START, NOTICE_OPENED_MARK, wait_first)
+    press_until(remote, NOTICE_DECIDE, NOTICE_CONFIRMED_MARK, wait_first)
+    line = wait_first((GAME_DATA_PAGE_MARK, ENTRY_GOES_ON_MARK), CLIENT_TIMEOUT)
     if ENTRY_GOES_ON_MARK in line:
         if card:
             raise RuntimeError("the title start went on without the game data page, so no card was read: run "
@@ -212,7 +257,7 @@ def press_through_title(card: bool, remote: RemoteInput, wait_first: Callable[[t
         remote.play(GAME_DATA_PAGE_TO_MODE_SELECT)
         return
     remote.play(GAME_DATA_PAGE_TO_CARD)
-    wait_first((CARD_DATA_SHOWN_MARK,))
+    wait_first((CARD_DATA_SHOWN_MARK,), CLIENT_TIMEOUT)
     remote.play(CARD_DATA_CONFIRM)
 
 
@@ -259,7 +304,7 @@ def boot(card: bool = False, mode_select: bool = False) -> list[str]:
 def play_moves(remote: RemoteInput, script: str, settle: float) -> None:
     for move in (part for part in script.split(",") if part):
         remote.play(move)
-        time.sleep(settle)
+        remote.settle(settle)
 
 
 def start_row_selected(frame: Image.Image) -> bool:
@@ -281,7 +326,7 @@ def reach_start_row(remote: RemoteInput, grab: GrabFrame) -> Image.Image:
         if start_row_selected(frame):
             return frame
         remote.play("start", hold_ms=60, gap_ms=220)
-        time.sleep(START_ROW_SETTLE)
+        remote.settle(START_ROW_SETTLE)
     raise TimeoutError(f"START not selected after {START_ROW_TIMEOUT:.0f} s: take a `shot`")
 
 
@@ -290,27 +335,30 @@ def enter_battle(plan: BattlePlan) -> str:
     Training Setting's STAGE box when a stage is asked for, START."""
     memory = connect()
     remote = RemoteInput(memory)
-    time.sleep(AFTER_MACHINE_SELECT)
+    remote.settle(AFTER_MACHINE_SELECT)
     play_moves(remote, plan.ring, AFTER_RING_MOVE)
     remote.play("shoot")
-    time.sleep(AFTER_UNIT)
+    remote.settle(AFTER_UNIT)
     play_moves(remote, plan.burst, AFTER_RING_MOVE)
     cursor = LogCursor()
     remote.play("shoot")
     wait_for_regex(cursor, PLAYER_PICKED_MARK, BATTLE_TIMEOUT)
-    time.sleep(AFTER_BURST)
+    remote.settle(AFTER_BURST)
     remote.play("switch")
-    time.sleep(AFTER_RING_MOVE)
+    remote.settle(AFTER_RING_MOVE)
     if plan.stage:
         cursor = LogCursor()
         remote.play(TO_STAGE_BOX + ",shoot")
         wait_for_regex(cursor, STAGE_GRID_MARK, BATTLE_TIMEOUT)
-        time.sleep(AFTER_RING_MOVE)
+        remote.settle(AFTER_RING_MOVE)
         play_moves(remote, plan.stage, AFTER_RING_MOVE)
         cursor = LogCursor()
         remote.play("shoot")
-        wait_for_regex(cursor, STAGE_SET_MARK, BATTLE_TIMEOUT)
-        time.sleep(AFTER_STAGE)
+        stage = wait_for_regex(cursor, STAGE_SET_MARK, BATTLE_TIMEOUT)[1]
+        if plan.expect_stage is not None and stage != plan.expect_stage:
+            raise RuntimeError(f"the stage walk set {stage}, expected {plan.expect_stage}: the stage grid moved, "
+                               f"open it with `shot` and fix the --stage path")
+        remote.settle(AFTER_STAGE)
     play_moves(remote, plan.settings, AFTER_SETTING_MOVES)
     with frame_source(game_window(memory.pid), current_mode() == BACKGROUND) as grab:
         settings = reach_start_row(remote, grab)
@@ -320,8 +368,54 @@ def enter_battle(plan: BattlePlan) -> str:
     unit = int(wait_for_regex(cursor, PLAYER_PLACED, BATTLE_TIMEOUT)[1])
     if plan.expect_unit is not None and unit != plan.expect_unit:
         raise RuntimeError(f"battle runs unit {unit}, expected {plan.expect_unit}: check --ring with `shot`")
-    time.sleep(ENTRY_SECONDS)
+    remote.settle(ENTRY_SECONDS)
     return f"in battle as unit {unit}; check unit and stage in {SETTINGS_SHOT}"
+
+
+def wait_for_walk(marks: tuple[str, ...], started: float, timeout: float,
+                  tick: Callable[[], None]) -> tuple[Path, str]:
+    """The new client's log and the first of `marks` in it; a fatal of the hook DLL ends the wait with its line."""
+    log, line = wait_for_first((*marks, FATAL_MARK), started, timeout, tick)
+    if FATAL_MARK in line:
+        raise RuntimeError(f"the hook DLL stopped the client: {line.strip()}")
+    return log, line
+
+
+def auto_battle(keys: dict[str, str], expect_unit: int | None, expect_stage: str | None) -> list[str]:
+    """A fresh client that walks itself into a training battle with the given [training] Auto* keys; no key presses.
+    AutoStartBattle goes back to false once the client has read it, so `up` and `battle` walk with keys again."""
+    unknown = sorted(set(keys) - set(AUTO_KEYS))
+    if unknown:
+        raise ValueError(f"not auto training keys: {', '.join(unknown)} (known: {', '.join(AUTO_KEYS)})")
+    guard = FocusGuard()
+    backup_config_once()
+    done = set_config(["training.AutoStartBattle=true", *(f"training.{key}={value}" for key, value in keys.items())])
+    done += remove_keys("training", [key for key in AUTO_KEYS if key not in keys])
+    tick = lambda: guard.tick(game_pids())
+    try:
+        lm = ensure_lm(guard) if lm_required() else "LM not needed: [home] Standalone"
+        stop_client()
+        started = time.time()
+        launch(CLIENT_LAUNCHER)
+        wait_for_walk((AUTO_STARTED_MARK,), started, AUTO_WALK_TIMEOUT, tick)
+        log, line = wait_for_walk((AUTO_PLACED_MARK,), started, BATTLE_TIMEOUT, tick)
+    finally:
+        done += set_config(["training.AutoStartBattle=false"])
+    placed = PLAYER_PLACED.search(line)
+    if placed is None:
+        raise RuntimeError(f"unexpected placement line: {line.strip()}")
+    unit = int(placed[1])
+    if expect_unit is not None and unit != expect_unit:
+        raise RuntimeError(f"battle runs unit {unit}, expected {expect_unit}")
+    stages = STAGE_SET_MARK.findall(read_text(log))
+    stage = stages[-1] if stages else "unknown"
+    if expect_stage is not None and stage != expect_stage:
+        raise RuntimeError(f"battle runs stage {stage}, expected {expect_stage}")
+    remote = RemoteInput(connect())
+    remote.settle(ENTRY_SECONDS)
+    if current_mode() == BACKGROUND:
+        send_behind(process_windows(game_pids()))
+    return [*done, lm, f"in battle after {time.time() - started:.0f} s as unit {unit} on stage {stage}"]
 
 
 def end_training() -> str:
@@ -331,7 +425,7 @@ def end_training() -> str:
     cursor = LogCursor()
     remote.play(END_TRAINING)
     wait_for_regex(cursor, TRAINING_PAGE_MARK, PLAY_END_TIMEOUT)
-    time.sleep(AFTER_BURST)
+    remote.settle(AFTER_BURST)
     cursor = LogCursor()
     remote.play(SETTING_TO_MODE_SELECT)
     return f"training ended: {wait_for_regex(cursor, MODE_SELECT_BACK_MARK, PLAY_END_TIMEOUT)[0]}"
@@ -342,7 +436,8 @@ def reload_battle(settings: str = "") -> str:
     `settings` is a key script played on that page first, from the 1P unit row."""
     cursor = LogCursor()
     keys = ",".join(part for part in (RELOAD_OPEN, settings, RELOAD_APPLY) if part)
-    RemoteInput(connect()).play(keys)
+    remote = RemoteInput(connect())
+    remote.play(keys)
     unit = int(wait_for_regex(cursor, PLAYER_PLACED, BATTLE_TIMEOUT)[1])
-    time.sleep(ENTRY_SECONDS)
+    remote.settle(ENTRY_SECONDS)
     return f"battle reloaded as unit {unit}"

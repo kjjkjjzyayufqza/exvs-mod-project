@@ -1,0 +1,56 @@
+---
+description: XEQ unit mod (900000009, E:\XB\xeq) - funnels inherit an OB class's code, not every DRAGOON / template field or habit; the author's design (OOQ_ELS simulator, expected-moves book) decides timings, speeds and attitude
+alwaysApply: true
+---
+
+# XEQ funnels: inherit the class, not every DRAGOON attribute
+
+User rule (2026-12-17): "xeq所有浮游炮不强制继承龙骑兵全部属性" - an XEQ funnel keeps the native class it inherits
+(no self-written flight / fire / return, see the projectile-inheritance memory), but it does not have to keep every
+attribute of the template it was copied from (Strike Freedom's DRAGOONs 210010101 / 210010102, Zabanya's 270050101,
+Orpheus 580010108, ...). Where the template's values or behaviour contradict the XEQ design, change them.
+
+## Source of truth
+
+- Timings, stations, speeds, number of rounds, aim and recall come from the author's design:
+  `E:\XB\OOQ_ELS\sim\src` (config.js WEAPONS / SETTINGS, moves.js, player.js launchSubFunnels / updateSubJobs,
+  funnels.js launch) and `E:\XB\xeq\expected\XEQ_expected_moves.html`.
+- The template's row is a starting point only. A copied value stays only when it matches the design or is proven
+  needed by the class (write down which).
+
+## Every copied funnel row: review these fields
+
+| Field | Meaning in the class (OB v27 IDA) | DRAGOON habit to question |
+|---|---|---|
+| aimCorrectionAngle (0xA5364F08) | launch frames creeping along the barrel (MoveAhead 0.133 a frame) and moving with the unit before the station flight (ShotOrder launch sub_1411A9D90 -> sub_140DFC2B0; FunnelFly the same role) | Strike Freedom 45 = 0.75 s glued to the unit. XEQ rows use 5 |
+| trackingAngle (0xAF2B7098) | FunnelFly start turn rate, deg/frame | Strike Freedom 3 swung wings round the wrong side. XEQ rows use 10 |
+| elevationAngle | FunnelFly: frames on station before the shot | Strike Freedom staggers 5..75 (ripple). A pair firing together needs one value |
+| targetHeightOffset (0x4B382E24) | hold after the shot before the native recall (FunnelShot hold phase sub_141056D20) | Strike Freedom 10-45: recalls in the middle of a long XEQ laser |
+| lifetime | end of the task (removal sequence) | must cover every round plus the flight back |
+| rotationAngle / targetDistance / accelerationValue | station bearing / distance / pitch | from the simulator's station, never the DRAGOON ring |
+
+## Class behaviour that is the DRAGOON's, not XEQ's
+
+Change these in the EXVS2-POC projectile plugin (`custom_projectiles/xeq_mod/XeqWingFlight.h`: step vtable copies on
+the seated rows), never by hiding the class:
+
+- FunnelShot stations follow the unit every frame (SynchronizedMoveOnAttackTarget base = owner +0x530). Seat the row
+  when the design holds the funnel where it was launched.
+- FunnelShot turns with the unit: the ordered shot turns to the unit's ATH_SHOT_SP (RotateToParentBone 0x141351D50)
+  and, from the first shot on, the hold phase turns it there every frame (RotateToParentBone_STRKFR 0x141696B30).
+  Seated rows take both; their attitude comes from the design (on the lock target, or fixed along a line).
+- The FunnelShot fill hard-codes the station flight top speed (param +528 = 2.5, sub_140F75040); no row field changes
+  it.
+- Every XEQ funnel flies home and docks onto the backpack (author 2026-12-17): the plugin steers the native return
+  magnet (MoveMagnetToParentBone) along the AGE-2 style dock line; the row lifetime must cover the hold plus the flight
+  home (check_offline RETURN_FRAMES), a funnel never ends where it stands. Only gates (not funnels) end in place.
+- A FunnelShot fires once per deployment: after its ordered shot it goes into the hold phase and no later order is
+  heard. Repeated rounds come from the class that has them (Zabanya's FunnelMawarikomiMultipleShot) or from the plugin
+  firing the row's own laser through the native child spawn (sub_14063C3E0), never from extra orders.
+
+## When a symptom comes back
+
+A symptom seen once on one move (turning with the unit, slow launch, early recall) is a class behaviour: fix it for
+every XEQ row of that class in the same change, check the other moves' rows for the same copied value, and add the
+rule to `E:\XB\xeq\tools\check_offline.py` so a later copy cannot bring it back. Record the IDA evidence in
+`E:\XB\xeq\process\20261213\RAPID.md`.

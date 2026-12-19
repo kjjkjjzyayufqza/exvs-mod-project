@@ -23,7 +23,8 @@ everything below goes through one CLI, `scripts/gametest.py`. Background and des
 5. **Fix the batch, then test.** When the user reports many defects, fix them all first and do the
    full in-game pass last (user decision 2026-10-30); use single moves only to reproduce a crash.
 6. **Clean up** (section 9): stop what you started and leave no test process behind. `config.ini` is edited directly
-   and not restored (one backup of the user's file, section 4).
+   and not restored (one backup of the user's file, section 4), except for XEQ unit modding: record each key before
+   changing it and restore them all when that work is done (`.cursor/rules/xeq-config-clean.mdc`).
 7. **Privacy.** `config.ini` holds tokens: never print or quote it. Never read or report the title
    of the user's foreground window. Background frames contain the game window only.
 8. **Scope.** Over Boost (`vsac27_Release.exe`, `OBHK0.3_v27`) training mode only. No online play, no
@@ -53,7 +54,7 @@ gitignored `tmp/ai-game-test/` (`shots/`, `backup/`, `backup/user-config/`, `mod
 python gametest.py status
 python gametest.py deploy-packs E:\XB\mbon_test --dry-run
 python gametest.py deploy-packs E:\XB\mbon_test
-python gametest.py battle --restart --ring left,left,down --expect-unit 900000006
+python gametest.py auto-battle --unit 900000006 --burst 3 --stage gvs-tutorial --cpu-level 0
 python gametest.py sweep
 python gametest.py crash
 python gametest.py deploy-packs <folder of the next build>
@@ -140,7 +141,26 @@ rebuilt before `deploy-packs` shows anything.
 
 ## 5. Walking into a battle
 
-`battle` runs the menus for you:
+**Default: `auto-battle`** (user 2026-12-11: hand the walk to the program, no key driving). It writes the hook DLL's
+`[training] AutoStartBattle` and `Auto*` keys, restarts the client and only reads the log: the DLL walks the title,
+the notice and HOME by itself and sets the machine, burst, stage, CPU 3 and the shared rows on TRAINING SETTING the
+way its own controls do (EXVS2-POC `game/home/HomeAutoTraining.h`), then starts. About 55 s, no key presses, no ring
+paths. AutoStartBattle goes back to false once the client has read it, so `up` and `battle` still walk with keys.
+
+```powershell
+python gametest.py auto-battle --unit 900000009 --burst 3 --stage gvs-tutorial --cpu-unit 33007001 --cpu-level 0 `
+    --guard 0 --ex-gauge 2 --damage 1 --expect-stage GVSチュートリアル
+```
+
+`--unit` the player's machine (unit id; also the expected unit), `--burst` 0 F 1 S 2 C 3 V 4 R, `--stage` a stage id
+or `side7` / `gvs-tutorial`, `--cpu-unit` / `--cpu-burst` / `--cpu-level` CPU 3 (0 STOP .. 4 EXTREME, 5 WALK, 6 AVOID,
+7 RECOVER), `--guard` / `--damage` / `--guide` 0 OFF 1 ON, `--ex-gauge` the EX burst gauge row's value index
+(2 = FULL, seen 2026-12-11). An option left out keeps the page's own value; CPU 2 / CPU 4 come from
+`[training_squad]`. A bad value or an id that names no machine or stage stops the boot with a fatal, and the command
+fails with that `[critical]` line. Proof in the log: `[Home] auto training: the player's machine ...`, `stage ...`,
+`CPU 3's machine ...`, then `[TrainingBattleRules] player placed (record 0 with machine <id>`.
+
+`battle` runs the menus with keys (the older way; keep it for tests of those screens):
 
 ```powershell
 python gametest.py battle --restart --ring <moves> [--burst <moves>] [--stage <moves>] [--settings <moves>] --expect-unit <id>
@@ -155,6 +175,8 @@ Gundam Mk-II 900000006 = `--ring left,left`, NZ-999 Neo Zeong (Force) 900000007 
 series: Mk-II on top, NZ second). The same day `battle --restart --ring left,left,down,down` reached 7003001, so the
 grid of a fresh boot may open elsewhere: take a `shot` after the grid opens before trusting a path.
 Gundam AGE-2 33002001 = `right` ×51 then `down` (AGE series: AGE-3 on top, AGE-2 second).
+XEQ 00 QAN[T] X ELS 900000009 (2026-12-11) = `left,left,down` (RESHAPE column: `left,left` lands on Nirvash
+900000008, XEQ below it).
 Stark Jegan 15013001 (2026-11-28, grid opening on the 新機体 column): `right` ×53 then `down` (last UC column:
 Jesta on top, Stark Jegan below). Ring moves need about 1.25 s each (`right,wait:1250,...`): at 300 ms most
 presses are dropped. `right` from the opening column walks the series in display order (RX first); `left`
@@ -274,6 +296,12 @@ proving every step: use it for regressions instead of hand-made key scripts.
   take a `shot`, then `press start --menu`.
 - Purple background after `COURSE SELECT`: the deployed hook DLL predates the 2026-11-14 course fix
   (`references/game-flow.md` section 6); a current build starts CPU courses offline.
+- Presses lost, menus stuck (reload left on 設定反映, boot on the title): read `[CpuGovernor] N fps` in the log.
+  With the display idle-off the game runs far under 60 fps (7.8 fps on 2026-12-11). Key scripts, holds and
+  settles stretch by 60 / the logged fps on their own (`gt_remote.frame_scale`); `burst --gap` and `pose` /
+  `trace` times are wall time, so widen them by the same factor. Do not wake the display. Better: the Debug hook
+  DLL (2026-12-11) has `[debug] TimerVBlank = true`; with it and `[graphics] VSync = off` in config.ini the game runs
+  at 60 fps with the monitor off (the engine paces on the monitor's vblank, which stops when the monitor is off).
 - `TimeoutError` from `battle`: take a `shot`, then `python gametest.py press <keys> --menu` if the
   screen needs a nudge, or `battle --restart`. Do not press on.
 - `no battle in this run`: the previous step failed. Do not add `--menu` to get past it.

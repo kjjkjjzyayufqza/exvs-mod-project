@@ -201,14 +201,23 @@ pub fn material_animation(model_name: &str, materials: &[(String, UvScroll)]) ->
                 "{model_name} {label}: scroll keys coarsened to {tolerance} UV (from {KEY_TOLERANCE}) to fit the Over Boost anim converter"
             ));
         }
-        tracks.push(TrackV1 {
-            name: label.as_str().into(),
-            track_type: TrackTypeV1::UvTransform,
-            properties: vec![Property { name: TRANSLATE_PROPERTY.into(), buffer_index: index as u64 }].into(),
-        });
+        tracks.push(translate_track(label, index));
         buffers.push(SsbhByteBuffer::from_vec(buffer));
     }
-    let frames = ANIMATION_FRAMES as f32;
+    Ok((encode_material_animation(model_name, ANIMATION_FRAMES, tracks, buffers)?, notes))
+}
+
+fn translate_track(label: &str, buffer_index: usize) -> TrackV1 {
+    TrackV1 {
+        name: label.into(),
+        track_type: TrackTypeV1::UvTransform,
+        properties: vec![Property { name: TRANSLATE_PROPERTY.into(), buffer_index: buffer_index as u64 }].into(),
+    }
+}
+
+/// The anim v1.2 file of one stage model's material animation, `frames` long.
+fn encode_material_animation(model_name: &str, frames: u32, tracks: Vec<TrackV1>, buffers: Vec<SsbhByteBuffer>) -> Result<Vec<u8>, String> {
+    let frames = frames as f32;
     let anim = Anim::V12 {
         name: format!("{model_name}__nust__.nuanmx.scaled").as_str().into(),
         unk1: frames / FRAMES_PER_SECOND,
@@ -221,7 +230,39 @@ pub fn material_animation(model_name: &str, materials: &[(String, UvScroll)]) ->
     check_converter_capacity(&anim).map_err(|error| format!("{model_name}: material animation: {error}"))?;
     let mut cursor = Cursor::new(Vec::new());
     anim.write(&mut cursor).map_err(|error| format!("{model_name}: material animation: {error}"))?;
-    Ok((cursor.into_inner(), notes))
+    Ok(cursor.into_inner())
+}
+
+/// A looping material animation from explicit `TexcoordTranslate` keys `(frame, [tu, tv])`, one
+/// track per material label, `frames` long. Shipped stages loop their material animations (the
+/// 300-frame `206stage206` sailing ship scroll), so every track must end on its loop value: its
+/// keys start at frame 0, rise strictly and end exactly at `frames`, and the last value differs
+/// from the first by whole texture repeats.
+pub fn keyed_material_animation(model_name: &str, frames: u32, tracks: &[(String, Vec<(u16, [f32; 2])>)]) -> Result<Vec<u8>, String> {
+    if tracks.is_empty() {
+        return Err(format!("{model_name}: no material track to animate"));
+    }
+    if frames < 1 || frames > u32::from(u16::MAX) {
+        return Err(format!("{model_name}: material animation length {frames} is outside 1..{}", u16::MAX));
+    }
+    let mut anim_tracks = Vec::with_capacity(tracks.len());
+    let mut buffers = Vec::with_capacity(tracks.len());
+    for (index, (label, keys)) in tracks.iter().enumerate() {
+        let frame_list: Vec<u16> = keys.iter().map(|(frame, _)| *frame).collect();
+        if keys.len() < 2 || frame_list[0] != 0 || frame_list.windows(2).any(|pair| pair[1] <= pair[0]) || u32::from(frame_list[keys.len() - 1]) != frames {
+            return Err(format!("{model_name} {label}: keys must rise strictly from frame 0 to frame {frames}"));
+        }
+        if keys.iter().flat_map(|(_, value)| value).any(|value| !value.is_finite()) {
+            return Err(format!("{model_name} {label}: a key value is not finite"));
+        }
+        let (first, last) = (keys[0].1, keys[keys.len() - 1].1);
+        if (0..2).any(|axis| ((last[axis] - first[axis]) - (last[axis] - first[axis]).round()).abs() > 1e-4) {
+            return Err(format!("{model_name} {label}: the loop does not close on whole texture repeats ({first:?} -> {last:?})"));
+        }
+        anim_tracks.push(translate_track(label, index));
+        buffers.push(SsbhByteBuffer::from_vec(track_buffer(keys)));
+    }
+    encode_material_animation(model_name, frames, anim_tracks, buffers)
 }
 
 /// Check a stage material animation the way the converter writes it (and shipped stages hold

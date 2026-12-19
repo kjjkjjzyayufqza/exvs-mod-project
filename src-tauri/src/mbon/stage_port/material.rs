@@ -80,6 +80,17 @@ pub fn recipe_scrolls(key: &MaterialKey) -> bool {
     key.scroll.is_some() && (!key.sky || key.vertex_opacity && key.surface != Surface::Opaque)
 }
 
+/// Whether the `__nust__` recipe of `key` carries a `DiffuseUvTransform` (see `nust_entry`):
+/// `vsngTransparent_BeforeEffect` always does, `vstgStandard_VertexColor` only when it scrolls,
+/// `vsngSkydome` / `vsngSkyTransparent` never.
+pub fn recipe_has_uv_transform(key: &MaterialKey) -> bool {
+    let blended = matches!(key.surface, Surface::Blend | Surface::Additive);
+    if key.sky {
+        return (blended || key.surface == Surface::Cutout) && key.vertex_opacity;
+    }
+    blended || recipe_scrolls(key)
+}
+
 /// True when the NUD material reads its texture alpha as coverage. The
 /// material flags nibble `0x00F0_0000` picks the MBON shader: over all 42 stages
 /// nibbles 1..3 carry cutout and decal alpha (25..85 % of their textures are

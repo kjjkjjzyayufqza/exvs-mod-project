@@ -287,6 +287,13 @@ Use `docs/` as the first source of project truth:
 - `docs/numatb-character-material-params.md` — Maya / Nust / `_m00N` material
   sets, and the OB map from `CustomColor*` / `CustomFloat*` / `CustomVector*`
   onto `GBuffer*` and character uniforms.
+- `docs/render-mode-material-sets.md` — render mode = material set index
+  (`sys_4B 0x6`), sets per mode for projectile-drawn models, 00-style burst
+  tones, and the quantize dissolve keys in the metallic map's G / B.
+- `docs/quantize-dissolve-special-melee.md` — 00 QAN[T] mode-2 quantize
+  dissolve on a ported unit (XEQ): native controllers through EXVS2-POC
+  `sys_56 'QNTZ'`, the quantize material set, baked metallic keys (torso
+  first, limbs last), script timing, probes.
 - `docs/character-barispecular-cubemap-strip.md` — a transplanted body goes
   dark when `barispecular00_cubemap` / `barispecular00_gld_cubemap` is a
   1-layer 512×3072 strip instead of a 6-layer 512×512 cube. `CustomColor0`
@@ -321,6 +328,14 @@ Use `docs/` as the first source of project truth:
   40): BC7 atlas, `NUF` glyph table, `KERN`; `fhm2d_tool font-inspect` /
   `font-extend`, the extension spec, and the **GUI → Fonts** tab. Code:
   `format/nuf_font.rs`, `gui_font/`.
+- `docs/story-mode/story-pack-format.md` — story mode content pack `exvs2.story/1`:
+  one `.fhm2d` whose members are JSON (manifest, series, story, chapter, text,
+  voice), ids (`crc32(UPPER(key))`, pack DPLID `0x7B3CCED0`), chapter schema
+  (actors, areas, objectives, triggers), `fhm2d_tool story validate|pack|unpack`.
+  Code: `src-tauri/src/story_pack/`. Source tree: `E:\XB\mod\051mission\story\source\`.
+  Editor: the app's **Story Editor** page (`src/page/StoryEditor/`, `docs/story-mode/story-editor.md`); working
+  with the user in it (Copy for AI context, files taken live, `window.__storyEditor` over the MCP bridge):
+  `local-note/skills/story-editor/SKILL.md` (local only).
 - `docs/datamining/README.md` — data-mining project: cut and reserved units,
   unreferenced motions, test and debug leftovers across VS2 / XB / OB, GVS,
   MBON, MB and Force; tools in `tools/datamine/`, outputs in

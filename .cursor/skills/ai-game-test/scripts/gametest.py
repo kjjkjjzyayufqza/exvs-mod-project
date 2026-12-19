@@ -35,7 +35,9 @@ LARGE_TILE = 960
 # Task fields shared by every battle object: forward and position vec4.
 TASK_FORWARD_OFFSET = 0x4B0
 TASK_POSITION_OFFSET = 0x4C0
-TRACE_TASK = re.compile(r"CUnitManipulator(\w+?) fill: row (0x[0-9A-F]+) task=([0-9A-F]+)")
+# Hook tasks to follow: MBON generated classes ("CUnitManipulator<name> fill: ...") and any plugin class that logs
+# "[TraceTask] <name> row 0x... task=<hex>" when its task starts.
+TRACE_TASK = re.compile(r"(?:CUnitManipulator(\w+?) fill|\[TraceTask\] (\w+)): row (0x[0-9A-F]+) task=([0-9A-F]+)")
 # Battle unit depot (EXVS2-POC game/gizmo/GizmoNativeLayout.h): the battle manager global holds the
 # depot pointer at +0x2BF10; character slots {task, generation} start at depot + 8 + 216, 16 bytes apart.
 IMAGE_BASE = 0x140000000
@@ -97,9 +99,38 @@ def cmd_down(args: argparse.Namespace) -> None:
 def cmd_battle(args: argparse.Namespace) -> None:
     if args.restart:
         print_lines(gt_session.boot())
+    expect_stage = args.expect_stage
+    if expect_stage is None and args.stage == gt_session.STAGE_GVS_TUTORIAL:
+        expect_stage = gt_session.STAGE_GVS_TUTORIAL_NAME
     plan = gt_session.BattlePlan(ring=args.ring, burst=args.burst, stage=args.stage, settings=args.settings,
-                                 expect_unit=args.expect_unit)
+                                 expect_unit=args.expect_unit, expect_stage=expect_stage)
     print(gt_session.enter_battle(plan))
+
+
+def stage_id(value: str) -> str:
+    """--stage of auto-battle: a name of gt_session.STAGE_IDS, or a native stage id (decimal or 0x hex)."""
+    if value in gt_session.STAGE_IDS:
+        return str(gt_session.STAGE_IDS[value])
+    try:
+        int(value, 0)
+    except ValueError as error:
+        names = ", ".join(gt_session.STAGE_IDS)
+        raise argparse.ArgumentTypeError(f"{value!r} is no stage id and none of: {names}") from error
+    return value
+
+
+# auto-battle options -> the hook DLL's [training] Auto* keys.
+AUTO_OPTIONS = {
+    "unit": "AutoUnitId", "burst": "AutoBurstId", "stage": "AutoStageId", "cpu_unit": "AutoCpuUnitId",
+    "cpu_burst": "AutoCpuBurstId", "cpu_level": "AutoCpuLevel", "guard": "AutoGuard", "ex_gauge": "AutoExGauge",
+    "damage": "AutoDamageDisplay", "guide": "AutoCommandGuide",
+}
+
+
+def cmd_auto_battle(args: argparse.Namespace) -> None:
+    keys = {key: str(getattr(args, option)) for option, key in AUTO_OPTIONS.items() if getattr(args, option) is not None}
+    expect_unit = args.unit if args.expect_unit is None else args.expect_unit
+    print_lines(gt_session.auto_battle(keys, expect_unit, args.expect_stage))
 
 
 def cmd_reload(args: argparse.Namespace) -> None:
@@ -200,18 +231,20 @@ def follow_tasks(memory: GameMemory, cursor: gt_logs.LogCursor, seconds: float, 
     while time.perf_counter() - started < seconds:
         for line in cursor.new_lines():
             if match := TRACE_TASK.search(line):
-                tasks[int(match[3], 16)] = (match[1], match[2])
+                tasks[int(match[4], 16)] = (match[1] or match[2], match[3])
         for task, (name, row) in tasks.items():
             raw = memory.read(task + TASK_FORWARD_OFFSET, 32)
             if raw is None:
                 continue
-            forward_x, _, forward_z, _, *position = struct.unpack("<8f", raw)
+            forward_x, forward_y, forward_z, _, *position = struct.unpack("<8f", raw)
             place = tuple(round(value, 1) for value in position[:3])
-            # Yaw as the game measures it: atan2(forward x, forward z), degrees.
+            # Yaw as the game measures it: atan2(forward x, forward z), degrees; pitch of the forward row above level.
             yaw = round(math.degrees(math.atan2(forward_x, forward_z)))
-            if last.get(task) != (*place, yaw):
-                last[task] = (*place, yaw)
-                print(f"{time.perf_counter() - started:5.2f}s {name:40} {row} {task:#x} pos {place} yaw {yaw}")
+            pitch = round(math.degrees(math.atan2(forward_y, math.hypot(forward_x, forward_z))))
+            if last.get(task) != (*place, yaw, pitch):
+                last[task] = (*place, yaw, pitch)
+                print(f"{time.perf_counter() - started:5.2f}s {name:40} {row} {task:#x} pos {place} yaw {yaw} "
+                      f"pitch {pitch}")
         time.sleep(sample_ms / 1000)
     return len(tasks)
 
@@ -457,6 +490,26 @@ def build_parser() -> argparse.ArgumentParser:
     battle.add_argument("--settings", default="",
                         help="key script on Training Setting, from the PLAYER card (from the STAGE box after --stage)")
     battle.add_argument("--expect-unit", type=int, help="stop with an error if the battle runs another unit id")
+    battle.add_argument("--expect-stage",
+                        help="stop with an error if the stage walk sets another stage (log name); the default --stage checks GVSチュートリアル")
+
+    auto = command("auto-battle", cmd_auto_battle,
+                   "restart the client and let the hook DLL walk itself into a training battle with these settings "
+                   "([training] AutoStartBattle + Auto* keys; no key presses)")
+    auto.add_argument("--unit", type=int, help="the player's machine (unit id); left out: the machine grid's first")
+    auto.add_argument("--burst", type=int, choices=range(5), help="its burst: 0 F, 1 S, 2 C, 3 V, 4 R (default F)")
+    auto.add_argument("--stage", type=stage_id,
+                      help=f"stage id (decimal or 0x hex) or one of {', '.join(gt_session.STAGE_IDS)}")
+    auto.add_argument("--cpu-unit", type=int, help="CPU 3 (the training menu's CPU): its machine")
+    auto.add_argument("--cpu-burst", type=int, choices=range(5), help="CPU 3's burst (default F)")
+    auto.add_argument("--cpu-level", type=int, choices=range(8),
+                      help="CPU 3's level: 0 STOP, 1 EASY, 2 NORMAL, 3 HARD, 4 EXTREME, 5 WALK, 6 AVOID, 7 RECOVER")
+    auto.add_argument("--guard", type=int, choices=(0, 1), help="CPU auto guard 0 OFF / 1 ON")
+    auto.add_argument("--ex-gauge", type=int, choices=range(5), help="EX burst gauge row: the value's index")
+    auto.add_argument("--damage", type=int, choices=(0, 1), help="damage display 0 OFF / 1 ON")
+    auto.add_argument("--guide", type=int, choices=(0, 1), help="command guide 0 OFF / 1 ON")
+    auto.add_argument("--expect-unit", type=int, help="stop with an error if the battle runs another unit (default --unit)")
+    auto.add_argument("--expect-stage", help="stop with an error if the battle's stage has another name (log name)")
 
     reload = command("reload", cmd_reload, "rebuild the running battle, which re-reads the packs; no client restart")
     reload.add_argument("--settings", default="", help="key script on the pause Training Setting, from the 1P unit row")

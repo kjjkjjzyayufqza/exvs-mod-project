@@ -165,6 +165,16 @@ enum Command {
         #[arg(long)]
         output: PathBuf,
     },
+    /// Point one stage list row at another stage select picture (index in the ms_s_l / ms_s_s packs).
+    StageListSetIcon {
+        stage_list: PathBuf,
+        #[arg(long)]
+        entry_id: u32,
+        #[arg(long)]
+        icon_index: u32,
+        #[arg(long)]
+        output: PathBuf,
+    },
     /// Print an Over Boost stage_list.bin as JSON.
     StageListJson { stage_list: PathBuf },
     /// Pack a validated stage_list structure through the Workspace list packer.
@@ -346,6 +356,9 @@ pub fn run(args: impl Iterator<Item = String>) -> Result<String, String> {
             parse_hash(&hash)?;
             to_json(&super::visual::clone_profile(&stage_dir,&output_root,&name,&hash,&profile)?)
         },
+        Command::StageListSetIcon { stage_list, entry_id, icon_index, output } => {
+            to_json(&stage_list::set_icon_index_to_file(&stage_list, entry_id, icon_index, &output)?)
+        }
         Command::StageListJson { stage_list } => to_json(&stage_list::read_stage_list(&stage_list)?),
         Command::AuditRename { source, stage_dir } => to_json(&super::visual::audit_rename(&source, &stage_dir)?),
         Command::StageListRename { stage_list, names, output } => to_json(&stage_list::rename_stage_rows_to_file(&stage_list, &names, &output)?),

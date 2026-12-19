@@ -13,6 +13,7 @@ use serde_json::{json, Map, Value};
 
 use super::character_id_table::{inspect_character_id_table, CHARACTER_ID_TABLE_MAGIC};
 use super::chrsysparam::inspect_chrsysparam;
+use super::param_table_view::inspect_param_table;
 use super::ssbh::{
     detect_ssbh_type, inspect_nuanmb, inspect_numdlb, inspect_numshb, inspect_nusktb, SSBH_MAGIC,
 };
@@ -40,6 +41,7 @@ use crate::format::navilist::{
 };
 use crate::format::param_bin_format::ParamFieldSpec;
 use crate::format::param_entry_schema::{snake_to_camel, ParamCommandPool};
+use crate::format::unit_param_table::{identify_unit_param_table, UnitParamEvidence};
 use crate::format::pilotlist::{
     build_pilotlist_data, parse_pilotlist, parse_pilotlist_data, PILOTLIST_COMMAND_POOL,
 };
@@ -94,6 +96,7 @@ pub fn inspect_bytes(
         InspectType::Numdlb => inspect_numdlb(bytes, &options, &mut warnings)?,
         InspectType::Nuanmb => inspect_nuanmb(bytes, &options)?,
         InspectType::Vot => inspect_vot(bytes)?,
+        InspectType::ParamTable => inspect_param_table(bytes, &options)?,
     };
 
     Ok(json!({
@@ -129,8 +132,39 @@ pub(crate) fn detect_type(
     explicit: Option<InspectType>,
     warnings: &mut Vec<String>,
 ) -> Result<InspectType, String> {
+    // A unit param table is told by its content, not its name: GVS units' packs hold the tables in another slot
+    // order, so an extracted file's name can be another table's.
+    let unit_table = identify_unit_param_table(bytes)?;
     if let Some(kind) = explicit {
+        if let (Some(expected), Some(found)) = (kind.unit_param_table(), unit_table) {
+            if expected != found.table {
+                let evidence = match found.evidence {
+                    UnitParamEvidence::Magic => "its magic".to_string(),
+                    UnitParamEvidence::Columns { known, total, .. } => format!("{known} of its {total} columns"),
+                };
+                return Err(format!(
+                    "'{source_path}' is a {} by {evidence}, not a {}: pass --type {}",
+                    found.table.file_name(),
+                    kind.as_str(),
+                    InspectType::of_unit_param_table(found.table).as_str()
+                ));
+            }
+        }
         return Ok(kind);
+    }
+    if let Some(found) = unit_table {
+        if let UnitParamEvidence::Columns { other_kinds, .. } = found.evidence {
+            if other_kinds > 0 {
+                // A GVS layout: the typed OB reader refuses its kinds, the param table view reads each column by
+                // the kind the file declares and names the columns after OB's table.
+                warnings.push(format!(
+                    "{} with {other_kinds} column(s) of another value kind than OB's: shown as a param table",
+                    found.table.file_name()
+                ));
+                return Ok(InspectType::ParamTable);
+            }
+        }
+        return Ok(InspectType::of_unit_param_table(found.table));
     }
 
     if bytes.starts_with(b"JNTT") {
@@ -215,10 +249,7 @@ pub(crate) fn detect_type(
         && u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]])
             == crate::format::param_bin_format::PARAM_BIN_MAGIC
     {
-        warnings.push(
-            "param binary magic found, but the concrete table type is not inferable from this path"
-                .to_string(),
-        );
+        return Ok(InspectType::ParamTable);
     }
 
     Err(format!(

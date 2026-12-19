@@ -87,7 +87,7 @@ fn codec_call<T>(action: impl FnOnce() -> Result<T, String>) -> Result<T, String
         .map_err(|_| "Existing NUS3AUDIO codec panicked on the bounded input".to_string())?
 }
 
-fn write_verified(file: &nus3audio::Nus3audioFile) -> Result<Vec<u8>, String> {
+pub(crate) fn write_verified(file: &nus3audio::Nus3audioFile) -> Result<Vec<u8>, String> {
     let bytes = codec_call(|| { let mut bytes = Vec::new(); file.write(&mut bytes); Ok(bytes) })?;
     if bytes.len() > MAX_NATIVE_AUDIO_BYTES { return Err("Native audio writer exceeded its byte bound".into()); }
     let tracks = read_native_audio_tracks(&bytes)?;

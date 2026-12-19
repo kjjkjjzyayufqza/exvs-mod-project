@@ -388,6 +388,8 @@ pub struct WrittenModel {
     pub meshes: usize,
     /// Material scroll tracks coarsened to fit the Over Boost anim converter.
     pub notes: Vec<String>,
+    /// Material labels and their keys, in label order (the `__nust__.numatb` entry order).
+    pub materials: Vec<(String, MaterialKey)>,
 }
 
 /// Write one SSBH model folder. Meshes without a material are dropped.
@@ -474,5 +476,5 @@ pub fn write_model(dir: &Path, model_name: &str, label_prefix: &str, meshes: &[B
     modl.write_to_file(&modl_path).map_err(|error| write_error(&modl_path, &error))?;
     let jnttbl_path = file(".jnttbl");
     std::fs::write(&jnttbl_path, []).map_err(|error| write_error(&jnttbl_path, &error))?;
-    Ok(WrittenModel { meshes: count, notes })
+    Ok(WrittenModel { meshes: count, notes, materials })
 }

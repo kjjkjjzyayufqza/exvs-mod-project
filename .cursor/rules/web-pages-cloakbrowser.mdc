@@ -1,0 +1,38 @@
+---
+description: Reading game wiki / forum pages that block plain HTTP clients (w.atwiki.jp Cloudflare "Just a moment..."): Claude in Chrome first, CloakBrowser when Chrome cannot be used
+alwaysApply: false
+---
+
+# Web pages behind Cloudflare: CloakBrowser when Chrome cannot be used
+
+User rule (2026-12-19): "安装 https://github.com/CloakHQ/cloakbrowser，这个可以帮助获取wiki内容，可以编写rules用它，
+如果chrome无法用的话".
+
+Why: game research cross-checks binary evidence with Japanese sources (the OB wiki `w.atwiki.jp/exvs2ob`). Since
+2026-12 atwiki answers curl, WebFetch and WebSearch-fetched pages with a Cloudflare challenge, so the wiki text was not
+reachable (RX-78-2 Beam Javelin research, 2026-12-19).
+
+## Order
+
+1. **Claude in Chrome** (the user's real browser) when its tools are available.
+2. **CloakBrowser** when Chrome cannot be used (no extension tools, not connected, or the page still blocks):
+
+```powershell
+E:\research\cloakbrowser\.venv\Scripts\python.exe E:\research\cloakbrowser\fetch_page.py <url> <scratch>\page.txt [--html]
+```
+
+   It waits out the challenge page (up to 45 s) and saves the page's visible text as UTF-8; it fails loudly when the
+   challenge stays. Setup, versions, disk and the license step: `E:\research\cloakbrowser\README.md`.
+3. Plain `curl` with a browser User-Agent only for sites that do not challenge.
+
+## Limits
+
+- Every CloakBrowser launch needs a license key. Since 2026-12-19 the user's key is the user-scope env var
+  `CLOAKBROWSER_LICENSE_KEY` (persists across reboots); a shell started before that reads it with
+  `[Environment]::GetEnvironmentVariable('CLOAKBROWSER_LICENSE_KEY','User')`. Never sign up with the user's email,
+  never print, copy or record the key's value.
+- One concurrent session on the free tier: fetch pages one after another.
+- Save fetched pages in a scratch folder, not in the repo. Cite the page URL; quote only what a finding needs.
+- Over Boost and earlier only: never read, cite or record pages of later revisions (`ACCEPTABLE_USE.md`).
+
+Related: memory `feedback-web-research-japanese-sources`.

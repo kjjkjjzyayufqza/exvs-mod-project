@@ -96,6 +96,27 @@ def replace_key(text: str, section: str, key: str, value: str) -> str:
     return f"{text[:match.start()]}{key} = {value}{text[match.end():]}"
 
 
+def remove_keys(section: str, keys: list[str]) -> list[str]:
+    """Delete keys of one config.ini section (after the one-time backup of the user's file); a key the section does
+    not hold is skipped. Returns what was deleted."""
+    backup_config_once()
+    text = CONFIG_FILE.read_bytes().decode("utf-8", "surrogateescape")
+    start = re.search(rf"^\[{re.escape(section)}\][ \t]*\r?$", text, re.M | re.I)
+    if start is None:
+        return []
+    done = []
+    for key in keys:
+        end = re.compile(r"^\[", re.M).search(text, start.end())
+        stop = end.start() if end else len(text)
+        line = re.compile(rf"^{re.escape(key)}[ \t]*=[^\r\n]*(\r?\n|$)", re.M | re.I)
+        match = line.search(text, start.end(), stop)
+        if match is not None:
+            text = text[:match.start()] + text[match.end():]
+            done.append(f"[{section}] {key} removed")
+    CONFIG_FILE.write_bytes(text.encode("utf-8", "surrogateescape"))
+    return done
+
+
 def read_key(section: str, key: str) -> str | None:
     """Value of one config.ini key, or None when the section or the key is absent."""
     text = CONFIG_FILE.read_bytes().decode("utf-8", "surrogateescape")

@@ -46,6 +46,8 @@ mod ssbh_motion;
 pub mod ssbh_motion_interchange;
 pub mod ssbh_preview;
 mod stage_commands;
+mod story_editor_commands;
+pub mod story_pack;
 mod triad_route_commands;
 
 pub use ssbh_motion::smoke_decode_and_sample_nuanmb;
@@ -74,6 +76,7 @@ pub fn run() {
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(commands::WatcherState::default())
+        .manage(story_editor_commands::StoryWatchState::default())
         .manage(preview_collection_state::PreviewCollectionState::default())
         .manage(fhm2d_memory_preview::Fhm2dMemorySessionState::default())
         .manage(ssbh_motion::MotionSampleCacheState::default())
@@ -264,6 +267,18 @@ pub fn run() {
             stage_commands::encode_plan_param,
             stage_commands::read_stage_border_hit,
             stage_commands::stage_load_skeleton,
+            story_editor_commands::story_editor_open,
+            story_editor_commands::story_editor_validate,
+            story_editor_commands::story_editor_lint,
+            story_editor_commands::story_editor_save,
+            story_editor_commands::story_editor_pack,
+            story_editor_commands::story_editor_new_chapter,
+            story_editor_commands::story_editor_read_asset,
+            story_editor_commands::story_editor_probe_media,
+            story_editor_commands::story_editor_source_exists,
+            story_editor_commands::story_editor_read_members,
+            story_editor_commands::story_editor_watch,
+            story_editor_commands::story_editor_unwatch,
             stage_commands::stage_load_model_slot_bundle,
             stage_commands::stage_stream_bundles,
             ssbh_mesh_binary::take_mesh_geometry,

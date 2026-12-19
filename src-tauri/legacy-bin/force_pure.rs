@@ -4,8 +4,9 @@
 use anyhow::{anyhow, bail, Context, Result};
 use app_lib::collision_mesh::CollisionTriMesh;
 use app_lib::format::plan_param::{write_plan_param, PlanParam};
-use app_lib::mbon::stage_port::{collision, info, material, model};
+use app_lib::mbon::stage_port::{collision, info, material, model, uv_scroll};
 use image_dds::ddsfile::Dds;
+use image_dds::{ImageFormat, Mipmaps, Quality, SurfaceRgba8};
 use nutexb::{NutexbFile, NutexbFormat};
 use rayon::prelude::*;
 use serde::Deserialize;
@@ -19,6 +20,8 @@ struct Request {
     output: PathBuf,
     models: Vec<Model>,
     textures: Vec<Texture>,
+    /// Color textures given as PNG files (sources that ship no DDS).
+    images: Vec<Image>,
     surfaces: Vec<Surface>,
     map_hit: Geometry,
     border_hit: Geometry,
@@ -42,9 +45,18 @@ struct EffectPlacement { id: String, position: [f32; 3], rotation: [f32; 3], sca
 
 const EFFECT_FOLDER_PREFIX: &str = "0/1/";
 
+/// `material_animation`: looping `TexcoordTranslate` keys for some of the model's materials,
+/// written as `<model>__nust__.nuanmb` (absent: the model does not animate its materials).
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct Model { folder: String, name: String, label_prefix: String, meshes: Vec<Mesh> }
+struct Model { folder: String, name: String, label_prefix: String, meshes: Vec<Mesh>, material_animation: Option<MaterialAnimation> }
+
+#[derive(Deserialize)]
+struct MaterialAnimation { frames: u32, tracks: Vec<MaterialTrack> }
+
+/// One material (the same fields as a mesh material) and its keys `[frame, tu, tv]`.
+#[derive(Deserialize)]
+struct MaterialTrack { material: Material, keys: Vec<(u16, f32, f32)> }
 
 #[derive(Deserialize)]
 struct Mesh {
@@ -60,6 +72,12 @@ struct Material { texture: String, surface: String, double_sided: bool, sky: boo
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Texture { dds: PathBuf, name: String, output: String, sky_gain_one: bool }
+
+/// A color texture given as a PNG: BC3 sRGB with every mip generated from the base image, or,
+/// for an opaque sky dome (`sky_gain_one`), RGBA8 sRGB with alpha 0 (gain one) and generated mips.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Image { png: PathBuf, name: String, output: String, sky_gain_one: bool }
 
 /// A color texture given as raw RGBA8 (one mip), stored as sRGB like the DDS textures.
 #[derive(Deserialize)]
@@ -176,16 +194,41 @@ fn checked_mesh(mesh: Mesh) -> Result<model::BuiltMesh> {
             .chain(mesh.uvs.iter().flatten()).chain(mesh.colors.iter().flatten()).any(|n| !n.is_finite()) {
         bail!("Invalid mesh {}", mesh.name);
     }
-    let surface = match mesh.material.surface.as_str() {
+    let material = material_key(&mesh.material)?;
+    Ok(model::BuiltMesh { name: mesh.name, positions: mesh.positions, normals: mesh.normals,
+        uvs: mesh.uvs, colors: mesh.colors, indices: mesh.indices, material: Some(material) })
+}
+
+fn material_key(request: &Material) -> Result<material::MaterialKey> {
+    let surface = match request.surface.as_str() {
         "opaque" => material::Surface::Opaque, "cutout" => material::Surface::Cutout,
         "blend" => material::Surface::Blend, "additive" => material::Surface::Additive,
         other => bail!("Unknown target surface {other}"),
     };
-    Ok(model::BuiltMesh { name: mesh.name, positions: mesh.positions, normals: mesh.normals,
-        uvs: mesh.uvs, colors: mesh.colors, indices: mesh.indices,
-        material: Some(material::MaterialKey { texture: mesh.material.texture, surface,
-            double_sided: mesh.material.double_sided, sky: mesh.material.sky,
-            vertex_opacity: mesh.material.vertex_opacity, scroll: None }) })
+    Ok(material::MaterialKey { texture: request.texture.clone(), surface, double_sided: request.double_sided,
+        sky: request.sky, vertex_opacity: request.vertex_opacity, scroll: None })
+}
+
+/// `<model>__nust__.nuanmb` of the requested tracks, each bound to the one written material
+/// label whose key equals its material.
+fn material_animation_bytes(model_name: &str, animation: &MaterialAnimation,
+    labels: &[(String, material::MaterialKey)]) -> Result<Vec<u8>> {
+    let mut tracks = Vec::with_capacity(animation.tracks.len());
+    for track in &animation.tracks {
+        let key = material_key(&track.material)?;
+        if !material::recipe_has_uv_transform(&key) {
+            bail!("{model_name}: material {} ({}) has no DiffuseUvTransform to animate", key.texture, track.material.surface);
+        }
+        let matching: Vec<&String> = labels.iter().filter(|(_, written)| *written == key).map(|(label, _)| label).collect();
+        if matching.len() != 1 {
+            bail!("{model_name}: animated material {} ({}) matches {} written materials", key.texture, track.material.surface, matching.len());
+        }
+        if tracks.iter().any(|(label, _): &(String, Vec<(u16, [f32; 2])>)| label == matching[0]) {
+            bail!("{model_name}: material {} is animated twice", matching[0]);
+        }
+        tracks.push((matching[0].clone(), track.keys.iter().map(|&(frame, u, v)| (frame, [u, v])).collect()));
+    }
+    uv_scroll::keyed_material_animation(model_name, animation.frames, &tracks).map_err(anyhow::Error::msg)
 }
 
 fn write_request_model(root: &Path, model: Model) -> Result<serde_json::Value> {
@@ -193,11 +236,49 @@ fn write_request_model(root: &Path, model: Model) -> Result<serde_json::Value> {
     let meshes = model.meshes.into_iter().map(checked_mesh).collect::<Result<Vec<_>>>()?;
     let directory = target(root, &model.folder)?;
     fs::create_dir_all(&directory)?;
-    let written_meshes = model::write_model(&directory, &model.name, &model.label_prefix, &meshes)
+    let written = model::write_model(&directory, &model.name, &model.label_prefix, &meshes)
         .map_err(anyhow::Error::msg)?;
+    let animated = match &model.material_animation {
+        Some(animation) => {
+            let path = directory.join(format!("{}__nust__.nuanmb", model.name));
+            if path.exists() { bail!("{} already has a material animation", model.name); }
+            fs::write(&path, material_animation_bytes(&model.name, animation, &written.materials)?)?;
+            animation.tracks.len()
+        }
+        None => 0,
+    };
     Ok(json!({"name": model.name, "folder": model.folder, "meshes": meshes.len(),
         "vertices": meshes.iter().map(|m|m.positions.len()).sum::<usize>(),
-        "triangles": meshes.iter().map(|m|m.indices.len()/3).sum::<usize>(), "writtenMeshes": written_meshes}))
+        "triangles": meshes.iter().map(|m|m.indices.len()/3).sum::<usize>(), "writtenMeshes": written.meshes,
+        "animatedMaterials": animated}))
+}
+
+fn image_nutexb(image: &Image) -> Result<NutexbFile> {
+    let mut rgba = image_dds::image::open(&image.png).with_context(|| format!("PNG {}", image.png.display()))?.to_rgba8();
+    let (width, height) = rgba.dimensions();
+    if width % 4 != 0 || height % 4 != 0 {
+        bail!("{}: {width}x{height} is not a multiple of 4", image.png.display());
+    }
+    let (format, nutexb_format) = if image.sky_gain_one {
+        rgba.pixels_mut().for_each(|pixel| pixel[3] = 0);
+        (ImageFormat::Rgba8UnormSrgb, NutexbFormat::R8G8B8A8Srgb)
+    } else {
+        (ImageFormat::BC3RgbaUnormSrgb, NutexbFormat::BC3Srgb)
+    };
+    let encoded = SurfaceRgba8 { width, height, depth: 1, layers: 1, mipmaps: 1, data: rgba.as_raw().as_slice() }
+        .encode(format, Quality::Normal, Mipmaps::GeneratedAutomatic)
+        .with_context(|| format!("encode {}", image.png.display()))?;
+    Ok(NutexbFile::from_surface(nutexb::Surface { width, height, depth: 1, layer_count: 1,
+        mipmap_count: encoded.mipmaps, image_data: encoded.data, image_format: nutexb_format }, image.name.clone())?)
+}
+
+fn write_image(root: &Path, image: &Image) -> Result<serde_json::Value> {
+    let converted = image_nutexb(image)?;
+    let output = target(root, &image.output)?;
+    fs::create_dir_all(output.parent().context("Image has no parent")?)?;
+    converted.write_to_file(&output)?;
+    Ok(json!({"name": image.name, "output": image.output, "skyGainOne": image.sky_gain_one,
+        "mips": converted.footer.mipmap_count, "bytes": fs::metadata(output)?.len()}))
 }
 
 fn write_texture(root: &Path, texture: &Texture) -> Result<serde_json::Value> {
@@ -230,18 +311,22 @@ pub fn build(request_path: &Path, result_path: &Path) -> Result<()> {
     let manager = collision::havok_filter_manager().map_err(anyhow::Error::msg)?;
     let (map_hit, border_hit) = (checked_geometry(request.map_hit)?, checked_geometry(request.border_hit)?);
     let root = request.output.as_path();
-    // Models, textures, surfaces and both collisions are independent files: write them in parallel.
-    let (model_results, (texture_results, (surface_results, (map, border)))) = rayon::join(
+    // Models, textures, images, surfaces and both collisions are independent files: write them in parallel.
+    let (model_results, ((texture_results, image_results), (surface_results, (map, border)))) = rayon::join(
         || request.models.into_par_iter().map(|model| write_request_model(root, model)).collect::<Result<Vec<_>>>(),
         || rayon::join(
-            || request.textures.par_iter().map(|texture| write_texture(root, texture)).collect::<Result<Vec<_>>>(),
+            || rayon::join(
+                || request.textures.par_iter().map(|texture| write_texture(root, texture)).collect::<Result<Vec<_>>>(),
+                || request.images.par_iter().map(|image| write_image(root, image)).collect::<Result<Vec<_>>>(),
+            ),
             || rayon::join(
                 || request.surfaces.into_par_iter().map(|surface| write_surface(root, surface)).collect::<Result<Vec<_>>>(),
                 || rayon::join(|| collision::mesh_to_hkt(&map_hit, &manager), || collision::mesh_to_hkt(&border_hit, &manager)),
             ),
         ),
     );
-    let (model_results, texture_results, surface_results) = (model_results?, texture_results?, surface_results?);
+    let (model_results, texture_results, image_results, surface_results) =
+        (model_results?, texture_results?, image_results?, surface_results?);
     let (map_bytes, map_report) = map.map_err(anyhow::Error::msg)?;
     let (border_bytes, border_report) = border.map_err(anyhow::Error::msg)?;
     if map_report.source_triangles != map_report.hkt_triangles || border_report.source_triangles != border_report.hkt_triangles {
@@ -263,7 +348,7 @@ pub fn build(request_path: &Path, result_path: &Path) -> Result<()> {
         write_file(&request.output, &file.output, &fs::read(&file.source).with_context(|| format!("Effect source {}", file.source.display()))?)?;
     }
     let report = json!({"output":request.output,"models":model_results,"textures":texture_results,
-        "surfaces":surface_results,"mapHit":map_report,"borderHit":border_report,"havokFilterManager":manager,
+        "images":image_results,"surfaces":surface_results,"mapHit":map_report,"borderHit":border_report,"havokFilterManager":manager,
         "plan":request.plan,"placementObjects":0,"effectFiles":request.effect_files.len(),
         "effectRows":effect_rows.len(),"infoTemplate":request.info_template,"templateInfoFiles":template_files,
         "runtimeTested":false});
@@ -307,8 +392,43 @@ pub fn inspect(request_path: &Path, root: &Path, result_path: &Path) -> Result<(
         }
         if max_error > 0.005 { bail!("Saved model positions changed by {max_error}"); }
         let skel = SkelData::from_file(find(&format!("{}__maya__.nusktb",model.name))?).map_err(|e|anyhow!("{e}"))?;
-        if !skel.bones.is_empty() || fs::metadata(find(&format!("{}.jnttbl",model.name))?)?.len() != 0 { bail!("Static model is not zero-bone"); }
-        summaries.push(json!({"name":model.name,"meshes":mesh.objects.len(),"vertices":count,"maxPositionError":max_error,"indicesEqual":true}));
+        // The extractor names the joint table and the material animation of a stage model by
+        // item index (`<n>.bin`), as in shipped stages (203stage203 base: 437.bin, 446.bin).
+        let folder = find(&format!("{}__maya__.numshb",model.name))?.parent().context("Model has no folder")?.to_path_buf();
+        let animation_name = format!("{}__nust__.nuanmb", model.name);
+        let jnttbl_name = format!("{}.jnttbl", model.name);
+        let unnamed: Vec<&PathBuf> = files.iter().filter(|p| p.parent() == Some(folder.as_path())
+            && (p.extension().is_some_and(|e| e == "bin") || p.file_name().is_some_and(|f| f == jnttbl_name.as_str() || f == animation_name.as_str())))
+            .collect();
+        let sizes = unnamed.iter().map(|p| Ok((*p, fs::metadata(p)?.len()))).collect::<Result<Vec<_>>>()?;
+        let joint_tables = sizes.iter().filter(|(_, size)| *size == 0).count();
+        let animations: Vec<&PathBuf> = sizes.iter().filter(|(_, size)| *size != 0).map(|(path, _)| *path).collect();
+        if !skel.bones.is_empty() || joint_tables != 1 { bail!("Static model {} is not zero-bone with one empty joint table", model.name); }
+        let animated = match &model.material_animation {
+            Some(animation) => {
+                if animations.len() != 1 { bail!("{} holds {} material animations", model.name, animations.len()); }
+                let packed = fs::read(animations[0])?;
+                let built = fs::read(target(&request.output, &model.folder)?.join(&animation_name))?;
+                if packed != built { bail!("Material animation of {} changed in archive", model.name); }
+                let (tracks, _, _) = uv_scroll::validate_material_animation(&packed).map_err(anyhow::Error::msg)?;
+                if tracks != animation.tracks.len() { bail!("{} animates {tracks} materials, not {}", model.name, animation.tracks.len()); }
+                tracks
+            }
+            None => {
+                if !animations.is_empty() { bail!("{} holds an unrequested material animation", model.name); }
+                0
+            }
+        };
+        summaries.push(json!({"name":model.name,"meshes":mesh.objects.len(),"vertices":count,"maxPositionError":max_error,
+            "indicesEqual":true,"animatedMaterials":animated}));
+    }
+    for image in &request.images {
+        let actual = NutexbFile::read_from_file(find(&format!("{}.nutexb", image.name))?)?;
+        let expected = image_nutexb(image)?;
+        if actual.data != expected.data || actual.footer.image_format != expected.footer.image_format
+            || actual.footer.mipmap_count != expected.footer.mipmap_count {
+            bail!("PNG texture changed in archive: {}", image.name);
+        }
     }
     for texture in &request.textures {
         let actual = NutexbFile::read_from_file(find(&format!("{}.nutexb",texture.name))?)?;
@@ -359,7 +479,7 @@ pub fn inspect(request_path: &Path, root: &Path, result_path: &Path) -> Result<(
         };
         effect_payloads.swap_remove(position);
     }
-    let result = json!({"valid":true,"models":summaries,"sourceTexturePayloadsEqual":request.textures.len(),
+    let result = json!({"valid":true,"models":summaries,"sourceTexturePayloadsEqual":request.textures.len(),"pngTexturesEqual":request.images.len(),
         "generatedSurfacesEqual":request.surfaces.len(),"templateInfoFilesEqual":template_files.len(),
         "graphicParamEqual":true,"spawnPlanEqual":true,"foreignPlacementRows":0,
         "effectFilesEqual":request.effect_files.len(),"effectRowsEqual":effect_rows.len()});

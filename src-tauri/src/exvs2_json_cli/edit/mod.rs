@@ -215,7 +215,8 @@ pub fn edit_bytes(
         | InspectType::Numshb
         | InspectType::Numdlb
         | InspectType::Nuanmb
-        | InspectType::Vot => {
+        | InspectType::Vot
+        | InspectType::ParamTable => {
             unreachable!()
         }
     };

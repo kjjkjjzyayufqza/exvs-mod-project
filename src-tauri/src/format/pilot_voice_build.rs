@@ -652,6 +652,13 @@ pub struct BankBase {
 }
 
 impl BankBase {
+    /// The base pilot-voice bank bytes a generated bank copies its layouts from.
+    pub fn bank_bytes(&self) -> &[u8] {
+        &self.bank
+    }
+}
+
+impl BankBase {
     pub fn plan(&self) -> &BankBasePlan {
         &self.plan
     }

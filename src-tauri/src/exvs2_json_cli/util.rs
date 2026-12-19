@@ -14,7 +14,7 @@ pub(crate) fn normalize_type_name(value: &str) -> String {
 }
 
 pub(crate) fn supported_type_list() -> &'static str {
-    "jnttbl, character-id-table, vernier-table, armsparam, bulletparam, speedparam, characterparam, projectile-depiction-table, hitgroupiddef, interactionid, grapparam, navi-list, pilot-list, series-list, chrsysparam, nusktb, numshb, numdlb, nuanmb, vot"
+    "jnttbl, character-id-table, vernier-table, armsparam, bulletparam, speedparam, characterparam, projectile-depiction-table, hitgroupiddef, interactionid, grapparam, navi-list, pilot-list, series-list, chrsysparam, nusktb, numshb, numdlb, nuanmb, vot, param-table"
 }
 
 pub(crate) fn supported_edit_type_list() -> &'static str {

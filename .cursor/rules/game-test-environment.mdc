@@ -1,5 +1,5 @@
 ---
-description: Game test environment rules - Debug hook DLL only, config.ini edited directly with one backup, plain .fhm2d packs in mod, Vita3K Force start-up keys
+description: Game test environment rules - Debug hook DLL only (deployed in place, no DLL backup), config.ini edited directly with one backup, plain .fhm2d packs in mod, Vita3K Force start-up keys
 alwaysApply: true
 ---
 
@@ -15,10 +15,14 @@ User rules (2026-11-25), written after one unattended night lost hours to test-e
   each such build needs the user's explicit permission first. No Release build to "also check" a change.
 - Why: the protected Release denies the test tool (OpenProcess fails, `down` cannot stop it), kills IDA through its
   anti-capture, forces IDA databases to be repacked, and needs a full rebuild per change.
+- Deploying a new Debug build overwrites `bngrw.dll` (and `plugins/`) in place. Do not copy the old DLL aside first
+  (user rule 2026-12-15): `build_exvs2_poc_advanced.bat debug x64` without `EXVS2_NO_DEPLOY` is the whole deploy step.
+  Deploy only while the game is closed; a compile check still sets `EXVS2_NO_DEPLOY=1`.
 
 ## config.ini
 
-- Tests edit `E:\OBHK0.3_v27\config.ini` directly and leave it as it is; there is no restore step.
+- Tests edit `E:\OBHK0.3_v27\config.ini` directly and leave it as it is; there is no restore step. Exception: XEQ unit
+  modding records each key it changes and restores them all when it is done (`xeq-config-clean.mdc`).
 - The user's own `config.ini` and `home_state.ini` are copied once, before the tool's first change, to
   `tmp/ai-game-test/backup/user-config/`. That copy is never replaced.
 

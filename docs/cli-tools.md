@@ -9,15 +9,15 @@ Normal builds use Debug and the shared `src-tauri/target/` directory.
 
 | Executable | Commands / purpose | Feature |
 | --- | --- | --- |
-| `fhm2d_tool.exe` | `extract`, `folder`, `tree`, `pack`, `font-inspect`, `font-extend` | Default |
+| `fhm2d_tool.exe` | `extract`, `folder`, `tree`, `pack`, `texture-png`, `texture-from-png` (PNG -> `.nutexb` in a template texture's format and mip layout), `font-inspect`, `font-extend`, `story` (story pack: `validate` (with `--units <character_id_table.bin> --pack-dir <dir>...`: every unit's six packs exist), `lint`, `new`, `timeline`, `voice-build`, `pack`, `unpack`, `ids`, `pack-id`; `docs/story-mode/story-pack-format.md`; editor: the app's Story Editor page) | Default |
 | `gvs_tool.exe` | GVS archive/model/table commands; `voice-port plan\|stage\|convert\|build\|deploy` | Default |
-| `mbon_tool.exe` | MBON archive/model/table commands; `stage-port` inspection/conversion/registration commands | Default |
+| `mbon_tool.exe` | MBON archive/model/table commands; `stage-port` inspection/conversion/registration commands (`stage-list-set-icon` points a stage list row at a stage select picture) | Default |
 | `hkt_tool.exe` | `from-import`, `variants`, `simple`, `compress-compare`, `xml-to-obj`, `to-obj` | Default |
 | `asset_check.exe` | `hkt-preview`, `stage-textures`, `unit-model` | Default |
 | `exvs2_json.exe` | Structured asset inspection and supported JSON edits | Default |
 | `ale_port.exe` | ALE effect conversion | Default |
 | `crc32_brute_seed.exe` | Search suffix strings whose CRC32 matches an explicit target | `legacy-cli-tools` |
-| `force_stage_sample.exe` | Force stage research sampling | `legacy-cli-tools` |
+| `force_stage_sample.exe` | Force stage research sampling; `pure` also builds the AGE (PSP) map ports (PNG images, looping material animations) | `legacy-cli-tools` |
 | `mscdec.exe` | MSC decompilation | `legacy-cli-tools` |
 | `msclang.exe` | MSC compilation | `legacy-cli-tools` |
 
@@ -69,6 +69,24 @@ See [GUI font packs and glyph extension](gui-font-extension.md).
 `--type` and `--layout`. All persisted agent artifacts remain under repository
 `tmp/`; see [FHM2D command details](fhm2d-extract-cli.md). The `folder` command
 preserves the old positional format interface and its omitted-format MSC default.
+
+Unit param tables are told by content, not by name or slot
+(`format/unit_param_table.rs`): a param-bin table by its column hashes (each is
+the CRC32 of the column name, so the typed tables' column pools name them; a
+table is the one whose known columns cover at least 80 % of its columns), the
+action table by its magic. `extract --type character_param` names each member
+of a param pack that way (a member that is none of the nine unit tables becomes
+`unknown_<slot>.bin`; two members holding the same table is an error), because
+GVS units' packs hold the tables in another slot order than OB's (the GVS
+Gafran's bulletparam came out as `chrsysparam.csyspm` by slot). `exvs2_json
+inspect` detects a unit table by its columns before its path, refuses an
+explicit `--type` its content contradicts (and names the right type), and shows
+a GVS layout (columns that declare another value kind than OB's table, which
+the typed OB reader refuses) with `--type param-table`: every column (hash,
+OB's name where known, row offset, flags, kind) and every row read by the kind
+the file declares. Any other param-bin table (for example the sound table
+`charaseparamtable`, one row per unit id, one sound cue per column) also opens
+as `param-table`.
 
 ## CRC32 suffix search
 

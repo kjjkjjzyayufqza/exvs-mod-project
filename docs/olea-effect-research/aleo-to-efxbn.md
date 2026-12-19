@@ -337,12 +337,12 @@ During the fade the curves freeze at the life ratio of the stop (`deleteStartLif
 | `0x80` | strip option | strip kinetic |
 | `0x100` | sort-key selection | `efxMakeSortInfoDrawGroupID3rd` |
 | `0x1000` | camera fade mode (with `actionFlags & 0x400000`) | draw buffer |
-| `0x2000` | effect-wide: OB sets `0x800000` on every element of the effect; reverses the sort key; shader key bits `0x8000` and `0x40000` | `sub_140145DF0`, sort shaders, `sub_1401470F0` |
+| `0x2000` | effect-wide: OB sets `0x800000` on every element of the effect; reverses the sort key; shader key bits `0x8000` and `0x40000`. No shipped OB effect sets it (2,620 files scanned 2026-12-06); story markers carrying it blacked out the battle's 3D layer in game, so `ale_port author` and `story pack` refuse it (`EXTRA_FLAG_FULL_BRIGHTNESS`) | `sub_140145DF0`, sort shaders, `sub_1401470F0` |
 | `0x4000` | light option (type 8) | `sub_1401458B0` |
 | `0x8000` | stage water flow: `worldTranslation += stageWaterVelocity · worldWaterApplyRate · scale` | particle kinetic |
 | `0x40000` | shader key bit `0x10000` | `sub_1401470F0` |
 | `0x400000` | speed is updated only after a field-effect hit | particle kinetic |
-| `0x800000` | keep updating while the game timestep is zero (set at load, see `0x2000`) | all kinetic shaders |
+| `0x800000` | keep updating while the game timestep is zero (set at load, see `0x2000`). In no shipped file; `ale_port author` names it `updateWhilePaused`: the story markers carry it so that markers alive at the end of a battle play out during the result pause (without it they froze into the scene change and the next scene's effect creation crashed, 2026-12-06) | all kinetic shaders |
 
 ### 7.4 Enums
 

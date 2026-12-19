@@ -46,7 +46,7 @@ use crate::format::param_entry_schema::{
 //   bullet_resource_hash -> hit_id            (Hit ID; indexes interactionid.bin)
 //   bullet_action_hash -> sound_name_crc32    (SE ID: CRC32 of the sound name)
 pub const BULLETPARAM_COMMAND_POOL: ParamCommandPool = &[
-    (0x0594D6D4, 5, "initial_angle"), // [V:sub_1405C4400] angular offset, 143 unique
+    (0x0594D6D4, 5, "initial_angle"), // [V:sub_1405C4400] spawn up offset along the spawn frame's up row (right = 0x55C77696, forward = 0x9C9D876E); a distance, not an angle (in-game 2026-12-18). 143 unique
     (0x05D5D30D, 5, "max_range"),     // [D:0~10000] distance, 112 unique
     (0x06E90346, 1, "move_type"),     // [D:0~255] enum, 9 unique
     (0x0D6A5CD5, 1, "projectile_id"), // Projectile ID. [V:sub_140606BB0] 815 unique hash refs. was "hit_effect_hash"

@@ -177,8 +177,10 @@ Every model has one extra set: mode 1, Trans-am red (E2). In the script (E1):
 - `func_1144`: when not already in that state (`global143 == 0`) it plays the
   common GN particle burst `0xDC4314CD`
   (`eff_000common_000common_001_purge_001`) on the body with
-  `sys_4A(0, 0xDC4314CD, global20, 0x4, 0xA, 0x8)` and ends it after 56 frames
-  with `sys_4A(0x2, 0xA, 0x8, 0x38)`. It then calls
+  `sys_4A(0, 0xDC4314CD, global20, 0x4, 0xA, 0x8)` and then sets flag bits 0x38
+  on that slot with `sys_4A(0x2, 0xA, 0x8, 0x38)` (sys_4A mode 2 ORs its last
+  argument into the slot entry's flags, sub_14067E060 case 2; it does not end
+  the effect, mode 1 does). It then calls
   `func_1128` → `func_1138(1)`, which issues `sys_4B(0x6, …, 1)` on `global20`
   and the weapon shells. It also turns the afterimage on (`sys_4A(0x12)`).
 - `func_1145` at burst end: the same purge when `global159 == 0`,
@@ -228,6 +230,30 @@ hue becomes teal. Mean RGB (E2):
 | 00 Gundam `pbr1_emissive` (mode 1) | `0.406, 0.025, 0.052` |
 | QAN[T] `pbr1_3rd_emissive` (mode 2) | `0.026, 0.290, 0.232` |
 
+### The dissolve keys in the metallic map
+
+The native dissolve (`sys_4B 0x14`, `CActorMaterialQuantizeController`) only
+drives three uniforms. Where each texel goes is in the material's
+`MetallicMap`. The GBuffer quantize pixel shader in
+`005renderinfo/shader/chara/vsngcharashaderlist.nushdb` (DXBC at `0x177A8`,
+read with `D3DDisassemble`) does this (E2):
+
+- `m = MetallicMap.Sample(uv0)`. `m.r` stays the metallic value.
+- Vanish key `k = m.g + 0.01`, or `1 - k` while `changeDirection` is set.
+  The texel is discarded once `FadeoutRatio >= k`. The pre-pass
+  (`vsngPreZFadeout`) discards on the same `m.g + 0.01`.
+- Green key `q = m.b`, or `1 - q` while `changeDirection` is set. The
+  emissive becomes `QuantizeEmissionColor` once `QuantizeRatio >= q`.
+
+The forward ramp is `QuantizeRatio = 2p`, `FadeoutRatio = p`. The reverse
+sets `changeDirection` and runs `v` from 1 to 0 with `QuantizeRatio = v / 0.6`,
+so the same keys bring the model back in the same order, each texel green
+before it turns normal. QAN[T]'s map holds a hand-made order in G and B: per
+UV island levels, a texel grain, and bright panel edges that go last. The
+basic shaders read only `m.r`, or `m.g` in their fade variants. Metallic maps
+in the Legilis-derived format are BC3 sRGB, so the shader reads the keys
+linearised. (E2; XEQ in game, E3)
+
 ## Recipe for a ported unit
 
 1. **List the classes that draw the unit's models.** If any is in the
@@ -257,6 +283,15 @@ hue becomes teal. Mean RGB (E2):
      reproduce. The overall tone is right.
    - Keep models that should not change colour (crystals, gates, spikes) on
      base copies.
+   - **For the native dissolve, bake keys into the metallic map.** A plain
+     grey metallic map makes the whole model switch at about one ratio. Write
+     a vanish key into G and a green key into B for every model that draws
+     the texture set, and leave R as it is. Encode them as sRGB when the
+     texture format is sRGB. Keep `B < 2 (G + 0.01)` so every texel turns
+     green before it vanishes. The XEQ build (`tools/quantize_mask.py` in
+     its workspace) orders texels by bind-pose distance from the chest, so the
+     torso goes first and the limbs last. Weapons and wings start later than
+     the torso.
 4. **Script the unit's own shells.**
    - Compare the wanted mode every frame and call
      `sys_4B(0x6, shell, mode)` only when it changes.
@@ -285,4 +320,6 @@ hue becomes teal. Mean RGB (E2):
 | A mode without a set draws nothing, and adding the set fixes it | E3 | author, 2026-12-15 |
 | `unk3 = 1 + mode`; shipped `_mNNN` names do not follow it | E2 | QAN[T] / 00 Gundam pack structures and set contents |
 | Mode 1 red at burst works on a port (body, rifle, wings) | E3 | author, 2026-12-15 |
-| Mode 2 cyan-green during XEQ quantization | E1 | script and pack read back; not yet checked in game |
+| Mode 2 during XEQ quantization: since 2026-12-19 the unit's base look on `vsngCharaQuantize` (no cyan-green map), greened by the native dissolve (`sys_4B 0x14`) | E3 | AI in-game run 2026-12-19 |
+| The quantize dissolve is per texel: vanish key = `MetallicMap.g + 0.01`, green key = `MetallicMap.b`, both flipped by `changeDirection`; the basic shaders read only `.r` (`.g` in their fade variants) | E2 | DXBC disassembly of `vsngcharashaderlist.nushdb`, 2026-12-19 |
+| With grey metallic maps the model switched at about one ratio (green from QuantizeRatio 0.176): the grey's median 0.45 sRGB is 0.17 linear. With baked keys the torso greens and vanishes first and the limbs last, and the reform brings the torso back first, green before normal | E3 | XEQ in-game holds and a natural-speed capture, 2026-12-19 13:59 and 14:05 |

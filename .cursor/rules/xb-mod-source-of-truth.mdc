@@ -38,6 +38,21 @@ Shared tables (character_list, cost / HP `041cpm\for_outgame`, the card pack `00
 
 A table with a companion file (`012list\character_list\character_list.json` beside the `.bin`) changes in both.
 
+## Reading game data: E:\XB\mod first, missing packs are unpacked there
+
+User rule (2026-12-19): "全部内容其实我都解包在了e/xb/mod里面了，不需要花时间去找，如果没有就解包到这里面".
+
+- Research reads (MSC scripts, params, hit tables, effects, motions of any OB unit) start in E:\XB\mod at the folder
+  of the pack's kind. Do not search other unpack copies (VS2 / XB unpacks, `D:\exvs_research`, old research
+  folders) for OB data first.
+- A pack that has no folder there yet is unpacked into E:\XB\mod, never into a scratch or temp folder: resolve its
+  hash from `src/assets/fhm2d-name-map.generated.json` (`packagePath` gives the kind folder and resource name), then
+  `fhm2d_tool extract <dplcache>\0x<HASH>.fhm2d -o E:\XB\mod\<kind>\<resource> -t <type> -l flat` (the structure
+  json lands next to it). A second pack of the same resource gets the `<resource>_<hash>` folder name the name map
+  uses (`041cpm\001gundam_001gundam_001_38fa3302`). A pack the game mod folder already holds goes through
+  `xbmod_sync.py import` instead.
+- Another title's data (VS2 / XB / GVS / MBON) is only for cross-title comparison, after the OB copy here.
+
 ## Where packs live in E:\XB\mod
 
 Follow the existing layout (`E:\XB\mod\README.md`): unit packs by resource name (`002chara`, `003motion`, `006effect`,

@@ -200,8 +200,11 @@ MSC 只负责按键 gate、assist summon、扣槽和 HUD gate。不能把 Delta 
 | `global772 >= 0x12C0` | `sys_4F(0,5,0xE54CFD11)` | `25` | Lv3 |
 
 三行 bullet 的 speed/range 从 `3.5/7` -> `6/12` -> `8.5/17` 增强，且共享
-`action=0x5A2E3556`、`interaction=0x2D80F843`、`on_expire=0xEADEBB38`。
-这与 wiki “后格 Beam Javelin 长按三段强化、2 段以上追加鈍足”一致。
+`soundNameCrc32=0x5A2E3556`、model `0x2D80F843`（`interactionHash` / `secondaryEffectHash`，
+即手上那支 javelin，`func_972` 投出后 `sys_4B(0x3, 0x2d80f843)` 把它藏起）、depiction `0xEADEBB38`。
+旧版本把后两个写成 interaction / on_expire，是误读（exvs2_json 字段名核对，2026-12-19）。
+这与 wiki “后格 Beam Javelin 长按三段强化、2 段以上追加鈍足”一致；鈍足的数据来源与实测见
+[beam-javelin-slow.md](beam-javelin-slow.md)。
 
 ## Last Shooting 闭环
 
@@ -274,5 +277,6 @@ wiki 只用于玩家语义和数值交叉验证；action 名称以 `.c -> Param/
 
 - 继续拆 Last Shooting 起手 `func_532/535/536/572` 的 melee damage / hitbox runtime。
 - 追 assist `0x8880B9CF` 到 slot 2 的 native/非 MSC 初始化路径；当前 `.c` 已证明不是 `func_885` 显式绑定。
-- 追 Javelin 的 slow debuff 来自 `interaction=0x2D80F843`、`on_expire=0xEADEBB38`，还是 projectile behavior/native effect。
+- Javelin 鈍足：2026-12-19 已实测并定位（BeamJavelin vtable slot 91 写状态效果类型 1，刺在身上期间受击方移动
+  倍率上限 0.8），见 [beam-javelin-slow.md](beam-javelin-slow.md)。
 - 与 Delta Plus 主射当前源重新比较 `reload_lock=90`，修正旧副本数值引用。

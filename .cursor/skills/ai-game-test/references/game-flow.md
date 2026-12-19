@@ -25,10 +25,13 @@ Chain with `&&` (SKILL.md rule 1). Everything after `end-training` is a menu: pa
 ```
 launcher -> black -> loading -> log "[Home] standalone cycle 1: hosting local group session 1 alone"
          -> log "[Home] standalone cycle 1: registered locally, facilitator kind 0"   (about 20 s)
-         -> title (attract loop) about 12 s later
+         -> title (attract loop), log "[GAME-LOG]TITLE_CORNER1" about 3 s later (23 s on a cold boot)
 ```
 
-`up` waits for `registered locally`, then plays `wait:14000,start,wait:2500,shoot` and waits for the line that says
+`up` waits for the title line `TITLE_CORNER1` (not a fixed time after `registered locally`: a cold boot on
+2026-12-11 showed the title 23 s after it and the START was lost), waits 11 s, presses `start` until
+`[Home] notice: window opened` and `wait:2500,shoot` until `[Home] notice: confirmed` (3 tries of 5 s each: a
+press read in a stalled frame is lost, 2026-12-11) and waits for the line that says
 where the confirmed start went: `[Home] notice: the game data page opens` (then `wait:4500,start`, or with `--card`
 `wait:4500,card,wait:9000,shoot`) or `[Home] notice: the entry goes on without the game data page` (no more presses:
 the native entry left the page out and the mode select follows by itself; once in 28 boots on 2026-11-15, when a
@@ -65,9 +68,12 @@ mode select` (logged at every mode select build) and plays `wait:3000,down,wait:
 - `[config] ForceTrainingMenu` and `[config] SkipMultiplayerSelect` patched the arcade mode select, which the home
   main menu replaces: either one true stops the boot with a fatal (`game/home/Home.cpp`). Keep both false.
 - `[training] AutoStartBattle = true` (EXVS2-POC `game/home/HomeAutoTraining`): once per boot the client walks
-  itself from the title into a training battle (title, notice for 2 s, guest, HOME TRAINING, the machine the grid
-  opens on, first burst, TRAINING SETTING start; about 50 s, logs `[Home] auto training: ...`). Useful for
-  a person who only wants a battle; `up` and `battle` drive the same screens with keys, so keep it false for them.
+  itself from the title into a training battle (title, notice for 2 s, guest, HOME TRAINING, TRAINING SETTING takes
+  the `[training] Auto*` keys - player machine / burst, stage, CPU 3 machine / burst / level, auto guard, EX gauge,
+  damage display, command guide - and without `AutoUnitId` the machine the grid opens on and its first burst, then
+  START; about 55 s, logs `[Home] auto training: ...`). `gametest.py auto-battle` writes these keys and turns
+  AutoStartBattle off again once the client has read it; `up` and `battle` drive the same screens with keys, so the
+  key must be false for them.
 
 Training Setting (on Side 7; its STAGE box opens the stage grid) -> PLAYER card -> its MACHINE row -> the training
 menu's machine grid -> burst -> back on the card -> D -> START START -> battle is the `battle` walk

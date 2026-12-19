@@ -30,7 +30,7 @@ from gt_logs import events, log_for_pid, read_text, wait_in
 from gt_mode import BACKGROUND, FocusGuard, current_mode, send_behind
 from gt_paths import CONFIG_FILE, GAME_EXE, GAME_ROOT, HOMEHOST_BUILD, HOMEHOST_DIR, LAB_BIN, LAB_ROOT, PLUGIN_FILE
 from gt_remote import GameMemory, RemoteInput, lab_client_pids
-from gt_session import CLIENT_TIMEOUT, DETACHED, MODE_SELECT_MARK, STANDALONE_READY_MARK, press_through_title
+from gt_session import CLIENT_TIMEOUT, DETACHED, MODE_SELECT_MARK, TITLE_SHOWN_MARK, press_through_title
 from gt_window import frame_source, game_window, process_windows, save_sheet
 
 MAX_CLIENTS = 4
@@ -344,9 +344,9 @@ def boot_to_mode_select(n: int, pid: int, card: bool, tick: Callable[[], None]) 
     """One client from its boot to the mode select (HOME deck), through its own log and input buffer."""
     started = time.time()
     source = lambda: log_for_pid(pid)
-    wait_in(source, (STANDALONE_READY_MARK,), CLIENT_TIMEOUT, tick)
+    wait_in(source, (TITLE_SHOWN_MARK,), CLIENT_TIMEOUT, tick)
     press_through_title(card, RemoteInput(GameMemory(pid)),
-                        lambda patterns: wait_in(source, patterns, CLIENT_TIMEOUT, tick)[1])
+                        lambda patterns, timeout: wait_in(source, patterns, timeout, tick)[1])
     log, _ = wait_in(source, (MODE_SELECT_MARK,), CLIENT_TIMEOUT, tick)
     return f"p{n}: pid {pid}, mode select after {time.time() - started:.0f} s, log {log.name}"
 

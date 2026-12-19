@@ -206,6 +206,28 @@ pub fn rename_stage_rows_to_file(
     )
 }
 
+/// Point one row at another stage select picture: `icon_index` is the texture index in the big
+/// (`ms_s_l`, 0x0CEE3991) and small (`ms_s_s`, 0x3CC8B10B) picture packs. Every other field stays.
+pub fn set_icon_index_to_file(input: &Path, entry_id: u32, icon_index: u32, output: &Path) -> Result<Value, String> {
+    let mut document = read_stage_list(input)?;
+    let entries = document["entries"].as_array_mut().ok_or("stage list has no entries")?;
+    let mut matches = entries
+        .iter_mut()
+        .filter(|row| field_u64(row, "entryId").ok() == Some(u64::from(entry_id)));
+    let (Some(row), None) = (matches.next(), matches.next()) else {
+        return Err(format!("entry {entry_id} must exist exactly once"));
+    };
+    let previous = field_u64(row, "iconIndex")?;
+    row["iconIndex"] = Value::from(icon_index);
+    let bytes = build_stagelist(&document)?;
+    let check = parse_stagelist(&bytes)?;
+    if check["entries"] != document["entries"] || check["entryIds"] != document["entryIds"] {
+        return Err("rebuilt stage list changed fields beyond the icon index".into());
+    }
+    std::fs::write(output, bytes).map_err(|e| format!("{}: {e}", output.display()))?;
+    Ok(serde_json::json!({"entryId": entry_id, "previousIconIndex": previous, "iconIndex": icon_index}))
+}
+
 /// Write a copy that drops rows by pack hash (`fileName`).
 ///
 /// Kept rows keep their entry ids, names, select order and weights. Rows stay

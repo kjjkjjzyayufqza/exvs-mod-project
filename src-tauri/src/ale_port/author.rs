@@ -4,7 +4,8 @@
 //! The spec names blocks by id, links children by id, overrides `SEfxElementData` fields by their
 //! `efx-json` names on top of the OB authoring defaults (`efx::Block::new`), gives the 18 key
 //! arrays as constants or `[percent, value]` keys, and references textures by PNG name, by OB
-//! common hash, or as the scene colour (`inputSourceType` 1). Field meanings:
+//! common hash, or as the scene colour (`inputSourceType` 1); a texture only a separately staged effect
+//! uses (a model layer) names that effect in `usedBy`. Field meanings:
 //! `docs/olea-effect-research/aleo-to-efxbn.md` §2–§8. Every written EFXBN round-trips through the
 //! repo writer (`EfxFile::to_bytes`) and is read back and compared with the authored values.
 
@@ -20,7 +21,9 @@ use serde_json::{Map, Value};
 use super::efx::{self, Block, Curve, EfxFile, Slot};
 use super::resources::crc;
 use super::{EffectEntry, Manifest, ResourceEntry, MANIFEST_NAME};
-use crate::format::effect_binary::{parse_efxbn_bytes, EfxbnEffectSummary, EfxbnModelControlSummary};
+use crate::format::effect_binary::{
+    parse_efxbn_bytes, EfxbnEffectSummary, EfxbnModelControlSummary, EXTRA_FLAG_FULL_BRIGHTNESS,
+};
 
 const ACTION_FLAGS: &[(&str, u32)] = &[
     ("loop", 0x1),
@@ -61,6 +64,10 @@ const EXTRA_FLAGS: &[(&str, u32)] = &[
     ("cameraFadeMode", 0x1000),
     ("fullColor", 0x2000),
     ("stageWater", 0x8000),
+    // Keep updating while the game timestep is zero (the loader sets it on full-brightness effects): an effect
+    // still alive when a battle ends then plays out during the result pause instead of freezing into the scene
+    // change (story markers without it crashed the next scene's effect creation, 2026-12-06).
+    ("updateWhilePaused", 0x800000),
 ];
 
 const DELETE_SETTINGS: &[(&str, u32)] = &[
@@ -132,6 +139,10 @@ struct TextureSpec {
     png: PathBuf,
     /// A shipped effect texture whose format and mip count the conversion takes.
     template: PathBuf,
+    /// Stem of an effect staged next to this set by another step (a model layer this module does not
+    /// author) that references the texture by hash; such a texture is exempt from the unused check.
+    #[serde(default)]
+    used_by: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -258,7 +269,10 @@ pub fn author(spec: &Path, output: &Path) -> Result<Manifest, String> {
             notes: Vec::new(),
         });
     }
-    let unused: Vec<&String> = textures.keys().filter(|name| !used_textures.contains(*name)).collect();
+    let unused: Vec<&String> = textures
+        .keys()
+        .filter(|name| !used_textures.contains(*name) && set.textures[*name].used_by.is_none())
+        .collect();
     if !unused.is_empty() {
         return Err(format!("{}: textures no effect references: {unused:?}", spec.display()));
     }
@@ -316,6 +330,19 @@ fn flag_word(field: &str, value: &Value, names: &[(&str, u32)]) -> Result<u32, S
     }
 }
 
+/// The extra flags of an authored block; the full-brightness draw scheme is refused
+/// (`EXTRA_FLAG_FULL_BRIGHTNESS`): double the colour keys for the shaders' halving instead.
+fn native_extra_flags(field: &str, value: &Value) -> Result<u32, String> {
+    let word = flag_word(field, value, EXTRA_FLAGS)?;
+    if word & EXTRA_FLAG_FULL_BRIGHTNESS != 0 {
+        return Err(format!(
+            "{field}: fullColor (0x2000) is a draw scheme no shipped OB effect uses and it blacks out \
+             the battle in game; double the colour keys for the shaders' halving instead"
+        ));
+    }
+    Ok(word)
+}
+
 /// Override fields of a serde-serializable record by their JSON names; unknown names are errors.
 fn apply_fields<T: serde::Serialize + serde::de::DeserializeOwned>(record: &T, fields: &Map<String, Value>, managed: &[&str]) -> Result<T, String> {
     let mut value = serde_json::to_value(record).map_err(|error| error.to_string())?;
@@ -327,7 +354,7 @@ fn apply_fields<T: serde::Serialize + serde::de::DeserializeOwned>(record: &T, f
         let slot = object.get_mut(name).ok_or_else(|| format!("unknown field '{name}'"))?;
         let field = match name.as_str() {
             "actionFlags" => Value::from(flag_word(name, field, ACTION_FLAGS)?),
-            "extraFlags" => Value::from(flag_word(name, field, EXTRA_FLAGS)?),
+            "extraFlags" => Value::from(native_extra_flags(name, field)?),
             "deleteSettings" => Value::from(flag_word(name, field, DELETE_SETTINGS)?),
             _ => field.clone(),
         };

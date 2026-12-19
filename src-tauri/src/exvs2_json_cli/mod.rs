@@ -6,12 +6,13 @@
 */
 
 mod args;
-mod character_id_table;
+pub(crate) mod character_id_table;
 mod chrsysparam;
 mod correlate;
 mod edit;
 mod inspect;
 mod motion;
+mod param_table_view;
 mod ssbh;
 mod types;
 mod util;

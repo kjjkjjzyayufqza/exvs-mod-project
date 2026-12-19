@@ -1,5 +1,5 @@
 import { lazy } from "react"
-import { Box, Database, FileArchive, FileBox, FolderTree, GitBranch, Info, Map, PackageOpen, Rocket, Settings, Swords, Wrench } from "lucide-react"
+import { Box, Clapperboard, Database, FileArchive, FileBox, FolderTree, GitBranch, Info, Map, PackageOpen, Rocket, Settings, Swords, Wrench } from "lucide-react"
 import { SIDEBAR_ROUTE_URLS } from "./sidebarRouteUrls"
 
 // Pages are code-split via React.lazy so the initial app shell loads without
@@ -14,6 +14,7 @@ const UnitModelEdit = lazy(() => import("../page/UnitModelEdit/page"))
 const MiscToolsPage = lazy(() => import("../page/MiscTools/page"))
 const ResourceRegistryPage = lazy(() => import("../page/ResourceRegistry/page"))
 const MissionNodeEditorPage = lazy(() => import("../page/MissionNodeEditor/page"))
+const StoryEditorPage = lazy(() => import("../page/StoryEditor/page"))
 // PS4 workspaces live in src/games and never import Over Boost pages.
 const MbonWorkspacePage = lazy(() => import("../games/mbon/MbonWorkspacePage"))
 const MbonSinglePage = lazy(() => import("../games/mbon/pages/MbonSinglePage"))
@@ -42,6 +43,12 @@ export const RouterItems = [
         url: "/SceneEdit",
         icon: Map,
         element: <SceneEdit />
+    },
+    {
+        title: "Story Editor",
+        url: "/StoryEditor",
+        icon: Clapperboard,
+        element: <StoryEditorPage />
     },
     {
         title: "Unit Model Editor",

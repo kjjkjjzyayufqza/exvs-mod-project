@@ -585,6 +585,14 @@ pub fn parse_efxbn_file(path: &str) -> Result<EfxbnSummary, String> {
 }
 
 
+/// `extraFlags` bit that puts a whole effect on OB's full-brightness draw scheme: shader key bits
+/// `0x8000` / `0x40000` (`sub_1401470F0`), every element updating while the game is paused and a
+/// reversed sort key (`sub_140145DF0`). None of the 2,620 shipped OB effects sets it, and story
+/// markers carrying it blacked out the battle's 3D layer in game (user test 2026-12-06). Without it
+/// the effect shaders halve the colour, which colour keys compensate.
+pub const EXTRA_FLAG_FULL_BRIGHTNESS: u32 = 0x2000;
+
+
 /// Element types the loader will actually accept.
 ///
 /// Drawables are 1 / 3 / 5; 6, 8, 9, 10 and 11 are containers. Type 2 occurs in none of the

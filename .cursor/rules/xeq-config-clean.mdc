@@ -1,0 +1,30 @@
+---
+description: XEQ unit mod (900000009, E:\XB\xeq) - no config.ini key may carry an XEQ change once development is done; record every test change first, restore and check at the end
+alwaysApply: true
+---
+
+# XEQ modding leaves config.ini untouched
+
+User rule (2026-12-16): "编写rules，确保开发完成后config不会有任何的xeq modding的调整" - once XEQ development is done,
+the game's `config.ini` (`E:\OBHK0.3_v27\config.ini`) holds no change made for XEQ modding.
+
+## The mod itself needs no config key
+
+- Every XEQ behaviour lives in the XEQ workspace (`E:\XB\xeq`: params, script, model, effects) and in the EXVS2-POC code
+  (main DLL, projectile plugin). No `[xeq_*]` section, no XEQ-only key, no tuning value read from `config.ini`.
+
+## Test changes are recorded first and restored at the end
+
+- AI test runs may change keys for a while: `gametest.py auto-battle` writes `[training] Auto*`, `camera` writes
+  `[follow_camera]`, frame pacing used `[debug] TimerVBlank` and `[graphics] VSync`, `config-set` writes what it is told.
+- Before changing a key that is not yet in the baseline, record it:
+  `python E:\XB\xeq\tools\config_clean.py record <section.key> ...` (keeps its current value, or "absent", in
+  `E:\XB\xeq\process\config-baseline.json`).
+- When XEQ development is done (the final handover, not between test rounds while the user is still testing), and with the
+  game closed: `python E:\XB\xeq\tools\config_clean.py restore`, then `check` must print "config.ini clean". Report the
+  result in the handover.
+- This overrides `game-test-environment.mdc` ("config.ini is edited directly and nothing restores it") for the XEQ work.
+
+## Privacy
+
+- `config.ini` holds tokens. The tool prints section and key names only; never print, quote or diff its values.

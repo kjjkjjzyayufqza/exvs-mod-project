@@ -19,6 +19,14 @@ name = "gvs_shl_extreme_test"
 path = "tests/gvs_shl_extreme_test.rs"
 
 [[test]]
+name = "story_cutscene_test"
+path = "tests/story_cutscene_test.rs"
+
+[[test]]
+name = "story_media_probe_test"
+path = "tests/story_media_probe_test.rs"
+
+[[test]]
 name = "gvs_directory_role_test"
 path = "tests/gvs_directory_role_test.rs"
 

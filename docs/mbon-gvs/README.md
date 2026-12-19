@@ -27,6 +27,10 @@ RX-78 body replace crashes (`std::out_of_range` on `resourceSub`, and the
 earlier access violation) are recorded in
 [`docs/agent-sessions/2026-11-11-gvs-rx78-body-load-crash.md`](../agent-sessions/2026-11-11-gvs-rx78-body-load-crash.md).
 
+Which tone of a unit's sound bank does what (MSC `sys_58`, bulletparam
+`sound_name_crc32`, the `charaseparamtable` walk / run / hover columns; the
+Gafran's four tones): [`gvs-unit-sound-roles.md`](gvs-unit-sound-roles.md).
+
 Thruster flames on custom bones (`vernier_table` fields, effect ids, loader
 limits, bone +X rule): [`gvs-vernier-table.md`](gvs-vernier-table.md); worked
 example on the RX-78 backpack in

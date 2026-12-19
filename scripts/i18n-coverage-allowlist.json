@@ -24,7 +24,10 @@
     "src/components/ssbh-model-preview/components/NumatbMaterialEntryEditor.tsx",
     "src/components/ssbh-model-preview/components/NumatbTemplateEditor.tsx",
     "src/components/ssbh-model-preview/components/NumdlbMaterialMappingEditor.tsx",
-    "src/components/ssbh-model-preview/components/effect-project-editor/EffectProjectEntryDetailPanel.tsx"
+    "src/components/ssbh-model-preview/components/effect-project-editor/EffectProjectEntryDetailPanel.tsx",
+    "src/page/StoryEditor/components/inspector/FieldEditors.tsx",
+    "src/page/StoryEditor/components/StoryHierarchy.tsx",
+    "src/page/StoryEditor/components/viewport/StoryObjects.tsx"
   ],
   "patterns": [
     "^0x[0-9A-Fa-f]+$",

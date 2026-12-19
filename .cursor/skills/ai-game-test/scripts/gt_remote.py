@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import ctypes
 import ctypes.wintypes as wt
+import re
 import struct
 import time
 from pathlib import Path
@@ -14,6 +15,7 @@ from pathlib import Path
 import pefile
 import psutil
 
+from gt_logs import log_for_pid, read_text
 from gt_paths import GAME_EXE, HOOK_DLL, LAB_ROOT
 
 INPUT_MAGIC = 0x45585653
@@ -26,6 +28,13 @@ INPUT_FIELDS = {"up": 4, "down": 5, "left": 6, "right": 7, "a": 8, "b": 9, "c": 
 KEY_ALIASES = {"shoot": "a", "melee": "b", "jump": "c", "switch": "d"}
 DEFAULT_HOLD_MS = 100
 DEFAULT_GAP_MS = 40
+# Key scripts and settle times are timed for the game's 60 fps. Its frames follow its presents, which Windows throttles
+# while the display is idle-off (2026-12-11: 7.8 fps; 100 ms holds fell between frames and menus read a fraction of the
+# presses), so holds, waits and settles stretch by 60 / the last frame rate the hook DLL's CPU governor logged
+# ([graphics] LogStats = true, every LogIntervalMs). They never shrink.
+GAME_FPS = 60.0
+GOVERNOR_FPS = re.compile(r"\[CpuGovernor\] ([0-9.]+) fps over")
+GOVERNOR_TAIL_BYTES = 1 << 16
 LEA_RAX_RIP = b"\x48\x8D\x05"
 JMP_REL32 = 0xE9
 PROCESS_ACCESS = 0x0010 | 0x0020 | 0x0008 | 0x0400
@@ -133,6 +142,22 @@ def export_global_rva(dll: Path, export: bytes) -> int:
         pe.close()
 
 
+def frame_scale(pid: int) -> float:
+    """60 / the client's last logged frame rate, at least 1."""
+    log = log_for_pid(pid)
+    if log is None:
+        raise LookupError(f"client {pid} has no run log yet: wait for its boot")
+    tail = read_text(log, max(0, log.stat().st_size - GOVERNOR_TAIL_BYTES))
+    rates = GOVERNOR_FPS.findall(tail)
+    if not rates:
+        raise LookupError(f"{log.name} has no [CpuGovernor] fps line in its last {GOVERNOR_TAIL_BYTES} bytes: "
+                          "set [graphics] LogStats = true in config.ini")
+    fps = float(rates[-1])
+    if fps <= 0:
+        raise RuntimeError(f"{log.name}: the client presented no frame over the last governor interval")
+    return max(1.0, GAME_FPS / fps)
+
+
 class RemoteInput:
     """Presses buttons through the hook DLL's input buffer."""
 
@@ -152,14 +177,19 @@ class RemoteInput:
         self.memory.write(self.address, bytes(INPUT_SIZE))
 
     def play(self, script: str, hold_ms: int = DEFAULT_HOLD_MS, gap_ms: int = DEFAULT_GAP_MS) -> None:
+        scale = frame_scale(self.memory.pid)
         for step in parse_script(script, hold_ms):
             if step.keys:
                 self.hold(step.keys)
-                time.sleep(step.milliseconds / 1000)
+                time.sleep(step.milliseconds * scale / 1000)
                 self.release()
-                time.sleep(gap_ms / 1000)
+                time.sleep(gap_ms * scale / 1000)
             else:
-                time.sleep(step.milliseconds / 1000)
+                time.sleep(step.milliseconds * scale / 1000)
+
+    def settle(self, seconds: float) -> None:
+        """Wait `seconds` of 60 fps game time."""
+        time.sleep(seconds * frame_scale(self.memory.pid))
 
 
 class Step:
