@@ -7,8 +7,7 @@ import { getAssetRefInfo, type AssetRefInfo } from "./assetRef";
 import { CharacterResourceOpener } from "./CharacterResourceOpener";
 import type { ResourceField } from "./characterResourceNavigation";
 
-vi.mock("./CharacterAssetField", () => ({ CharacterAssetField: () => <span>Extract</span> }));
-vi.mock("./assetRef", () => ({ getAssetRefInfo: vi.fn(), int32ToHashHex: () => "0x12345678" }));
+vi.mock("./assetRef", () => ({ getAssetRefInfo: vi.fn() }));
 vi.mock("@tauri-apps/plugin-opener", () => ({ openPath: vi.fn() }));
 vi.mock("@tauri-apps/plugin-fs", () => ({
   exists: async () => true,
@@ -57,12 +56,20 @@ it("limits the parameter choices to supported files present in this unit", async
   }));
 });
 
-it("does not navigate or extract when the resource is missing", async () => {
+it("reports a pack that is not in the workspace without offering an extraction", async () => {
   vi.mocked(getAssetRefInfo).mockResolvedValue({ workspacePack: { existing: null }, sourceExists: true } as AssetRefInfo);
   const p = props("Motion");
   render(<CharacterResourceOpener {...p} />);
-  expect(await screen.findByText("Extract")).toBeVisible();
+  expect(await screen.findByRole("alert")).toHaveTextContent(appI18n.t("notInWorkspace", { ns: "ob-workspace" }));
+  expect(screen.queryByRole("button", { name: /extract|解包|提取/i })).toBeNull();
   expect(p.onOpen).not.toHaveBeenCalled();
+});
+
+it("names the opened pack by its plaintext workspace folder", async () => {
+  const p = props("Param");
+  render(<CharacterResourceOpener {...p} />);
+  expect(await screen.findByText("Custom")).toBeVisible();
+  expect(screen.queryByText(/0x[0-9a-f]{8}/i)).toBeNull();
 });
 
 it("won't choose between duplicate layouts or follow a late request", async () => {

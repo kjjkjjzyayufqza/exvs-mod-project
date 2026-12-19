@@ -9,11 +9,12 @@ import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router-dom";
 import { ArrowLeft } from "lucide-react";
 import { useNavigationGuard } from "@/layout/NavigationGuardContext";
-import { useModelStudio } from "./workbench/useModelStudio";
+import { useUnitPicker } from "./workbench/useUnitPicker";
 import type { UnitLink } from "./workbench/useUnitLibrary";
 
 import { useIsKeepAliveRouteActive } from "@/layout/KeepAliveContext";
 import { UnitModelEditorShell } from "@/components/unit-model-editor/UnitModelEditorShell";
+import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import {
@@ -85,6 +86,8 @@ import {
   syncExvsCommonTextureContainers,
 } from "./utils/exvsCommonService";
 
+type UnitModelLeftTab = "structure" | "textures" | "icons" | "units";
+
 function UnitModelEditWorkspace({
   unitRoot,
   onUnitRootChange,
@@ -118,7 +121,7 @@ function UnitModelEditWorkspace({
     open: boolean;
     targets: DaeExportTarget[];
   }>({ open: false, targets: [] });
-  const [leftTab, setLeftTab] = useState<"structure" | "textures" | "icons">("structure");
+  const [leftTab, setLeftTab] = useState<UnitModelLeftTab>("structure");
   const [commonDialogOpen, setCommonDialogOpen] = useState(false);
   const [textureCount, setTextureCount] = useState(0);
   const [weaponIconCount, setWeaponIconCount] = useState(0);
@@ -502,17 +505,16 @@ function UnitModelEditWorkspace({
   }, [fromUnit, location.key, unitRoot, handleOpenModelRoot, preview.loading, preview.previewInstances.length,
     workspace.busy, editors.editingPaths, controlEditorsOpen, w]);
 
-  const studio = useModelStudio({
-    structureJson, structurePath: workspace.structurePath, structureModelNames,
+  const foreground = useIsKeepAliveRouteActive(UNIT_MODEL_EDIT_ROUTE_URL);
+  // The Units tab opens a workspace unit's unpacked model folder; EXVS Common bundles have no unit rows.
+  const unitPicker = useUnitPicker({
+    active: foreground && !isExvsCommon,
     root: workspace.activeRoot,
     link: fromUnit,
-    foreground: useIsKeepAliveRouteActive(UNIT_MODEL_EDIT_ROUTE_URL),
-    common: isExvsCommon,
-    busy: Boolean(workspace.busy),
-    editing: Boolean(editors.editingPaths.size || controlEditorsOpen),
     load: handleOpenModelRoot,
-    pickFolder: () => void workspace.pickUnitFolder(),
+    blocked: Boolean(workspace.busy || preview.loading || editors.editingPaths.size || controlEditorsOpen),
     onWorkspace: () => requestNavigation(() => navigate("/")),
+    motions: false,
   });
   const daeExportDialogSubtitle = useMemo(() => {
     if (daeExportDialog.targets.length === 1) {
@@ -637,22 +639,19 @@ function UnitModelEditWorkspace({
 
   return (
     <NumatbTextureOptionsProvider value={numatbTextureOptions}>
-      {fromUnit && <div className="flex shrink-0 items-center gap-3 border-b bg-sky-500/5 px-4 py-1.5 text-xs">
-        <button type="button" onClick={() => requestNavigation(() => navigate("/", { replace: true }))}
-          className="inline-flex shrink-0 items-center gap-1.5 rounded px-2 py-1 font-medium text-sky-700 hover:bg-sky-500/10 dark:text-sky-300">
+      {fromUnit && <div className="flex shrink-0 items-center gap-3 border-b bg-muted/40 px-4 py-1.5 text-xs">
+        <Button type="button" variant="ghost" size="sm" className="h-7 shrink-0 gap-1.5 px-2 text-xs"
+          onClick={() => requestNavigation(() => navigate("/", { replace: true }))}>
           <ArrowLeft className="size-4" />{w("returnToUnit", { name: fromUnit.name })}
-        </button>
+        </Button>
         <span className="truncate text-muted-foreground">{w("openedFrom")} · ID {fromUnit.characterId}</span>
       </div>}
-      <Tabs value={studio.mode} onValueChange={studio.switchTab} className="flex min-h-0 min-w-0 flex-1 flex-col">
       <UnitModelEditorShell
         type="exvs2"
         defaultLayout={unitEditLayout}
         onLayoutChanged={onLayoutChanged}
         toolbar={
-          <>
-          {studio.header}
-          {!studio.active && <UnitModelToolbar
+          <UnitModelToolbar
         folderName={workspace.folderName}
         statusLabel={isExvsCommon ? `EXVS Common · ${workspace.statusLabel}` : workspace.statusLabel}
         hasErrors={workspace.hasErrors}
@@ -679,14 +678,13 @@ function UnitModelEditWorkspace({
         onToggleWireframe={() => preview.setWireframe(!preview.wireframe)}
         onToggleStats={() => preview.setShowStats(!preview.showStats)}
         onResetCamera={() => preview.requestCameraFit()}
-      />}
-          </>
+      />
         }
-        hierarchy={studio.active ? studio.library :
+        hierarchy={
           <div className="flex h-full min-w-0 flex-col overflow-hidden border-r">
             <Tabs
               value={leftTab}
-              onValueChange={(value) => setLeftTab(value as "structure" | "textures" | "icons")}
+              onValueChange={(value) => setLeftTab(value as UnitModelLeftTab)}
               className="flex h-full flex-col"
             >
               <TabsList className={UNIT_MODEL_HIERARCHY_TABS_LIST}>
@@ -705,6 +703,11 @@ function UnitModelEditWorkspace({
                     <span className={UNIT_MODEL_HIERARCHY_TAB_BADGE}>{weaponIconCount}</span>
                   ) : null}
                 </TabsTrigger>
+                {!isExvsCommon ? (
+                  <TabsTrigger value="units" className={UNIT_MODEL_HIERARCHY_TAB_TRIGGER}>
+                    {t("tabs.units")}
+                  </TabsTrigger>
+                ) : null}
               </TabsList>
               <TabsContent value="structure" className="mt-0 min-h-0 flex-1 overflow-hidden">
                 <UnitModelHierarchyPanel
@@ -740,29 +743,16 @@ function UnitModelEditWorkspace({
                   readOnly={isExvsCommon}
                 />
               </TabsContent>
+              {!isExvsCommon ? (
+                <TabsContent value="units" className="mt-0 min-h-0 flex-1 overflow-hidden">
+                  {unitPicker.panel}
+                </TabsContent>
+              ) : null}
             </Tabs>
           </div>
         }
-        viewport={<>
-          <TabsContent value="images" className="absolute inset-0 mt-0">{studio.pictures.viewport}</TabsContent>
-          <TabsContent forceMount value={studio.active ? "browse" : "edit"} aria-hidden={studio.imageMode}
-            inert={studio.imageMode} className="mt-0 flex h-full min-h-0 flex-col data-[state=inactive]:invisible">
-          {studio.banner}
-          <div className="relative min-h-0 flex-1">
-            <SsbhModelPreviewViewport embedded={studio.active} showTimeline={!studio.active}
-              hostSuspended={studio.imageMode}
-              workbenchMaterials={studio.materials}
-              hostModelAttachments={studio.active ? studio.attachments : undefined}
-              onMotionFrameTick={studio.active ? studio.onFrameTick : undefined}
-              hostHiddenPreviewInstanceIds={studio.active ? studio.hidden : undefined} />
-          </div>
-          {studio.transport}
-          </TabsContent>
-        </>}
-        properties={studio.active ? <>
-          <div className={studio.imageMode ? "hidden" : "h-full"}>{studio.motions}</div>
-          {studio.imageMode && studio.pictures.panel}
-        </> :
+        viewport={<SsbhModelPreviewViewport />}
+        properties={
           <UnitModelPropertiesPanel
             unitRoot={workspace.activeRoot}
             structurePath={workspace.structurePath}
@@ -775,9 +765,6 @@ function UnitModelEditWorkspace({
           />
         }
       />
-
-      </Tabs>
-      {studio.dialog}
       <DaeExportDialog
         open={daeExportDialog.open}
         targets={daeExportDialog.targets}

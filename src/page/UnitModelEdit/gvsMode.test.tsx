@@ -5,7 +5,7 @@
  * Coding agents: read the Agent contract at the top of AGENTS.md before editing.
  */
 
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -67,14 +67,6 @@ function renderEditor() {
     </NavigationGuardProvider>
   </MemoryRouter>);
 }
-async function openStructure() {
-  const tab = screen.getByRole("tab", { name: "Structure & repack" });
-  await waitFor(() => expect(tab).toBeEnabled());
-  // JSDOM puts both resize handles at (0, 0) and consumes pointerdown.
-  // Exercise the same primary mouse event that activates a Radix tab.
-  fireEvent.mouseDown(tab, { button: 0 });
-  expect(tab).toHaveAttribute("aria-selected", "true");
-}
 describe("EXVS2 model editor format isolation", () => {
   beforeEach(async () => {
     await appI18n.changeLanguage("en-US");
@@ -88,8 +80,7 @@ describe("EXVS2 model editor format isolation", () => {
   it("keeps the EXVS2 structure, texture, and icon path for an EXVS2 unit root", async () => {
     const user = userEvent.setup();
     renderEditor();
-    await openStructure();
-    const fileButton = screen.getByRole("button", { name: /file/i });
+    const fileButton = await screen.findByRole("button", { name: /file/i });
     fileButton.focus();
     await user.keyboard("{Enter}");
     await user.click(await screen.findByRole("menuitem", { name: "Open model folder" }));
@@ -104,10 +95,10 @@ describe("EXVS2 model editor format isolation", () => {
   it("has no GVS entry and never dispatches GVS commands", async () => {
     const user = userEvent.setup();
     renderEditor();
-    expect(screen.getByRole("tab", { name: "3D preview & export" })).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByRole("button", { name: "Export unit" })).toBeDisabled();
-    await openStructure();
-    await user.click(screen.getByRole("button", { name: /file/i }));
+    // The editor is the whole page: no preview / export / image mode tabs above it.
+    expect(screen.queryByRole("tab", { name: /^Editor$|3D preview|2D images/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "Export loaded models as FBX" })).toBeDisabled();
+    await user.click(await screen.findByRole("button", { name: /file/i }));
     expect(screen.queryByTestId("open-gvs-character")).toBeNull();
     expect(invokeMock.mock.calls.some((call) => String(call[0]).startsWith("gvs_"))).toBe(false);
   });

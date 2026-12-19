@@ -11,7 +11,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { FilePathInput } from "@/components/ui/filePathInput";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { ArrowLeft, Check, ChevronDown, ListFilter, X } from "lucide-react";
+import { Check, ListFilter, X } from "lucide-react";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
@@ -42,7 +42,6 @@ import { AssetRefInfo, getAssetRefInfo } from "./character-id-table/assetRef";
 import { CharacterAssetField } from "./character-id-table/CharacterAssetField";
 import { characterFilters, filterCharacterIdTableRows, type CharacterFilter } from "./character-id-table/characterIdTableSearch";
 import { characterLabel, modelResourceName } from "./character-id-table/characterCatalog";
-import { CharacterResourcePreview } from "./character-id-table/CharacterResourcePreview";
 import { CharacterResourceOpener, type ResourceRequest } from "./character-id-table/CharacterResourceOpener";
 import type { OpenResource, ResourceField } from "./character-id-table/characterResourceNavigation";
 import { mergeResolvedAssetRefs } from "./character-id-table/mergeAssetRefs";
@@ -338,10 +337,8 @@ export default function CharacterIdTableView({
     workspaceDocument,
 }: CharacterIdTableViewProps) {
     const { t } = useTranslation("test-character-id-view");
-    const { t: w, i18n } = useTranslation("ob-workspace");
-    const zh = i18n.language.startsWith("zh");
+    const { t: w } = useTranslation("ob-workspace");
     const [filter, setFilter] = useState<CharacterFilter>("all");
-    const [previewIndex, setPreviewIndex] = useState(-1);
     const [filterOpen, setFilterOpen] = useState(false);
     const [resource, setResource] = useState<ResourceRequest | null>(null);
     const pendingFromParentRef = useRef<number | null>(null);
@@ -400,7 +397,6 @@ export default function CharacterIdTableView({
 
     const resetEditorState = useCallback(() => {
         setFilter("all");
-        setPreviewIndex(-1);
         setSelectedIndex(-1);
         setSearchTerm("");
         setHasChanges(false);
@@ -492,22 +488,19 @@ export default function CharacterIdTableView({
     const filteredRows = useMemo(() => {
         return filterCharacterIdTableRows(tableData, deferredSearchTerm, filter);
     }, [deferredSearchTerm, tableData, filter]);
-    const previewPosition = Math.max(0, filteredRows.findIndex(item => item.idx === previewIndex));
-    const highlightedIndex = selectedIndex >= 0 ? selectedIndex : filteredRows[previewPosition]?.idx;
 
     const selectedRow = useMemo(() => {
         if (selectedIndex < 0) return null;
         return tableData[selectedIndex] ?? null;
     }, [selectedIndex, tableData]);
 
-    const activeRow = selectedRow ?? filteredRows[previewPosition]?.row;
-    useEffect(() => { setResource(null); }, [activeRow, isActive, folderPath]);
+    useEffect(() => { setResource(null); }, [selectedRow, isActive, folderPath]);
 
     function openResource(field: ResourceField) {
-        if (!activeRow?.[field]) return;
-        const characterId = activeRow.CharacterId;
-        setResource({ field, characterId, value: activeRow[field],
-            name: characterLabel(characterId, zh)?.name ?? "ID " + characterId });
+        if (!selectedRow?.[field]) return;
+        const characterId = selectedRow.CharacterId;
+        setResource({ field, characterId, value: selectedRow[field],
+            name: characterLabel(characterId)?.name ?? "ID " + characterId });
     }
 
     const [resolvedAssetRefs, setResolvedAssetRefs] = useState<Record<string, AssetRefInfo>>({});
@@ -846,14 +839,7 @@ export default function CharacterIdTableView({
     function changeResults(term: string, nextFilter: CharacterFilter) {
         setSearchTerm(term);
         setFilter(nextFilter);
-        setPreviewIndex(-1);
         if (listParentRef.current) listParentRef.current.scrollTop = 0;
-    }
-
-    function previewAt(position: number) {
-        setSelectedIndex(-1);
-        setPreviewIndex(filteredRows[position]?.idx ?? -1);
-        if (filteredRows.length) rowVirtualizer.scrollToIndex(Math.max(0, position), { align: "auto" });
     }
 
     const updateSelectedRowField = useCallback((key: keyof CharacterIdTableData, value: number) => {
@@ -1206,7 +1192,6 @@ export default function CharacterIdTableView({
             setSelectedIndex(-1);
             setSearchTerm("");
             setFilter("all");
-            setPreviewIndex(-1);
             setHasChanges(true);
             onUnsavedChanges?.(true);
 
@@ -1277,7 +1262,7 @@ export default function CharacterIdTableView({
 
     // Idle while active means the first read is starting: show its placeholder, not a prompt.
     if (loadState.status === "idle" || loadState.status === "loading") {
-        return <WorkspacePaneSkeleton title={t("title")} titleClassName="text-sm" label={t("loadingTable")} />;
+        return <WorkspacePaneSkeleton title={t("title")} label={t("loadingTable")} />;
     }
 
     if (loadState.status === "error") {
@@ -1326,12 +1311,9 @@ export default function CharacterIdTableView({
                 <CardHeader className="p-0 pb-4">
                     <div className="workspace-pane-header">
                         <div className="workspace-pane-identity">
-                            <CardTitle className="flex items-center gap-2 text-sm">
-                                {t("title")}
-                                {hasChanges && <span className="text-xs font-normal text-amber-600 dark:text-amber-400">{w("dirty")}</span>}
-                            </CardTitle>
-                            <div className="workspace-path-line flex items-center">
-                                <span className="truncate" title={loadState.filePath}>{loadState.filePath}</span>
+                            <CardTitle>{t("title")}</CardTitle>
+                            <div className="workspace-path-line">
+                                {loadState.filePath}
                                 <button
                                     type="button"
                                     onClick={() => void handleOpenCharacterIdTableFolder()}
@@ -1341,6 +1323,9 @@ export default function CharacterIdTableView({
                                 >
                                     <FolderOpen className="w-3.5 h-3.5" />
                                 </button>
+                            </div>
+                            <div className="text-xs text-muted-foreground mt-1">
+                                {t("loadedRows", { count: loadState.table.CharacterCount })}
                             </div>
                             <LegacyWorkspaceMoveNotice
                                 workspaceRoot={folderPath}
@@ -1355,9 +1340,18 @@ export default function CharacterIdTableView({
                             />
                         </div>
                         <div className="workspace-pane-actions">
-                            <Button size="sm" variant="ghost" onClick={() => void load()} title={w("reload")} aria-label={w("reload")}>
-                                <RefreshCw className="size-4" />
+                            <Button size="sm" variant="outline" onClick={() => void load()} className="inline-flex items-center gap-2">
+                                <RefreshCw className="w-4 h-4" />
+                                {t("reload")}
                             </Button>
+                            <CatalogPackToolbarButtons
+                                contentId="character-id-table"
+                                folderPath={folderPath}
+                                workspaceDocument={workspaceDocument}
+                                dplCachePath={obDplCachePath}
+                                reload={load}
+                                labels={catalogPackLabels}
+                            />
                             <Button
                                 size="sm"
                                 variant="outline"
@@ -1367,7 +1361,7 @@ export default function CharacterIdTableView({
                                 title={t("importTableTooltip")}
                             >
                                 <Upload className="w-4 h-4" />
-                                {w("import")}
+                                {t("importJson")}
                             </Button>
                             <Button
                                 size="sm"
@@ -1378,93 +1372,83 @@ export default function CharacterIdTableView({
                                 title={t("exportTableTooltip")}
                             >
                                 <Download className="w-4 h-4" />
-                                {w("export")}
+                                {t("exportJson")}
                             </Button>
-                            <Popover>
-                                <PopoverTrigger asChild>
-                                    <Button size="sm" variant="outline">{w("tableTools")}<ChevronDown /></Button>
-                                </PopoverTrigger>
-                                <PopoverContent align="end" className="grid w-48 gap-1 p-2">
-                                    <CatalogPackToolbarButtons
-                                        contentId="character-id-table"
-                                        folderPath={folderPath}
-                                        workspaceDocument={workspaceDocument}
-                                        dplCachePath={obDplCachePath}
-                                        reload={load}
-                                        labels={catalogPackLabels}
-                                    />
-                                    <Button
-                                        size="sm"
-                                        variant="outline"
-                                        onClick={() => setIsDebugDialogOpen(true)}
-                                        disabled={loadState.table.CharacterData.length === 0}
-                                        className="inline-flex items-center gap-2"
-                                        title={t("openDebugTooltip")}
-                                    >
-                                        <Bug className="w-4 h-4" />
-                                        {w("debug")}
-                                    </Button>
-                                </PopoverContent>
-                            </Popover>
-                            <Button size="sm" onClick={() => void handleSaveFile()} disabled={!loadState.writable || !hasChanges}>
-                                <Save />{w("save")}
+                            <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => setIsDebugDialogOpen(true)}
+                                disabled={loadState.table.CharacterData.length === 0}
+                                className="inline-flex items-center gap-2"
+                                title={t("openDebugTooltip")}
+                            >
+                                <Bug className="w-4 h-4" />
+                                {t("debug")}
+                            </Button>
+                            <Button size="sm" onClick={() => void handleSaveFile()} disabled={!loadState.writable || !hasChanges} className="inline-flex items-center gap-2">
+                                <Save className="w-4 h-4" />
+                                {t("saveFile")}
                             </Button>
                         </div>
                     </div>
                 </CardHeader>
 
                 <CardContent className="flex min-h-0 flex-1 flex-col p-0">
-                    {isActive && onOpenResource && resource && activeRow?.CharacterId === resource.characterId &&
-                        activeRow[resource.field] === resource.value &&
+                    {isActive && onOpenResource && resource && selectedRow?.CharacterId === resource.characterId &&
+                        selectedRow[resource.field] === resource.value &&
                         <CharacterResourceOpener key={resource.field + resource.value} request={resource} workspaceRoot={folderPath}
                             workspaceDocument={workspaceDocument} obDplCachePath={obDplCachePath} obModPath={obModPath}
                             onOpen={onOpenResource} onClose={() => setResource(null)} />}
                     <div className="workspace-split">
-                        <div className="workspace-split-list rounded-lg border">
-                            <div className="space-y-2 border-b p-3">
-                                <div className="flex flex-wrap items-center justify-between gap-2">
-                                    <span className="flex items-center gap-2 text-sm font-semibold">
-                                        {w("rows")}
-                                        <span className="text-xs font-normal tabular-nums text-muted-foreground">
-                                            {filteredRows.length === tableData.length ? tableData.length : filteredRows.length + " / " + tableData.length}
+                        <div className="workspace-split-list border rounded-lg p-3">
+                            <div className="mb-3 flex min-w-0 flex-wrap items-center justify-between gap-2">
+                                <div className="font-semibold text-sm">
+                                    {t("rowsHeading", { count: tableData.length })}
+                                    {filteredRows.length !== tableData.length && (
+                                        <span className="ml-2 text-xs font-normal tabular-nums text-muted-foreground">
+                                            {filteredRows.length} / {tableData.length}
                                         </span>
-                                    </span>
-                                    <Button size="sm" variant="outline" onClick={handleAdd} disabled={!loadState.writable} className="h-7 gap-1 px-2">
-                                        <Plus />{w("add")}
-                                    </Button>
+                                    )}
                                 </div>
-                                <div className="flex gap-1.5">
-                                    <div className="relative min-w-0 flex-1">
-                                        <Search className="absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-                                        <Input placeholder={w("placeholder")} aria-label={w("placeholder")}
-                                            value={searchTerm} onChange={e => changeResults(e.target.value, filter)}
-                                            className="h-8 px-8 text-xs md:text-xs" />
-                                        {searchTerm && <button aria-label={w("clear")} onClick={() => changeResults("", filter)}
-                                            className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground">
-                                            <X className="size-4" />
-                                        </button>}
-                                    </div>
-                                    <Popover open={filterOpen} onOpenChange={setFilterOpen}>
-                                        <PopoverTrigger asChild>
-                                            <Button size="icon" variant="outline" title={w("filter")} aria-label={w("filter")}
-                                                className={cn("size-8", filter !== "all" && "bg-sky-500/15 text-sky-600 dark:text-sky-300")}>
-                                                <ListFilter />
-                                            </Button>
-                                        </PopoverTrigger>
-                                        <PopoverContent align="end" className="w-48 p-1">
-                                            {characterFilters.map(key => <button key={key} aria-pressed={filter === key}
-                                                className="flex w-full items-center justify-between rounded px-3 py-2 text-sm hover:bg-muted"
-                                                onClick={() => { changeResults(searchTerm, key); setFilterOpen(false); }}>
-                                                {w(key)}{key === filter && <Check className="size-4" />}
-                                            </button>)}
-                                        </PopoverContent>
-                                    </Popover>
-                                </div>
-                                {filter !== "all" && <button onClick={() => changeResults(searchTerm, "all")}
-                                    className="inline-flex items-center gap-2 rounded bg-sky-500/15 px-2 py-1 text-xs text-sky-700 dark:text-sky-300">
-                                    {w(filter)}<X className="size-3" />
-                                </button>}
+                                <Button size="sm" onClick={handleAdd} disabled={!loadState.writable} className="inline-flex items-center gap-2">
+                                    <Plus className="w-4 h-4" />
+                                    {t("add")}
+                                </Button>
                             </div>
+
+                            <div className="mb-3 flex gap-2">
+                                <div className="relative min-w-0 flex-1">
+                                    <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground w-4 h-4" />
+                                    <Input
+                                        placeholder={t("searchPlaceholder")}
+                                        value={searchTerm}
+                                        onChange={(e) => changeResults(e.target.value, filter)}
+                                        className="pl-10"
+                                    />
+                                </div>
+                                <Popover open={filterOpen} onOpenChange={setFilterOpen}>
+                                    <PopoverTrigger asChild>
+                                        <Button size="icon" variant="outline" title={w("filter")} aria-label={w("filter")}
+                                            className={cn(filter !== "all" && "bg-primary/10 text-primary")}>
+                                            <ListFilter />
+                                        </Button>
+                                    </PopoverTrigger>
+                                    <PopoverContent align="end" className="w-48 p-1">
+                                        {characterFilters.map(key => <button key={key} type="button" aria-pressed={filter === key}
+                                            className="flex w-full items-center justify-between rounded px-3 py-2 text-sm hover:bg-muted/60"
+                                            onClick={() => { changeResults(searchTerm, key); setFilterOpen(false); }}>
+                                            {w(key)}{key === filter && <Check className="size-4" />}
+                                        </button>)}
+                                    </PopoverContent>
+                                </Popover>
+                            </div>
+                            {filter !== "all" && (
+                                <Button size="sm" variant="secondary" className="mb-3 h-7 self-start gap-1 px-2 text-xs"
+                                    onClick={() => changeResults(searchTerm, "all")}>
+                                    {w(filter)}<X className="size-3" />
+                                </Button>
+                            )}
+
                             <div ref={listParentRef} className="flex-1 min-h-0 overflow-auto">
                                 <div
                                     style={{
@@ -1477,7 +1461,7 @@ export default function CharacterIdTableView({
                                         const item = filteredRows[virtualItem.index];
                                         if (!item) return null;
                                         const { row, idx } = item;
-                                        const label = characterLabel(row.CharacterId, zh);
+                                        const label = characterLabel(row.CharacterId);
                                         const modelName = !label && modelResourceName(row.Model);
 
                                         return (
@@ -1494,28 +1478,20 @@ export default function CharacterIdTableView({
                                             >
                                                 <div
                                                     className={cn(
-                                                        "group relative flex h-full items-center gap-1 border-b border-l-2 border-l-transparent px-3 hover:bg-accent/50",
-                                                        idx === highlightedIndex && "border-l-sky-500 bg-sky-500/10 hover:bg-sky-500/15"
+                                                        "border rounded-md px-2 py-2 cursor-pointer hover:bg-accent/50 transition-colors h-full flex items-center justify-between gap-2",
+                                                        idx === selectedIndex && "ring-2 ring-inset ring-primary bg-accent"
                                                     )}
+                                                    onClick={() => handleSelect(idx)}
                                                 >
-                                                    <button className="h-full min-w-0 flex-1 text-left"
-                                                        onClick={() => selectedRow ? handleSelect(idx) : setPreviewIndex(idx)}
-                                                        onDoubleClick={() => handleSelect(idx)}
-                                                        onKeyDown={event => {
-                                                            if (event.key === "Enter") {
-                                                                event.preventDefault();
-                                                                handleSelect(idx);
-                                                            }
-                                                        }}
-                                                        title={[label?.original || modelName, w("rowHint")].filter(Boolean).join(" · ")} aria-current={idx === highlightedIndex}>
-                                                        <span className="block truncate text-sm font-medium">{label?.name || "ID " + row.CharacterId}</span>
-                                                        <span className="mt-0.5 block truncate text-xs text-muted-foreground">
-                                                            {label ? <><span className="font-mono">{row.CharacterId}</span>
+                                                    <div className="min-w-0" title={modelName || undefined}>
+                                                        <div className="text-sm font-medium truncate">{label?.name || "ID: " + row.CharacterId}</div>
+                                                        <div className="truncate text-xs text-muted-foreground">
+                                                            {label ? <><span className="font-mono">ID: {row.CharacterId}</span>
                                                                 {label.pilot && "  ·  " + label.pilot}</> :
                                                                 modelName ? w("model") + " · " + modelName : w("untitled")}
-                                                        </span>
-                                                    </button>
-                                                    <div className="hidden shrink-0 items-center gap-1 group-hover:flex group-focus-within:flex">
+                                                        </div>
+                                                    </div>
+                                                    <div className="flex items-center gap-1 shrink-0">
                                                         <Button
                                                             variant="ghost"
                                                             size="sm"
@@ -1550,23 +1526,27 @@ export default function CharacterIdTableView({
                                 </div>
                                 {filteredRows.length === 0 && (
                                     <div className="text-center text-muted-foreground py-8 text-sm">
-                                        {w("noMatches")}
+                                        {t("noRowsFound")}
                                     </div>
                                 )}
                             </div>
                         </div>
 
-                        <div className={cn("workspace-split-detail rounded-lg border", selectedRow && "p-4")}>
+                        <div className="workspace-split-detail border rounded-lg p-4 overflow-hidden">
                             {selectedRow ? (
                                 <>
-                                    <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                                    <div className="flex items-center justify-between mb-4">
                                         <div className="text-sm font-semibold">
-                                            {characterLabel(selectedRow.CharacterId, zh)?.name || w("untitled")}
-                                            <span className="ml-2 font-mono text-xs text-muted-foreground">ID {selectedRow.CharacterId}</span>
+                                            {t("editRow", { index: selectedIndex })}
+                                            {characterLabel(selectedRow.CharacterId) && (
+                                                <span className="ml-2 font-normal text-muted-foreground">
+                                                    {characterLabel(selectedRow.CharacterId)?.name}
+                                                </span>
+                                            )}
                                         </div>
-                                        <Button size="sm" variant="outline" onClick={() => previewAt(filteredRows.findIndex(item => item.idx === selectedIndex))}>
-                                            <ArrowLeft />{w("back")}
-                                        </Button>
+                                        <div className="text-xs text-muted-foreground">
+                                            {t("editableValues")}
+                                        </div>
                                     </div>
                                     <div className="flex flex-wrap items-center gap-2 mb-4">
                                         <Button size="sm" variant="outline" onClick={() => void handleCopyFields()}>
@@ -1805,8 +1785,9 @@ export default function CharacterIdTableView({
                                     </ScrollArea>
                                 </>
                             ) : (
-                                <CharacterResourcePreview rows={filteredRows} position={previewPosition} onNavigate={previewAt} onOpen={openResource}
-                                    onEdit={handleSelect} />
+                                <div className="flex-1 flex items-center justify-center text-sm text-muted-foreground">
+                                    {t("selectRowToEdit")}
+                                </div>
                             )}
                         </div>
                     </div>

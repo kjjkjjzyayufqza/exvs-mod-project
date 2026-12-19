@@ -8,6 +8,8 @@ import { useNavigationGuard } from "@/layout/NavigationGuardContext";
 import { useIsKeepAliveRouteActive } from "@/layout/KeepAliveContext";
 import { UNIT_MODEL_EDIT_ROUTE_URL } from "@/page/UnitModelEdit/constants";
 import { resourceTabs, type OpenResource, type ResourceTarget } from "./character-id-table/characterResourceNavigation";
+import { packFolderName } from "./character-id-table/assetName";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { WorkspaceNavigation } from "./main-view/WorkspaceNavigation";
 import CharacterIdTableView from "./CharacterIdTableView";
@@ -1347,13 +1349,13 @@ const MainView = ({
         <WorkspaceNavigation activeTab={activeTab} unsavedTabMap={unsavedTabMap} onSelect={handleTabChange}
           onOpenPage={url => requestNavigation(() => navigate(url))} />
         <div key="resource-origin" hidden={!linked}>
-        {linked && <div className="flex shrink-0 items-center gap-3 border-b bg-sky-500/5 px-4 py-1.5 text-xs">
-          <button type="button" className="inline-flex shrink-0 items-center gap-1.5 rounded px-2 py-1 font-medium text-sky-700 hover:bg-sky-500/10 dark:text-sky-300"
+        {linked && <div className="flex shrink-0 items-center gap-3 border-b bg-muted/40 px-4 py-1.5 text-xs">
+          <Button type="button" variant="ghost" size="sm" className="h-7 shrink-0 gap-1.5 px-2 text-xs"
             onClick={() => handleTabChange("character-id-table")}>
             <ArrowLeft className="size-4" />{w("returnToUnit", { name: linked.name })}
-          </button>
+          </Button>
           <span className="truncate text-muted-foreground" title={linked.pack.folderPath}>
-            {w("openedFrom")} · ID {linked.characterId} · {linked.pack.hashHex}
+            {w("openedFrom")} · ID {linked.characterId} · <span className="font-mono">{packFolderName(linked.pack.folderPath)}</span>
           </span>
         </div>}
         </div>

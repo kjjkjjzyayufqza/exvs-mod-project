@@ -618,13 +618,6 @@ export type ResolvedTextureSampling = {
 };
 
 export type ResolvedMaterialBinding = {
-  sourceEntry?: MatlEntryJson;
-  workbench?: {
-    roughnessScale: number;
-    emissiveScale: number;
-    emissiveColor: [number, number, number];
-    normalBc5: boolean;
-  };
   materialLabel: string;
   shaderLabel: string;
   shaderFamily: ShaderFamily;
@@ -904,7 +897,6 @@ export function resolveMaterialBinding(
   const normalSampling = resolveTextureSampling(normalSampler, normalUvTransform);
   const specularSampling = resolveTextureSampling(specularSampler, specularUvTransform);
   return {
-    sourceEntry: entry,
     materialLabel,
     shaderLabel,
     shaderFamily,

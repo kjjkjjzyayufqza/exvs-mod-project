@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
-import { expect, it, vi } from "vitest";
+import userEvent from "@testing-library/user-event";
+import { beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { Tabs } from "@/components/ui/tabs";
 import { appI18n } from "@/i18n/i18n";
 import { WorkspaceNavigation } from "./WorkspaceNavigation";
@@ -17,66 +18,56 @@ function TestWorkspace({ onOpenPage = vi.fn() }: { onOpenPage?: (url: string) =>
   </Tabs>;
 }
 
-it("displays one category, remembers its active editor and marks other groups with pending edits", async () => {
+beforeAll(() => {
+  // cmdk measures its list and scrolls the highlighted item into view; jsdom has no layout.
+  Element.prototype.scrollIntoView = vi.fn();
+  vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+});
+beforeEach(async () => {
   await appI18n.changeLanguage("zh-CN");
+});
+
+it("shows one group's editors, remembers its last editor and marks groups with pending edits", () => {
   render(<TestWorkspace />);
-  expect(screen.getAllByRole("tab")).toHaveLength(6);
-  expect(screen.getByRole("button", { name: /音频/ })).toHaveTextContent("音频");
-  expect(screen.getByRole("img", { name: "有未保存的更改" })).toBeVisible();
-  fireEvent.mouseDown(screen.getByRole("tab", { name: "援护" }), { button: 0 });
-  expect(screen.getByRole("tab", { name: "援护" })).toHaveAttribute("aria-selected", "true");
-  fireEvent.click(screen.getByRole("button", { name: "资源包" }));
-  expect(screen.queryByRole("tab", { name: "援护" })).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "角色" }));
-  expect(screen.getByRole("tab", { name: "援护" })).toHaveAttribute("aria-selected", "true");
+  expect(screen.getAllByRole("tab").map(tab => tab.textContent)).toEqual(["ID table", "Cost", "Striker", "List", "Series", "Navi"]);
+  expect(screen.getByRole("radio", { name: "Sound" })).toContainElement(screen.getByRole("img", { name: "有未保存的更改" }));
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "Striker" }), { button: 0 });
+  expect(screen.getByRole("tab", { name: "Striker" })).toHaveAttribute("aria-selected", "true");
+  fireEvent.click(screen.getByRole("radio", { name: "Pack" }));
+  expect(screen.queryByRole("tab", { name: "Striker" })).toBeNull();
+  expect(screen.getByRole("tab", { name: "Effect" })).toHaveAttribute("aria-selected", "true");
+  fireEvent.click(screen.getByRole("radio", { name: "Character" }));
+  expect(screen.getByRole("tab", { name: "Striker" })).toHaveAttribute("aria-selected", "true");
 });
 
-it("finds the same standalone tools as the OB sidebar, without switching games", async () => {
-  await appI18n.changeLanguage("zh-CN");
-  const open = vi.fn();
-  render(<TestWorkspace onOpenPage={open} />);
-  fireEvent.click(screen.getByRole("button", { name: "查找编辑器" }));
-  const input = await screen.findByPlaceholderText("搜索编辑器或分类");
-  expect(screen.getByText("左侧栏页面")).toBeVisible();
-  expect(screen.getByText("工作区编辑器")).toBeVisible();
-  expect(screen.getByRole("button", { name: "实用工具" })).toBeVisible();
-  fireEvent.change(input, { target: { value: "Model" } });
-  expect(screen.queryByText(/GVS/)).toBeNull();
-  expect(screen.getByRole("button", { name: "机体模型编辑器" })).toBeVisible();
-  fireEvent.keyDown(input, { key: "Enter", isComposing: true });
-  expect(open).not.toHaveBeenCalled();
-  fireEvent.change(input, { target: { value: "模型" } });
-  fireEvent.keyDown(input, { key: "Enter" });
-  expect(open).toHaveBeenCalledWith("/UnitModelEdit");
-  expect(screen.getByRole("tab", { name: "角色 ID" })).toHaveAttribute("aria-selected", "true");
-});
-
-it("offers relevant sidebar shortcuts separately from the selected workspace tab", async () => {
-  await appI18n.changeLanguage("zh-CN");
+it("offers the related sidebar pages beside the selected group", () => {
   const open = vi.fn();
   render(<TestWorkspace onOpenPage={open} />);
   for (const [group, label, route] of [
-    ["资源包", "单个 FHM2D", "/SingleFhm2d"],
-    ["资源包", "机体模型编辑器", "/UnitModelEdit"],
-    ["资源包", "资源索引", "/ResourceRegistry"],
-    ["场景", "场景编辑器", "/SceneEdit"],
-    ["任务", "任务节点编辑器", "/MissionNodeEditor"],
+    ["Pack", "机体模型编辑器", "/UnitModelEdit"],
+    ["Stage", "场景编辑器", "/SceneEdit"],
+    ["Mission", "任务节点编辑器", "/MissionNodeEditor"],
   ]) {
-    fireEvent.click(screen.getByRole("button", { name: group }));
+    fireEvent.click(screen.getByRole("radio", { name: group }));
     fireEvent.click(screen.getByRole("button", { name: label }));
     expect(open).toHaveBeenLastCalledWith(route);
-    expect(screen.getByRole("button", { name: group })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("radio", { name: group })).toHaveAttribute("aria-checked", "true");
   }
 });
 
-it("finds the original English title across categories while respecting IME composition", async () => {
-  await appI18n.changeLanguage("zh-CN");
-  render(<TestWorkspace />);
-  fireEvent.click(screen.getByRole("button", { name: "查找编辑器" }));
-  const input = await screen.findByPlaceholderText("搜索编辑器或分类");
-  fireEvent.change(input, { target: { value: "Motion Folder" } });
-  fireEvent.keyDown(input, { key: "Enter", isComposing: true });
-  expect(input).toBeVisible();
-  fireEvent.keyDown(input, { key: "Enter" });
-  expect(screen.getByRole("tab", { name: "动作" })).toHaveAttribute("aria-selected", "true");
+it("finds editors by English or localized names and sidebar pages without switching games", async () => {
+  const user = userEvent.setup();
+  const open = vi.fn();
+  render(<TestWorkspace onOpenPage={open} />);
+  await user.click(screen.getByRole("button", { name: "查找编辑器" }));
+  const input = await screen.findByPlaceholderText("搜索编辑器或页面");
+  await user.type(input, "Motion Folder");
+  await user.keyboard("{Enter}");
+  expect(screen.getByRole("tab", { name: "Motion" })).toHaveAttribute("aria-selected", "true");
+  await user.click(screen.getByRole("button", { name: "查找编辑器" }));
+  const again = await screen.findByPlaceholderText("搜索编辑器或页面");
+  await user.type(again, "机体模型");
+  expect(screen.queryByText(/GVS/)).toBeNull();
+  await user.keyboard("{Enter}");
+  expect(open).toHaveBeenCalledWith("/UnitModelEdit");
 });

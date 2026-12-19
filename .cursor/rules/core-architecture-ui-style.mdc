@@ -1,0 +1,90 @@
+---
+description: Core data flow (plaintext workspace + FHM2D name map) and the shared UI style for every editor and pull request
+alwaysApply: true
+---
+
+# Core Architecture And UI Style (Owner Rule 2026-12-19)
+
+This project's core is the unpacked plaintext workspace and the FHM2D name map.
+A pull request may add UI, but it must keep these flows and this style. Review
+every external pull request against this file before merging. Full text and
+history: `docs/agent-index.md` section "Core Architecture And UI Style".
+
+## Data flow
+
+1. **Name map first.** `src/assets/fhm2d-name-map.generated.json` (read only
+   through `src/utils/fhm2dNameMapping.ts`: `findFhm2dNameMapping`,
+   `listFhm2dNameMappingEntries`, `suggestFhm2dStructureName`) is the single
+   source of pack names, routes, package paths and character names. Do not add
+   a second label table (for example a separate `*-labels.json`) for names the
+   map already carries. Missing names are added in the map generator, not in a
+   side table.
+2. **Workspace first.** Editors read unpacked packs from
+   `<route>/<plaintext name>/` plus `<name>_structure.json`, resolved by
+   `resolveFhm2dPackPaths` / `getAssetRefInfo` (`workspacePack.existing`).
+   Editors never read a `hash.fhm2d` archive directly (no
+   `createFhm2dMemorySession` or in-memory pack reads in editor code). The only
+   direct archive viewer is MiscTools' single-file `Fhm2dMemoryPreviewModal`.
+3. **Explicit extraction only.** A pack that is not unpacked shows its
+   plaintext name and the existing explicit extract action
+   (`CharacterAssetField`, `extractWorkspaceGuiPack`, `extractAsset`). Do not
+   auto-extract on click, do not chain "extract and open", and do not replace an
+   editor with an "extract it from OB first" prompt.
+4. **Plaintext in the UI.** Show packs by workspace folder name or name-map name
+   (`assetPlainName`, `packFolderName` in
+   `src/page/TestEditor/components/character-id-table/assetName.ts`). A hash is
+   never the label, the list identity, the generated file name or the main
+   search key. Numeric IDs stay as they are.
+5. **One renderer.** 3D preview uses `SsbhModelCanvas` with its existing
+   materials and lights. Do not add a second shading or lighting pipeline, or a
+   second motion transport beside the shared viewport timeline.
+
+## Interaction flow
+
+- A list row click opens the row for editing. No preview-first click,
+  double-click-to-edit, or "Back to preview" step.
+- Toolbar actions stay visible in the header. Do not fold existing buttons into
+  a "tools" popover.
+- Editors keep the shared shells: the EXVS2 workspace's grouped
+  `WorkspaceNavigation` (`src/page/TestEditor/components/main-view/`, built from
+  shadcn `ToggleGroup`, `Tabs`, `Popover` + `Command`), `MainViewTabNav` for GVS /
+  MBON through `Ps4Workspace`, the `workspace-pane-header` card header, the
+  `workspace-split` list / detail layout.
+- A view that repeats an editor's job (a second preview / export tab) is folded
+  into that editor instead of standing beside it. A browse / export-only tool
+  that changes no game data goes to MiscTools, not into an editor's tab row
+  (for example "Unit 3D export" in `src/page/MiscTools/components/unit-3d-export/`
+  and "Unit images & icons" in `src/page/MiscTools/components/unit-images/`).
+
+- Every button does something. No placeholder cards or buttons without an
+  action (MiscTools dropped four such cards on 2026-12-19); MiscTools groups its
+  tools by what they work on (`src/page/MiscTools/page.tsx` sections).
+- Dialogs opened from a floating window (`AppRndModalShell`,
+  `SceneEditRndModalShell`) use the shadcn `Dialog`; it reads
+  `InsideFloatingWindow` and rises above the floating window layer. Never set a
+  dialog's z-index by hand.
+- Large MiscTools windows open at 90% of the app window
+  (`src/page/MiscTools/components/toolWindowSize.ts`).
+
+## Visual style
+
+- Theme tokens only for selection, active and accent states: `primary`,
+  `muted`, `accent`, `border`, `secondary`. Selected rows use `bg-primary/10`
+  `text-primary` (with the left `bg-primary` bar in trees) or the existing
+  `ring-primary bg-accent` card style; hover uses `hover:bg-muted/60` or
+  `hover:bg-accent/50`; unsaved state uses the amber dot.
+- No new fixed palette accents (`sky-*`, `blue-*`, `indigo-*` …) for
+  selection, active navigation, primary buttons, focus or links. Existing
+  semantic status badges (info / warning / error) keep their colours.
+- Use shadcn `Button` (default / outline / ghost / secondary / link) and
+  `Input`; native selects use the shared `selectClass` from
+  `src/page/UnitModelEdit/workbench/UnitLibraryPanel.tsx`. Do not define a
+  private `accent` / `control` class set.
+- A visual change keeps the current style: show a before / after screenshot in
+  the pull request for any change to layout, colour or interaction.
+
+## Pull request gate
+
+Reject or rework a pull request that breaks any item above, even when the UI
+looks better. Keep the author's new UI features, port them onto these flows and
+this style, and record the decision in the pull request.

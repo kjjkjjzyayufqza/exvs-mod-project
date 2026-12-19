@@ -67,8 +67,6 @@ export function WorkspaceRowsSkeleton({ label, rows = LIST_ROW_COUNT, className 
 type WorkspacePaneSkeletonProps = {
   /** The editor's own title, drawn at once so the header does not move when the data arrives. */
   title: ReactNode;
-  /** Class of the editor's title, when it differs from the default card title. */
-  titleClassName?: string;
   /** Announced to screen readers while the file loads. */
   label: string;
 };
@@ -77,7 +75,7 @@ type WorkspacePaneSkeletonProps = {
  * Stands in for a list / detail editor while its file is read: the same card
  * header, toolbar row and two-column body, so the layout does not shift.
  */
-export function WorkspacePaneSkeleton({ title, titleClassName, label }: WorkspacePaneSkeletonProps) {
+export function WorkspacePaneSkeleton({ title, label }: WorkspacePaneSkeletonProps) {
   return (
     <div className="h-full w-full">
       <LoadingStatus label={label} />
@@ -85,7 +83,7 @@ export function WorkspacePaneSkeleton({ title, titleClassName, label }: Workspac
         <CardHeader className="p-0 pb-4">
           <div className="workspace-pane-header">
             <div className="workspace-pane-identity">
-              <CardTitle className={titleClassName}>{title}</CardTitle>
+              <CardTitle>{title}</CardTitle>
               <div className="workspace-skeleton workspace-skeleton-delayed mt-2 flex flex-col gap-1.5" aria-hidden="true">
                 <SkeletonBar className="h-3 w-3/5" />
                 <SkeletonBar className="h-3 w-2/5" />

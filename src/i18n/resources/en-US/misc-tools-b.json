@@ -2,27 +2,12 @@
   "page": {
     "title": "Misc Tools",
     "description": "Various utility tools for development and debugging",
+    "sections": {
+      "unit": "Units",
+      "textures": "Textures & materials",
+      "files": "Files & data"
+    },
     "cards": {
-      "fileOps": {
-        "title": "File Operations",
-        "description": "File reading, writing, and manipulation utilities",
-        "open": "Open File Browser"
-      },
-      "calculator": {
-        "title": "Calculator",
-        "description": "Basic calculations and conversions",
-        "open": "Open Calculator"
-      },
-      "color": {
-        "title": "Color Tools",
-        "description": "Color picker and conversion utilities",
-        "open": "Open Color Picker"
-      },
-      "dev": {
-        "title": "Dev Tools",
-        "description": "Development and debugging utilities",
-        "open": "Open Dev Console"
-      },
       "fbx": {
         "title": "FBX Item Rename",
         "description": "Load and analyze FBX model files"
@@ -50,6 +35,14 @@
       "gvs": {
         "title": "GVS Map to VS2",
         "description": "Extract flat files and generate VS2-compatible outputMeta JSON"
+      },
+      "unitImages": {
+        "title": "Unit images & icons",
+        "description": "Browse and export a unit's GUI pictures and weapon icons from the unpacked workspace"
+      },
+      "unitExport": {
+        "title": "Unit 3D export",
+        "description": "Preview a unit's unpacked model with its motion pack and linked parts, then export FBX (standard or FOLDER LAYOUT)"
       }
     }
   },
@@ -112,5 +105,15 @@
     "open": "Open Template JSON Generator",
     "selectedFolder": "Selected folder: {{path}}",
     "extensionsHint": "Only files with extensions {{extensions}} within the /data directory will be processed."
+  },
+  "unitImages": {
+    "open": "Open unit images",
+    "title": "Unit images & icons",
+    "subtitle": "Pick a unit from the workspace character table. Packs that are not unpacked yet show their mapped name and an Unpack button."
+  },
+  "unitExport": {
+    "open": "Open unit 3D export",
+    "title": "Unit 3D export",
+    "subtitle": "Pick a unit from the workspace character table. Exports read the unpacked workspace and never change it."
   }
 }

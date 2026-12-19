@@ -24,10 +24,17 @@ const io = vi.hoisted(() => {
     files.add(target.structureJsonPath);
     return { success: true };
   });
-  return { files, exportFile, extract, exists: vi.fn(async (path: string) => files.has(path)),
+  const resolve = vi.fn(async (root: string, _document: unknown, _routeId: string, _hash: string, name: string) => ({
+    routeRootPath: root + "/003motion", folderPath: root + "/003motion/" + name,
+    structureJsonPath: root + "/003motion/" + name + "_structure.json",
+  }));
+  return { files, exportFile, extract, resolve, exists: vi.fn(async (path: string) => files.has(path)),
     invoke: vi.fn(exportFile), write: vi.fn(async (_file: string, _body: string) => {}) };
 });
 vi.mock("@/page/TestEditor/components/character-id-table/extractFhm2d", () => ({ extractAsset: io.extract }));
+vi.mock("@/services/testEditorWorkspace/paths", () => ({
+  resolveFhm2dPackPaths: io.resolve, clearFhm2dPackResolutionCache: vi.fn(),
+}));
 vi.mock("@tauri-apps/plugin-fs", () => ({ exists: io.exists, mkdir: vi.fn(), writeTextFile: io.write }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: io.invoke }));
 
@@ -50,7 +57,12 @@ describe("OB unit browser", () => {
     const unit: Unit = { id: 123, name: "A", series: "First", pilot: "Fox", role: "boss", cost: 3000, model: -1, motion: 3 };
     const rows = [unit, { ...unit, id: 321, cost: 2000 }];
     expect(filterUnits(rows, "fox", "First", "boss", "2000")).toEqual([rows[1]]);
-    expect(filterUnits(rows, "FFFFFFFF", "", "", "")).toHaveLength(2);
+  });
+  it("searches model and motion packs by their name-map names, not by hash", () => {
+    // 0x0C76B23B / 0x22B09AB8 are the V2 Gundam model and motion packs in fhm2d-name-map.generated.json.
+    const unit: Unit = { id: 5001001, name: "V2", series: "", pilot: "", role: "playable", model: 0x0C76B23B, motion: 0x22B09AB8 };
+    expect(filterUnits([unit], "005vgundm_001v2gndm", "", "", "")).toEqual([unit]);
+    expect(filterUnits([unit], "0C76B23B", "", "", "")).toEqual([]);
   });
   it("follows structure paths, retains indices and separates unassigned motions", () => {
     expect(clips[0]).toMatchObject({ label: "kamae_sht_gnd_fr", index: 0, category: "Movement/Idle" });
@@ -67,16 +79,22 @@ describe("OB unit browser", () => {
     expect(result.boneLocals[0].translation[0]).toBe(0);
     expect(sample.boneLocals[0].translation[0]).toBe(7);
   });
-  it("extracts motions to the configured native folder and reuses an existing project without rewriting it", async () => {
-    const configured = { folderPath: "D:/WS/003motion/unit", routeRootPath: "D:/WS/003motion", structureJsonPath: path };
-    const asset = { sourceExists: true, isMotionAsset: true, workspacePack: { configured } } as Parameters<typeof prepare>[0];
+  it("extracts into the name-map folder and reuses an existing project without rewriting it", async () => {
+    // 0x5283CDCF is the RX-78-2 motion pack, "001hito_001gundam_001gundam_001" in fhm2d-name-map.generated.json.
+    const lib = { workspaceRoot: "D:/WS", workspaceDocument: {} } as Parameters<typeof prepare>[0];
+    const configured = { folderPath: "D:/WS/003motion/0x5283CDCF", routeRootPath: "D:/WS/003motion", structureJsonPath: path };
+    const asset = { fieldKey: "Motion", routeId: "unit.motion", hashHex: "0x5283CDCF", sourceExists: true,
+      isMotionAsset: true, workspacePack: { configured } } as unknown as Parameters<typeof prepare>[1];
+    const named = "D:/WS/003motion/001hito_001gundam_001gundam_001";
     io.write.mockClear();
-    expect(await prepare(asset, false)).toBeNull();
-    expect(await prepare(asset, true)).toBe(configured);
-    expect(io.extract).toHaveBeenCalledWith(asset, configured);
-    await expect(prepare(asset, true)).rejects.toThrow("occupied");
-    const existing = { ...asset, workspacePack: { ...asset.workspacePack, existing: asset.workspacePack.configured } };
-    expect(await prepare(existing, true)).toBe(configured);
+    expect(await prepare(lib, asset, false)).toBeNull();
+    const target = await prepare(lib, asset, true);
+    if (!target) throw new Error("prepare returned no target");
+    expect(target.folderPath).toBe(named);
+    expect(io.extract).toHaveBeenCalledWith(asset, expect.objectContaining({ folderPath: named }));
+    await expect(prepare(lib, asset, true)).rejects.toThrow("occupied");
+    const existing = { ...asset, workspacePack: { ...asset.workspacePack, existing: target } };
+    expect(await prepare(lib, existing, true)).toBe(target);
     expect(io.extract).toHaveBeenCalledTimes(1);
     expect(io.write).not.toHaveBeenCalled();
   });
@@ -97,8 +115,10 @@ describe("OB unit browser", () => {
   it("does not open or write loose exports as projects", async () => {
     const root = "D:/Out/unit [FOLDER LAYOUT]";
     const configured = { folderPath: root + "/motion", structureJsonPath: root + "/motion_structure.json" };
-    const asset = { sourceExists: true, isMotionAsset: true, workspacePack: { configured } } as Parameters<typeof prepare>[0];
-    await expect(prepare(asset, true)).rejects.toThrow("FOLDER LAYOUT");
+    const asset = { fieldKey: "Motion", routeId: "unit.motion", hashHex: "0x5283CDCF", sourceExists: true,
+      isMotionAsset: true, workspacePack: { configured } } as unknown as Parameters<typeof prepare>[1];
+    await expect(prepare({ workspaceRoot: root, workspaceDocument: {} } as Parameters<typeof prepare>[0], asset, true))
+      .rejects.toThrow("FOLDER LAYOUT");
     await expect(outputRoot(root, "MyFBX")).rejects.toThrow("FOLDER LAYOUT");
     const loose = { ...clips[0], path: root + "/motion/Animations/Movement/Idle/file.nuanmb" };
     const marked = { ...plan, groups: new Map([[parts[0].id, [loose]]]) };

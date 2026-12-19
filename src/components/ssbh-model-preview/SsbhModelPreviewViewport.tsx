@@ -18,8 +18,6 @@ import {
   type SsbhModelCanvasExportHandle,
 } from "./SsbhModelCanvas";
 import { useSsbhModelPreview } from "./SsbhModelPreviewContext";
-import type { ResolvedMaterialBinding } from "./meshFromSsbh";
-import type { MotionClip } from "./motionPreviewTypes";
 import { SsbhModelPreviewLoadingOverlay } from "./SsbhModelPreviewLoadingOverlay";
 import { SsbhModelPreviewQuickActions } from "./SsbhModelPreviewQuickActions";
 import { SsbhModelViewportTimeline } from "./SsbhModelViewportTimeline";
@@ -38,8 +36,6 @@ export const SsbhModelPreviewViewport = forwardRef<
     onExportObjectIdsChange?: (ids: string[]) => void;
     /** Hides source-picking actions when the viewport is hosted by another editor. */
     embedded?: boolean;
-    workbenchMaterials?: ReadonlyMap<string, ResolvedMaterialBinding>;
-    onMotionFrameTick?: (clip: MotionClip, frame: number) => void;
     /** Keeps the shared motion transport visible when an embedded host has animation. */
     showTimeline?: boolean;
     /** Host-owned R3F content rendered in the same fitted scene as SSBH models. */
@@ -58,8 +54,6 @@ export const SsbhModelPreviewViewport = forwardRef<
     viewportControls = "unreal",
     onExportObjectIdsChange,
     embedded = false,
-    workbenchMaterials,
-    onMotionFrameTick,
     showTimeline = true,
     sceneOverlay,
     sceneOverlayAnimating = false,
@@ -327,9 +321,8 @@ export const SsbhModelPreviewViewport = forwardRef<
               exportHandleRef={canvasExportHandleRef}
               draws={p.draws}
               textureDataMap={p.textureDataMap}
-              drawMaterialBindingsByDrawKey={workbenchMaterials ?? p.drawMaterialBindingsByDrawKey}
-              materialDebugViewMode={workbenchMaterials ? "full" : p.materialDebugViewMode}
-              workbenchLighting={!!workbenchMaterials}
+              drawMaterialBindingsByDrawKey={p.drawMaterialBindingsByDrawKey}
+              materialDebugViewMode={p.materialDebugViewMode}
               textureFlipY={p.textureFlipY}
               uvFlipU={p.uvFlipU}
               uvFlipV={p.uvFlipV}
@@ -360,7 +353,7 @@ export const SsbhModelPreviewViewport = forwardRef<
               bonePointSize={p.bonePointSize}
               boneTransformMode={p.boneTransformMode}
               bonePoseResetNonce={p.bonePoseResetNonce}
-              previewRenderStyle={workbenchMaterials ? "standard" : p.previewRenderStyle}
+              previewRenderStyle={p.previewRenderStyle}
               previewSuspended={hostSuspended || p.previewSuspended}
               onViewportBoneSelect={onViewportBoneSelect}
               onViewportBoneSelectionClear={onViewportBoneSelectionClear}
@@ -374,7 +367,6 @@ export const SsbhModelPreviewViewport = forwardRef<
               onRedoBonePose={p.redoBonePose}
               motionStatesByInstanceId={p.motionStatesByInstanceId}
               onMotionFrameSync={p.setMotionFrameForInstance}
-              onMotionFrameTick={onMotionFrameTick}
               onMotionPlaybackStop={(instanceId) => p.setMotionPlayingForInstance(instanceId, false)}
               motionControlInstanceId={p.activePreviewInstanceId ?? null}
               motionScrubbing={motionScrubbing}

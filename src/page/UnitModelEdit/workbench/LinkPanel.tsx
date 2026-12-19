@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Link2 } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { control } from "./UnitLibraryPanel";
+import { selectClass } from "./UnitLibraryPanel";
 import type { useLinkedPreview } from "./useLinkedPreview";
 import type { Form } from "./forms";
 import { guestAnchor } from "./parts";
@@ -14,9 +14,9 @@ export function LinkPanel({ form, preview }: { form: Form; preview: ReturnType<t
   const { rows, clip, update, attachments, failures } = preview;
   if (!rows.length) return null;
   return <>
-    <button className="inline-flex items-center gap-1 text-xs text-sky-500 hover:underline" onClick={() => setOpen(true)}>
+    <Button type="button" variant="ghost" size="sm" className="h-7 gap-1 px-2 text-xs" onClick={() => setOpen(true)}>
       <Link2 className="size-3.5" />{t("attach")} · {attachments.length}
-    </button>
+    </Button>
     <Dialog open={open} onOpenChange={setOpen}>
       {open && <DialogContent className="flex max-h-[85vh] flex-col sm:max-w-4xl">
         <DialogHeader>
@@ -37,30 +37,30 @@ export function LinkPanel({ form, preview }: { form: Form; preview: ReturnType<t
               const failure = failures.includes(part.id);
               return <div key={part.id} className="col-span-full grid grid-cols-subgrid items-center border-t py-2">
                 <label className="flex min-w-0 items-center gap-2">
-                  <input type="checkbox" className="accent-sky-500" checked={active}
+                  <input type="checkbox" className="accent-primary" checked={active}
                     disabled={!link} onChange={e => update(part.id, { visible: e.target.checked })} />
                   <span className="truncate" title={part.name}>{part.name}{!!repeats.length && " ×" + (1 + repeats.length)}</span>
                 </label>
-                <select className={control} aria-label={part.name + " " + t("hostBone")} value={setting.host ?? ""}
+                <select className={selectClass} aria-label={part.name + " " + t("hostBone")} value={setting.host ?? ""}
                   onChange={e => update(part.id, { host: e.target.value || undefined, visible: e.target.value ? true : undefined })}>
                   <option value="">{nested ? rows.find(r => r.part.id === link.parentInstanceId)?.part.name + " / " : t("auto") + " · "}
                     {form.mounts.find(m => m.childInstanceId === part.id)?.parentBoneName ?? link?.parentBoneName ?? t("noMount")}
                     {repeats.map(m => " / " + m.parentBoneName).join("")}</option>
                   {form.body.bones.map(b => <option key={b} value={b}>{b}</option>)}
                 </select>
-                <select className={control} aria-label={part.name + " " + t("guestBone")} value={child ?? ""}
+                <select className={selectClass} aria-label={part.name + " " + t("guestBone")} value={child ?? ""}
                   onChange={e => update(part.id, { guest: e.target.value })}>
                   {!child && <option value="">{t("noMount")}</option>}
                   {part.bones.map(b => <option key={b} value={b}>{b}</option>)}
                 </select>
-                <select className={control} aria-label={part.name + " " + t("response")} disabled={!clip || !link}
+                <select className={selectClass} aria-label={part.name + " " + t("response")} disabled={!clip || !link}
                   value={clip && setting.responses?.[clip.path] || ""}
                   onChange={e => clip && update(part.id, { responses: { ...setting.responses, [clip.path]: e.target.value } })}>
                   <option value="">{t("auto")} · {companion?.label ?? t("follow")}</option>
                   <option value="follow">{t("follow")}</option>
                   {options.map(m => <option key={m.path} value={m.path}>{m.label}</option>)}
                 </select>
-                {failure && <span className="col-span-full mt-1 text-amber-500">{t("linkFailed")}</span>}
+                {failure && <span className="col-span-full mt-1 text-amber-600 dark:text-amber-400">{t("linkFailed")}</span>}
               </div>;
             })}
           </div>

@@ -5,9 +5,9 @@ import { stat } from "@tauri-apps/plugin-fs";
 import { FolderCog, FolderOpen, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import { getBlender51PathOverride, setBlender51PathOverride } from "@/components/ssbh-model-preview/motionFbxExportService";
 import { TEST_EDITOR_FOLDER_STORE_KEY, useConfigStore } from "@/store/configStore";
-import { accent, control } from "./UnitLibraryPanel";
 
 // Separate from extractOutputPath, which is for unpacked archives.
 const exportKey = "modelStudioExportFolder";
@@ -64,12 +64,12 @@ function SetupDialog({ initial, done }: { initial: Paths; done: (output?: string
       <fieldset className="min-w-0 space-y-4" disabled={saving}>
         {fields.map((key, i) => <div key={key} className="space-y-1.5">
           <label className="flex items-center gap-2 text-sm font-medium" htmlFor={"studio-" + key}>
-            <span className="grid size-5 place-items-center rounded-full bg-sky-500/15 text-xs text-sky-600 dark:text-sky-300">{i + 1}</span>
+            <span className="grid size-5 place-items-center rounded-full bg-muted text-xs text-muted-foreground">{i + 1}</span>
             {t("paths." + key)}
           </label>
           <p className="text-xs leading-5 text-muted-foreground">{t("paths." + key + "Hint")}</p>
           <div className="flex gap-2">
-            <input id={"studio-" + key} className={control + " flex-1"} value={paths[key]}
+            <Input id={"studio-" + key} className="h-8 flex-1 text-xs" value={paths[key]}
               placeholder={t(key === "blender" ? "paths.detect" : "paths.folder")} onChange={e => update(key, e.target.value)} />
             <Button size="sm" variant="outline" aria-label={t("paths.browse") + " " + t("paths." + key)}
               onClick={() => void choose(key)}><FolderOpen />{t("paths.browse")}</Button>
@@ -79,7 +79,7 @@ function SetupDialog({ initial, done }: { initial: Paths; done: (output?: string
       {error && <p role="alert" className="break-words text-xs text-destructive">{error}</p>}
       <div className="flex justify-end gap-2">
         <Button variant="outline" disabled={saving} onClick={() => done()}>{t("cancel")}</Button>
-        <Button className={accent} disabled={saving} onClick={() => void save()}>{t("paths.save")}</Button>
+        <Button disabled={saving} onClick={() => void save()}>{t("paths.save")}</Button>
       </div>
     </DialogContent>
   </Dialog>;
@@ -94,13 +94,10 @@ export function useStudioPaths(blocked: boolean) {
   const [output, setOutput] = useState("");
   const [open, setOpen] = useState(false);
   const [dismissed, setDismissed] = useState(false);
-  const [firstSetup, setFirstSetup] = useState(false);
   useEffect(() => {
     let live = true;
     if (store) void store.get<string>(exportKey).then(value => {
-      if (!live) return;
-      if (typeof value === "string") setOutput(value);
-      setFirstSetup(!value && !getBlender51PathOverride());
+      if (live && typeof value === "string") setOutput(value);
     }).catch(() => {});
     return () => { live = false; };
   }, [store]);
@@ -108,11 +105,12 @@ export function useStudioPaths(blocked: boolean) {
   return {
     output,
     button: <Button size="sm" variant="outline" onClick={show} disabled={blocked || !store}><FolderCog />{t("paths.title")}</Button>,
-    guide: store && !dismissed && (firstSetup || !testEditorFolder || !obDplCachePath) &&
-      <div className="flex shrink-0 items-center gap-3 border-b bg-sky-500/10 px-4 py-2 text-xs">
-        <FolderCog className="size-4 shrink-0 text-sky-500" />
+    // Export folder and Blender are picked in the export dialog itself; only the two read paths gate browsing.
+    guide: store && !dismissed && (!testEditorFolder || !obDplCachePath) &&
+      <div className="flex shrink-0 items-center gap-3 border-b bg-muted/40 px-4 py-2 text-xs">
+        <FolderCog className="size-4 shrink-0 text-muted-foreground" />
         <p className="min-w-0 leading-5">{t("paths.guide")}</p>
-        <Button className={"ml-auto " + accent} size="sm" onClick={show} disabled={blocked}>{t("paths.start")}</Button>
+        <Button className="ml-auto" size="sm" onClick={show} disabled={blocked}>{t("paths.start")}</Button>
         <Button variant="ghost" size="icon" className="size-7" aria-label={t("close")} onClick={() => setDismissed(true)}><X /></Button>
       </div>,
     dialog: open && <SetupDialog initial={{ testEditorFolder, obDplCachePath, obModPath, [exportKey]: output,

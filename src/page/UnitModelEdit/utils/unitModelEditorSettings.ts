@@ -43,7 +43,7 @@ export type UnitModelEditRndSizeStorageKey =
   (typeof UNIT_MODEL_EDIT_RND_SIZE_KEYS)[keyof typeof UNIT_MODEL_EDIT_RND_SIZE_KEYS];
 
 export const UNIT_MODEL_HIERARCHY_TABS_LIST =
-  "shrink-0 grid h-8 w-full grid-cols-3 gap-0 rounded-none border-b bg-muted/30 p-0";
+  "shrink-0 grid h-8 w-full grid-flow-col auto-cols-fr gap-0 rounded-none border-b bg-muted/30 p-0";
 
 export const UNIT_MODEL_HIERARCHY_TAB_BADGE =
   "ml-0.5 inline-block min-w-[1rem] text-center text-[8px] font-mono leading-none opacity-60";

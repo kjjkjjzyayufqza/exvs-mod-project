@@ -1,18 +1,26 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ArrowUpRight, AudioLines, Boxes, ChevronDown, CodeXml, Flag, Map, PanelsTopLeft, Search, SlidersHorizontal, Users } from "lucide-react";
+import {
+  ArrowUpRight, AudioLines, Boxes, ChevronDown, CodeXml, Flag, Map as MapIcon, PanelsTopLeft, Search, SlidersHorizontal, Users,
+} from "lucide-react";
 import { RouterItems } from "@/router/router";
-import { TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Button } from "@/components/ui/button";
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { cn } from "@/lib/utils";
-import { filterMainViewTabsForNav, groupMainViewTabs, MAIN_VIEW_TAB_META } from "./mainViewTabGroups";
+import { filterMainViewTabsForNav, groupMainViewTabs, MAIN_VIEW_TAB_META, type MainViewTabGroupId } from "./mainViewTabGroups";
 import { useMainViewTabNavCollapsed } from "./useMainViewTabNavCollapsed";
 
-const icons = { pack: Boxes, character: Users, sound: AudioLines, stage: Map, gui: PanelsTopLeft, mission: Flag, msc: CodeXml, param: SlidersHorizontal };
-const tabs = filterMainViewTabsForNav(MAIN_VIEW_TAB_META);
-const groups = groupMainViewTabs(tabs);
+const groupIcons: Record<MainViewTabGroupId, typeof Boxes> = {
+  pack: Boxes, character: Users, sound: AudioLines, stage: MapIcon, gui: PanelsTopLeft, mission: Flag, msc: CodeXml, param: SlidersHorizontal,
+};
+const navTabs = filterMainViewTabsForNav(MAIN_VIEW_TAB_META);
+const groups = groupMainViewTabs(navTabs);
 const pages = RouterItems.filter(item => item.url !== "/" && !item.game);
-const relatedGroup: Record<string, string> = {
+/** Standalone sidebar pages that work on the same packs as a workspace group. */
+const relatedGroup: Record<string, MainViewTabGroupId> = {
   "/SingleFhm2d": "pack",
   "/UnitModelEdit": "pack",
   "/ResourceRegistry": "pack",
@@ -27,112 +35,119 @@ type Props = {
   onOpenPage: (url: string) => void;
 };
 
+/**
+ * EXVS2 workspace navigation: one row of editor groups, the selected group's editors below it,
+ * a command search over every editor and sidebar page, and shortcuts to related pages.
+ * Labels use the short English names from mainViewTabGroups in every locale.
+ */
 export function WorkspaceNavigation({ activeTab, unsavedTabMap, onSelect, onOpenPage }: Props) {
   const { t } = useTranslation("ob-workspace");
   const active = MAIN_VIEW_TAB_META.find(tab => tab.value === activeTab);
   const current = groups.find(group => group.id === active?.group) ?? groups[0];
-  const last = useRef<Record<string, string>>({});
+  const lastTabByGroup = useRef<Partial<Record<MainViewTabGroupId, string>>>({});
   const { collapsed, setCollapsed, toggleCollapsed } = useMainViewTabNavCollapsed();
   const [searchOpen, setSearchOpen] = useState(false);
-  const [query, setQuery] = useState("");
   const strip = useRef<HTMLElement>(null);
   useEffect(() => {
-    if (active && !active.navHidden) last.current[active.group] = active.value;
-    strip.current?.querySelectorAll<HTMLElement>('[aria-pressed="true"],[data-state="active"]').forEach(el =>
+    if (active && !active.navHidden) lastTabByGroup.current[active.group] = active.value;
+    strip.current?.querySelectorAll<HTMLElement>('[data-state="on"],[data-state="active"]').forEach(el =>
       el.scrollIntoView?.({ block: "nearest", inline: "nearest" }));
   }, [active, collapsed]);
 
-  const label = (value: string) => t("tabs." + value);
-  const groupName = (id: string) => t("groups." + id);
   const pageLabel = (item: typeof pages[number]) => t("sidebar." + item.url.slice(1), { defaultValue: item.title });
   const dirty = <span className="size-1.5 shrink-0 rounded-full bg-amber-500" role="img" aria-label={t("dirty")} />;
-  const keyword = query.trim().toLowerCase();
-  const matches = tabs.filter(tab =>
-    [label(tab.value), groupName(tab.group), tab.name, tab.shortName, tab.value].join(" ").toLowerCase().includes(keyword));
-  const pageMatches = pages.filter(page =>
-    [pageLabel(page), page.title, page.url.slice(1)].join(" ").toLowerCase().includes(keyword));
   const shortcuts = pages.filter(page => relatedGroup[page.url] === current.id);
-  function select(key: string) {
-    setSearchOpen(false);
-    setQuery("");
-    onSelect(key);
+
+  function selectGroup(id: string) {
+    if (collapsed) setCollapsed(false);
+    // Clicking the selected group again only expands the editor row.
+    const group = groups.find(item => item.id === id);
+    if (!group || (group.id === current.id && !active?.navHidden)) return;
+    onSelect(lastTabByGroup.current[group.id] || group.tabs[0].value);
   }
-  function openPage(url: string) {
+  function pick(action: () => void) {
     setSearchOpen(false);
-    setQuery("");
-    onOpenPage(url);
+    action();
   }
 
   return (
-    <nav ref={strip} className="shrink-0 border-b bg-card" aria-label={t("editors")}>
+    <nav ref={strip} className="shrink-0 border-b bg-card/50" aria-label={t("editors")}>
       <div className="flex items-center gap-2 px-3 py-2">
-        <div className="custom-scrollbar-thin flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
+        <ToggleGroup type="single" value={current.id} onValueChange={selectGroup} aria-label={t("editors")}
+          className="custom-scrollbar-thin min-w-0 flex-1 justify-start overflow-x-auto">
           {groups.map(group => {
-            const Icon = icons[group.id];
-            const selected = group.id === current.id;
-            return <button key={group.id} type="button" aria-pressed={selected}
-              className={cn("inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-3 text-[13px] font-medium transition-colors",
-                selected ? "bg-sky-500/15 text-sky-700 dark:text-sky-300" : "text-muted-foreground hover:bg-muted hover:text-foreground")}
-              onClick={() => {
-                if (collapsed) setCollapsed(false);
-                if (!selected || active?.navHidden) onSelect(last.current[group.id] || group.tabs[0].value);
-              }}>
-              <Icon className="size-4" />{groupName(group.id)}
-              {selected && collapsed && active && <span className="text-xs">/ {label(active.value)}</span>}
-              {group.tabs.some(tab => unsavedTabMap[tab.value]) && dirty}
-            </button>;
+            const Icon = groupIcons[group.id];
+            return (
+              <ToggleGroupItem key={group.id} value={group.id} size="sm" aria-label={group.label}
+                className="shrink-0 gap-1.5 px-3 text-[13px] text-muted-foreground hover:bg-muted/60 hover:text-foreground data-[state=on]:bg-primary/10 data-[state=on]:text-primary">
+                <Icon />{group.label}
+                {group.id === current.id && collapsed && active && <span className="text-xs">/ {active.shortName}</span>}
+                {group.tabs.some(tab => unsavedTabMap[tab.value]) && dirty}
+              </ToggleGroupItem>
+            );
           })}
-        </div>
-        <Popover open={searchOpen} onOpenChange={open => { setSearchOpen(open); setQuery(""); }}>
+        </ToggleGroup>
+        <Popover open={searchOpen} onOpenChange={setSearchOpen}>
           <PopoverTrigger asChild>
-            <button className="inline-flex h-8 shrink-0 items-center gap-2 rounded-md border bg-background/60 px-2.5 text-xs text-muted-foreground hover:text-foreground"
-              aria-label={t("find")}><Search className="size-4" /><span className="hidden xl:inline">{t("find")}</span></button>
+            <Button variant="outline" size="sm" className="h-8 shrink-0 gap-2 px-2.5 text-xs text-muted-foreground" aria-label={t("find")}>
+              <Search /><span className="hidden xl:inline">{t("find")}</span>
+            </Button>
           </PopoverTrigger>
-          <PopoverContent align="end" className="w-80 p-1.5">
-            <input className="h-9 w-full border-b px-2 text-sm outline-none" placeholder={t("search")}
-              value={query} onChange={e => setQuery(e.target.value)}
-              onKeyDown={e => {
-                if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
-                if (pageMatches[0]) openPage(pageMatches[0].url);
-                else if (matches[0]) select(matches[0].value);
-              }} />
-            <div className="max-h-[45vh] overflow-auto pt-1">
-              {!matches.length && !pageMatches.length && <p className="p-4 text-center text-sm text-muted-foreground">{t("none")}</p>}
-              {pageMatches.length > 0 && <h3 className="px-2 py-1 text-xs text-muted-foreground">{t("sidebarPages")}</h3>}
-              {pageMatches.map(page => <button key={page.url} type="button" onClick={() => openPage(page.url)}
-                className="flex w-full items-center gap-2 rounded px-2 py-2 text-sm hover:bg-accent">
-                <page.icon className="size-4 text-muted-foreground" />{pageLabel(page)}
-                <ArrowUpRight className="ml-auto size-4 text-sky-600 dark:text-sky-300" />
-              </button>)}
-              {matches.length > 0 && <h3 className="px-2 py-1 text-xs text-muted-foreground">{t("editors")}</h3>}
-              {matches.map(tab => <button key={tab.value} type="button" onClick={() => select(tab.value)}
-                className={cn("flex w-full items-center gap-2 rounded px-2 py-2 text-sm hover:bg-accent",
-                  activeTab === tab.value && "bg-sky-500/10")}>
-                <span className="w-16 text-left text-xs text-muted-foreground">{groupName(tab.group)}</span>
-                {label(tab.value)}{unsavedTabMap[tab.value] && dirty}
-              </button>)}
-            </div>
+          <PopoverContent align="end" className="w-80 p-0">
+            <Command>
+              <CommandInput placeholder={t("search")} />
+              <CommandList className="max-h-[45vh]">
+                <CommandEmpty>{t("none")}</CommandEmpty>
+                <CommandGroup heading={t("sidebarPages")}>
+                  {pages.map(page => (
+                    <CommandItem key={page.url} value={page.url} keywords={[pageLabel(page), page.title]}
+                      onSelect={() => pick(() => onOpenPage(page.url))}>
+                      <page.icon className="text-muted-foreground" />{pageLabel(page)}
+                      <ArrowUpRight className="ml-auto text-muted-foreground" />
+                    </CommandItem>
+                  ))}
+                </CommandGroup>
+                <CommandGroup heading={t("editors")}>
+                  {navTabs.map(tab => (
+                    <CommandItem key={tab.value} value={tab.value}
+                      keywords={[tab.shortName, tab.name, t("tabs." + tab.value), groups.find(group => group.id === tab.group)?.label ?? ""]}
+                      onSelect={() => pick(() => onSelect(tab.value))}
+                      className={cn(activeTab === tab.value && "text-primary")}>
+                      <span className="w-16 shrink-0 text-xs text-muted-foreground">
+                        {groups.find(group => group.id === tab.group)?.label}
+                      </span>
+                      {tab.shortName}{unsavedTabMap[tab.value] && dirty}
+                    </CommandItem>
+                  ))}
+                </CommandGroup>
+              </CommandList>
+            </Command>
           </PopoverContent>
         </Popover>
-        <button aria-expanded={!collapsed} aria-label={t(collapsed ? "expand" : "collapse")}
-          title={t(collapsed ? "expand" : "collapse")} onClick={toggleCollapsed}
-          className="grid size-8 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-muted">
-          <ChevronDown className={cn("size-4", !collapsed && "rotate-180")} />
-        </button>
+        <Button variant="ghost" size="icon" className="size-8 shrink-0 text-muted-foreground" aria-expanded={!collapsed}
+          aria-label={t(collapsed ? "expand" : "collapse")} title={t(collapsed ? "expand" : "collapse")} onClick={toggleCollapsed}>
+          <ChevronDown className={cn("transition-transform", !collapsed && "rotate-180")} />
+        </Button>
       </div>
       <div className={cn("custom-scrollbar-thin flex items-center gap-3 overflow-x-auto px-3", collapsed && "hidden")}>
-      <TabsList aria-label={groupName(current.id)} className="flex h-auto shrink-0 justify-start gap-1 rounded-none bg-transparent p-0">
-        {current.tabs.map(tab => <TabsTrigger key={tab.value} id={"mainview-tab-" + tab.value} aria-controls={"mainview-panel-" + tab.value} value={tab.value}
-          title={tab.name} className="h-9 shrink-0 gap-2 rounded-none border-b-2 border-transparent px-3 text-[13px] text-muted-foreground hover:text-foreground data-[state=active]:border-sky-500 data-[state=active]:bg-transparent data-[state=active]:text-foreground data-[state=active]:shadow-none">
-          {label(tab.value)}{unsavedTabMap[tab.value] && dirty}
-        </TabsTrigger>)}
-      </TabsList>
-      {shortcuts.length > 0 && <div role="group" aria-label={t("sidebarPages")} className="flex shrink-0 items-center gap-1 border-l pl-3">
-        {shortcuts.map(page => <button key={page.url} type="button" onClick={() => openPage(page.url)}
-          className="inline-flex h-7 items-center gap-1 rounded px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground">
-          {pageLabel(page)}<ArrowUpRight className="size-3.5 text-sky-600 dark:text-sky-300" />
-        </button>)}
-      </div>}
+        <TabsList aria-label={current.label} className="flex h-auto shrink-0 justify-start gap-1 rounded-none bg-transparent p-0">
+          {current.tabs.map(tab => (
+            <TabsTrigger key={tab.value} id={"mainview-tab-" + tab.value} value={tab.value} title={tab.name}
+              className="h-9 shrink-0 gap-2 rounded-none border-b-2 border-transparent px-3 text-[13px] text-muted-foreground hover:text-foreground data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:text-foreground data-[state=active]:shadow-none">
+              {tab.shortName}{unsavedTabMap[tab.value] && dirty}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+        {shortcuts.length > 0 && (
+          <div role="group" aria-label={t("sidebarPages")} className="flex shrink-0 items-center gap-1 border-l pl-3">
+            {shortcuts.map(page => (
+              <Button key={page.url} variant="ghost" size="sm" className="h-7 gap-1 px-2 text-xs text-muted-foreground"
+                onClick={() => onOpenPage(page.url)}>
+                {pageLabel(page)}<ArrowUpRight className="size-3.5" />
+              </Button>
+            ))}
+          </div>
+        )}
       </div>
     </nav>
   );

@@ -2,27 +2,12 @@
   "page": {
     "title": "杂项工具",
     "description": "用于开发和调试的各种实用工具",
+    "sections": {
+      "unit": "机体",
+      "textures": "贴图与材质",
+      "files": "文件与数据"
+    },
     "cards": {
-      "fileOps": {
-        "title": "文件操作",
-        "description": "文件读取、写入与处理工具",
-        "open": "打开文件浏览器"
-      },
-      "calculator": {
-        "title": "计算器",
-        "description": "基础计算与单位换算",
-        "open": "打开计算器"
-      },
-      "color": {
-        "title": "颜色工具",
-        "description": "取色与颜色转换工具",
-        "open": "打开取色器"
-      },
-      "dev": {
-        "title": "开发工具",
-        "description": "开发与调试实用工具",
-        "open": "打开开发控制台"
-      },
       "fbx": {
         "title": "FBX 项目重命名",
         "description": "加载并分析 FBX 模型文件"
@@ -50,6 +35,14 @@
       "gvs": {
         "title": "GVS 地图转 VS2",
         "description": "提取扁平文件并生成 VS2 兼容的 outputMeta JSON"
+      },
+      "unitImages": {
+        "title": "机体图片与图标",
+        "description": "从已解包的工作区浏览并导出机体的 GUI 图片和武装图标"
+      },
+      "unitExport": {
+        "title": "机体 3D 导出",
+        "description": "预览已解包机体的模型、动作包和联动部件，导出 FBX（标准或 FOLDER LAYOUT）"
       }
     }
   },
@@ -112,5 +105,15 @@
     "open": "打开模板 JSON 生成器",
     "selectedFolder": "已选文件夹：{{path}}",
     "extensionsHint": "仅处理 /data 目录中扩展名为 {{extensions}} 的文件。"
+  },
+  "unitImages": {
+    "open": "打开机体图片",
+    "title": "机体图片与图标",
+    "subtitle": "从工作区的角色 ID 表选择机体；尚未解包的资源包会显示映射名称和「解包」按钮。"
+  },
+  "unitExport": {
+    "open": "打开机体 3D 导出",
+    "title": "机体 3D 导出",
+    "subtitle": "从工作区的角色 ID 表选择机体；导出只读取已解包的工作区，不会修改它。"
   }
 }

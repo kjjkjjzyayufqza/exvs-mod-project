@@ -26,7 +26,7 @@ export function ExportCheck({ selection, items, label, group }: {
   const count = items.filter(id => selection.keys.has(id)).length;
   const title = group ? label : t("selectExport", { name: label });
   return <input type="checkbox" aria-label={title} title={title}
-    className={cn("size-3.5 shrink-0 cursor-pointer accent-sky-500", !group && "ml-1")}
+    className={cn("size-3.5 shrink-0 cursor-pointer accent-primary", !group && "ml-1")}
     checked={!!items.length && count === items.length} disabled={!items.length}
     ref={node => { if (node) node.indeterminate = count > 0 && count < items.length; }}
     onChange={e => selection.change(items, e.target.checked)} />;

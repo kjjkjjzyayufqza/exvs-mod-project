@@ -21,9 +21,9 @@ function createRow(overrides: Partial<CharacterIdTableData> = {}): CharacterIdTa
 }
 
 describe("characterIdTableSearch", () => {
-  it("searches names, aliases and pilots without returning every row for Chinese text", () => {
+  it("searches unit and pilot names from the FHM2D name map without returning every row for other text", () => {
     const rows = [createRow(), createRow({ CharacterId: 5001001 })];
-    for (const term of ["Ｖ２高达", "V2 Gundam", "胜利二号高达", "V2ガンダム", "ウッソ"]) {
+    for (const term of ["V2ガンダム", "Ｖ２ガンダム", "ウッソ"]) {
       expect(filterCharacterIdTableRows(rows, term).map(item => item.idx)).toEqual([1]);
     }
     expect(filterCharacterIdTableRows(rows, "没有这个机体")).toEqual([]);

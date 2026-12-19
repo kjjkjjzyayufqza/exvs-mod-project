@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import { getFloatingWindowLayer } from "@/components/floatingWindowLayer";
+import { InsideFloatingWindow } from "@/components/floatingWindowContext";
 import { useFloatingWindowStore } from "@/store/floatingWindowStore";
 
 const APP_RND_MODAL_HANDLE = "app-rnd-modal-handle";
@@ -334,9 +335,11 @@ export function AppRndModalShell({
             </Button>
           </div>
 
-          <div className="flex min-h-0 flex-1 flex-col overflow-hidden">{children}</div>
+          <InsideFloatingWindow.Provider value>
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden">{children}</div>
 
-          {footer ? <div className="shrink-0 border-t">{footer}</div> : null}
+            {footer ? <div className="shrink-0 border-t">{footer}</div> : null}
+          </InsideFloatingWindow.Provider>
         </Card>
       </Rnd>
     </div>,

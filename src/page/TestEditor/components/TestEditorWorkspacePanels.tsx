@@ -23,7 +23,7 @@ export const TestEditorWorkspacePanels = memo(function TestEditorWorkspacePanels
         <div className="h-full">{left}</div>
       </ResizablePanel>}
 
-      {showFiles && <ResizableHandle withHandle className="w-1 bg-border hover:bg-sky-500/50 transition-colors" />}
+      {showFiles && <ResizableHandle withHandle className="w-1 bg-border hover:bg-primary/20 transition-colors" />}
 
       <ResizablePanel id="workspace-editors" defaultSize={filesVisible == null ? "78%" : undefined} minSize="40%">
         <div className="h-full min-h-0 min-w-0 overflow-hidden bg-muted/30">{center}</div>

@@ -2,15 +2,16 @@ import { Buffer } from "buffer";
 import { invoke } from "@tauri-apps/api/core";
 import { join } from "@tauri-apps/api/path";
 import { exists, readFile, readTextFile } from "@tauri-apps/plugin-fs";
-import { clearFhm2dPackResolutionCache } from "@/services/testEditorWorkspace/paths";
+import { clearFhm2dPackResolutionCache, resolveFhm2dPackPaths } from "@/services/testEditorWorkspace/paths";
 import { CharacterIdTable } from "@/models/characterIdTable";
 import { CharacterCost } from "@/models/characterCost";
 import { loadWorkspaceDocumentFor } from "@/services/testEditorWorkspace/resolveFromRoot";
 import { resolveWorkspaceContent } from "@/services/testEditorWorkspace/contentCatalog";
 import { TEST_EDITOR_FOLDER_STORE_KEY, useConfigStore } from "@/store/configStore";
-import { characterLabel, matchesCharacterName, modelResourceName } from "@/page/TestEditor/components/character-id-table/characterCatalog";
-import { getAssetRefInfo, int32ToHashHex, type AssetRefInfo } from "@/page/TestEditor/components/character-id-table/assetRef";
+import { characterLabel, matchesCharacterName, modelResourceName, resourceName } from "@/page/TestEditor/components/character-id-table/characterCatalog";
+import { getAssetRefInfo, type AssetRefInfo } from "@/page/TestEditor/components/character-id-table/assetRef";
 import { extractAsset } from "@/page/TestEditor/components/character-id-table/extractFhm2d";
+import { extractStructureName } from "@/page/TestEditor/components/character-id-table/assetName";
 import { parseMotionClipFileName } from "@/components/ssbh-model-preview/components/motionClipPathGroups";
 import { parseModelIdLe } from "@/components/ssbh-model-preview/shlEditorUtils";
 import { fileName, relativePath } from "./assetPaths";
@@ -30,7 +31,7 @@ export type Motion = {
   tracks?: { names: string[]; end: number } | null;
 };
 
-export async function loadLibrary(zh: boolean, workspaceRoot?: string) {
+export async function loadLibrary(workspaceRoot?: string) {
   const config = useConfigStore.getState();
   const root = workspaceRoot || await config.getSetting<string>(TEST_EDITOR_FOLDER_STORE_KEY);
   if (!root) throw new Error("workspace");
@@ -66,11 +67,11 @@ export async function loadLibrary(zh: boolean, workspaceRoot?: string) {
     if (!row.Model || !row.CharacterId) continue;
     const id = row.CharacterId;
     const record = metadata.get(id >>> 0);
-    const label = characterLabel(id, zh);
+    const label = characterLabel(id);
     const type = types.get(id);
     units.push({
       id, record, model: row.Model, motion: row.Motion, pilot: label?.pilot ?? "",
-      name: label?.name || record?.characterName || modelResourceName(row.Model) || int32ToHashHex(row.Model),
+      name: label?.name || record?.characterName || modelResourceName(row.Model) || String(id),
       series: record ? titles.get(record.seriesId >>> 0) ?? "" : "",
       cost: type?.cost, role: type?.role ?? "unknown",
     });
@@ -83,7 +84,7 @@ export function filterUnits(units: Unit[], search: string, series: string, role:
   const q = search.trim().toLowerCase();
   return units.filter(u => (!series || series === u.series) && (!role || role === u.role) &&
     (!cost || String(u.cost) === cost) && (!q || matchesCharacterName(u.id, q) ||
-      [u.name, u.series, u.pilot, u.id, int32ToHashHex(u.model), int32ToHashHex(u.motion)].join(" ").toLowerCase().includes(q)));
+      [u.name, u.series, u.pilot, u.id, modelResourceName(u.model), resourceName(u.motion, "unit.motion")].join(" ").toLowerCase().includes(q)));
 }
 
 function assetPaths(lib: Library) {
@@ -94,18 +95,19 @@ export function lookupModel(lib: Library, unit: Unit) {
   return getAssetRefInfo({ ...assetPaths(lib), fieldKey: "Model", value: unit.model });
 }
 
-export async function lookup(lib: Library, unit: Unit) {
+/** Resolves the unit's model pack, and its motion pack when `withMotion` (hosts that play motions). */
+export async function lookup(lib: Library, unit: Unit, withMotion = true) {
   const [model, motion] = await Promise.all([
     lookupModel(lib, unit),
-    unit.motion ? getAssetRefInfo({ ...assetPaths(lib), fieldKey: "Motion", value: unit.motion }) : null,
+    withMotion && unit.motion ? getAssetRefInfo({ ...assetPaths(lib), fieldKey: "Motion", value: unit.motion }) : null,
   ]);
   return { model, motion, unit };
 }
 
 export type Selection = Awaited<ReturnType<typeof lookup>>;
 
-export async function prepare(asset: AssetRefInfo, extract: boolean) {
-  const { existing, configured, duplicateLayout } = asset.workspacePack;
+export async function prepare(lib: Library, asset: AssetRefInfo, extract: boolean) {
+  const { existing, duplicateLayout } = asset.workspacePack;
   if (duplicateLayout) throw new Error("duplicatePack");
   if (existing) {
     assertNativeProjectPaths(existing.folderPath, existing.structureJsonPath);
@@ -113,16 +115,19 @@ export async function prepare(asset: AssetRefInfo, extract: boolean) {
     return existing;
   }
   if (!extract || !asset.sourceExists) return null;
-  assertNativeProjectPaths(configured.folderPath, configured.structureJsonPath);
+  // Unpack under the plaintext name from the FHM2D name map, the same folder the Character ID Table creates.
+  const target = await resolveFhm2dPackPaths(lib.workspaceRoot, lib.workspaceDocument, asset.routeId, asset.hashHex,
+    extractStructureName(asset));
+  assertNativeProjectPaths(target.folderPath, target.structureJsonPath);
   // Never silently replace an existing directory or an orphaned structure.
-  if (await exists(configured.folderPath) || await exists(configured.structureJsonPath)) throw new Error("occupied");
+  if (await exists(target.folderPath) || await exists(target.structureJsonPath)) throw new Error("occupied");
   // Workbench projects always use the native extraction. Categories are
   // derived for display only; they must not replace fileUrl or the action tree.
-  const result = await extractAsset(asset, configured);
+  const result = await extractAsset(asset, target);
   if (!result.success || result.namingWarning) throw new Error(result.error || result.namingWarning || "extractFailed");
-  clearFhm2dPackResolutionCache(configured.routeRootPath);
-  if (!await exists(configured.structureJsonPath)) throw new Error("missingStructure");
-  return configured;
+  clearFhm2dPackResolutionCache(target.routeRootPath);
+  if (!await exists(target.structureJsonPath)) throw new Error("missingStructure");
+  return target;
 }
 
 export function listClips(structure: unknown, structurePath: string): Motion[] {

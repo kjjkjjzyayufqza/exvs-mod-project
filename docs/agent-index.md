@@ -91,6 +91,75 @@ building the feature and handling the details behind it.
   rules. In-game tests (`ai-game-test`) run when a change needs in-game
   evidence, the user reports an in-game problem, or the user asks.
 
+## Modding-First Editor Layout (All Agents)
+
+Owner rule (2026-12-19): this is a modding tool, not an export tool.
+
+- An editor with several modes or tabs puts its editing view first and opens
+  it by default, also when another editor links into it. Preview, browse and
+  export views come after it.
+- A view that duplicates the editing view does not get its own tab; fold its
+  useful parts into the editor. A tool that only browses or exports, and does
+  not change game data, goes to MiscTools instead of an editor's tab row (the
+  author of pull requests #1 to #3 focused on export and treated the editor as
+  an export tool). 2026-12-19: the unit model editor has no mode tab row. Its
+  unit list stays as the editor's left `Units` tab (a click opens the unit for
+  editing); the former `3D preview & export` motion preview and FBX / FOLDER
+  LAYOUT export is the MiscTools tool "Unit 3D export"
+  (`src/page/MiscTools/components/unit-3d-export/`), and `2D images & icons` is
+  "Unit images & icons" (`src/page/MiscTools/components/unit-images/`).
+- Tab labels use the owner's short English style in every locale, also in the
+  workspace navigation (`Pack`, `ID table`, `Cost` …). Do not translate them into
+  long descriptions such as "Structure & repack".
+- Do not repeat the page title as a label beside the tabs; the sidebar already
+  names the page.
+- Reference: `src/page/UnitModelEdit/workbench/useUnitPicker.tsx` (the editor's
+  `Units` tab), `src/page/MiscTools/components/unit-3d-export/UnitModelExportTool.tsx`
+  and `src/page/MiscTools/components/unit-images/UnitImagesTool.tsx`.
+
+## Core Architecture And UI Style (All Agents)
+
+Owner rule (2026-12-19), written after external pull requests #1 to #3 changed
+the data flow and the look of the EXVS2 workspace. Rule file:
+`.cursor/rules/core-architecture-ui-style.mdc` (always applied). Review every
+pull request against it.
+
+- **Data comes from the plaintext workspace and the name map.**
+  `src/assets/fhm2d-name-map.generated.json`, read only through
+  `src/utils/fhm2dNameMapping.ts`, names every pack, route, package path and
+  character. Editors read unpacked `<route>/<plaintext name>/` folders and their
+  `_structure.json` through `resolveFhm2dPackPaths` / `getAssetRefInfo`. They do
+  not read `hash.fhm2d` archives in memory and do not add a second label table.
+  The single-file archive viewer in MiscTools is the only direct reader.
+- **Extraction stays explicit.** A pack that is not unpacked shows its plaintext
+  name and the existing extract action. No auto-extraction, no "extract and
+  open", no "extract it from OB first" prompt in place of an editor.
+- **Plaintext in the UI.** Labels, list identity, generated file names and the
+  main search use workspace folder names or name-map names (`assetPlainName`,
+  `packFolderName`). Hashes are not shown as names.
+- **One renderer, one transport.** 3D preview is `SsbhModelCanvas` with its
+  existing materials, lights and the shared viewport timeline.
+- **Interaction.** A list row click edits it (no preview-first step); toolbar
+  buttons stay in the header; editors keep the shared shells: the EXVS2
+  workspace's grouped `WorkspaceNavigation` (groups row, the group's editors,
+  command search, related-page shortcuts; shadcn `ToggleGroup` / `Tabs` /
+  `Command`), `MainViewTabNav` for GVS / MBON, the `workspace-pane-header` card
+  header and the `workspace-split` layout.
+- **Working controls.** Every button does something (no placeholder cards);
+  dialogs opened from floating windows use the shadcn `Dialog`, which rises
+  above the floating window layer through `InsideFloatingWindow`; large
+  MiscTools windows open at 90% of the app window. Test UI changes in the
+  running app through the Tauri MCP bridge (127.0.0.1:11000) with writes blocked
+  in the webview, not only in jsdom.
+- **Style.** Theme tokens (`primary`, `muted`, `accent`, `border`, `secondary`)
+  for selection, active, buttons and links; no new fixed palette accents such as
+  `sky-*` for those states (existing semantic status badges keep theirs); shadcn
+  `Button` / `Input` and the shared `selectClass`. Show before / after
+  screenshots for any layout, colour or interaction change.
+- **Pull requests.** Keep a contributor's new UI features, but port them onto
+  these flows and this style before merging; reject the parts that cannot be
+  ported.
+
 ## GPT/Codex Fast Path (Mandatory For Non-MSC Work)
 
 For GPT-5.6 Sol and other GPT coding models, minimize elapsed time, tool calls,
@@ -623,6 +692,7 @@ Current project rule entry points:
 - No release builds: `.cursor/rules/no-release-builds.mdc`
 - Mod packs come from `E:\XB\mod` (edit there, pack from there, deploy that pack): `.cursor/rules/xb-mod-source-of-truth.mdc`
 - Rust warnings: `.cursor/rules/rust-no-warnings.mdc`
+- Core data flow (plaintext workspace + FHM2D name map) and UI style, the pull request gate: `.cursor/rules/core-architecture-ui-style.mdc`
 - English-only GitHub release notes: `.cursor/rules/release-notes-english.mdc`
 - MSC research cluster routing: `.cursor/rules/msc-research-index.mdc`
 - EXVS2-POC notes stay local: `.cursor/rules/exvs2-poc-local-only.mdc`

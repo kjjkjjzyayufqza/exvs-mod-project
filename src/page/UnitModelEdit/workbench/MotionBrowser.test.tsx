@@ -1,12 +1,11 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
-import { useRef } from "react";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import { createLocalPreviewCollection } from "@/components/ssbh-model-preview/localPreviewCollection";
 import { SsbhModelPreviewProvider, useSsbhModelPreview } from "@/components/ssbh-model-preview/SsbhModelPreviewContext";
 import { describeParts } from "./parts";
-import { MotionBrowser, Transport, type FrameTick } from "./MotionBrowser";
+import { MotionBrowser } from "./MotionBrowser";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 const labels = ["middlehit_weak_gnd_bk", "middlehit_weak_air_fr"];
@@ -15,7 +14,6 @@ const clips = labels.map((label, index) => ({
 }));
 
 function Browser() {
-  const listener = useRef<FrameTick | null>(null);
   const p = useSsbhModelPreview();
   const parts = describeParts(p.previewInstances);
   const active = parts.find(part => part.id === p.activePreviewInstanceId);
@@ -28,8 +26,8 @@ function Browser() {
     }])}>Load</button>
     <MotionBrowser parts={parts} active={active} groups={new Map([[active?.id ?? "", clips]])}
       hidden={new Set()} toggle={vi.fn()} onSelect={vi.fn()} />
-    <Transport listener={listener} />
-    <button onClick={() => p.motionClip && listener.current?.(p.motionClip, 17.5)}>Tick</button>
+    {/* Stand-ins for the shared viewport timeline, which owns pause and scrubbing. */}
+    <button onClick={() => { p.setMotionPlaying(false); p.setMotionFrame(17); }}>Pause at 17</button>
     <output data-testid="state">{[p.motionSelectedNuanmbPath, p.motionSampling, p.motionPlaying, p.motionFrame].join("|")}</output>
   </>;
 }
@@ -66,18 +64,10 @@ describe("Model studio playback", () => {
     expect(state).toHaveTextContent(clips[0].path + "|true|false|0");
     await act(async () => requests[0].finish(44));
     expect(state).toHaveTextContent(clips[0].path + "|false|true|0");
-    expect(screen.getByText("0 / 44")).toBeInTheDocument();
-    await user.click(screen.getByText("Tick"));
-    expect(screen.getByText("17 / 44")).toBeInTheDocument();
+    await user.click(screen.getByText("Pause at 17"));
+    expect(state).toHaveTextContent(clips[0].path + "|false|false|17");
     await user.dblClick(screen.getByText(labels[0]));
-    expect(screen.getByText("0 / 44")).toBeInTheDocument();
-    await user.click(screen.getByText("Tick"));
-    await user.click(screen.getByRole("button", { name: /pause|暂停/i }));
-    expect(state).toHaveTextContent("|false|false|17");
-    fireEvent.change(screen.getByRole("slider"), { target: { value: "1" } });
-    expect(state).toHaveTextContent("|false|false|1");
-    await user.dblClick(screen.getByText(labels[0]));
-    expect(state).toHaveTextContent("|false|true|0");
+    expect(state).toHaveTextContent(clips[0].path + "|false|true|0");
     expect(requests).toHaveLength(1);
   });
 
@@ -89,6 +79,5 @@ describe("Model studio playback", () => {
     await act(async () => requests[1].finish(19));
     await act(async () => requests[0].finish(44));
     expect(state).toHaveTextContent(clips[1].path + "|false|true|0");
-    expect(screen.getByText("0 / 19")).toBeInTheDocument();
   });
 });

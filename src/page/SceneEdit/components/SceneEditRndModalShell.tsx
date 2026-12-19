@@ -16,6 +16,7 @@ import { useTranslation } from "react-i18next";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import { getFloatingWindowLayer } from "@/components/floatingWindowLayer";
+import { InsideFloatingWindow } from "@/components/floatingWindowContext";
 import { useFloatingWindowStore } from "@/store/floatingWindowStore";
 import { useSceneModalViewportSuspendInteraction } from "../hooks/useSceneModalViewportSuspendInteraction";
 import {
@@ -286,10 +287,14 @@ export function SceneEditRndModalShell({
               deferActivate();
             }}
           >
-            {children}
+            <InsideFloatingWindow.Provider value>{children}</InsideFloatingWindow.Provider>
           </div>
 
-          {footer ? <div className="shrink-0 border-t">{footer}</div> : null}
+          {footer ? (
+            <InsideFloatingWindow.Provider value>
+              <div className="shrink-0 border-t">{footer}</div>
+            </InsideFloatingWindow.Provider>
+          ) : null}
         </Card>
       </Rnd>
     </div>,

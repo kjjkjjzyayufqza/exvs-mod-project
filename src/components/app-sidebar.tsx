@@ -55,7 +55,6 @@ function MenuItems({ items, pathname }: { items: readonly RouterItem[]; pathname
                         asChild
                         isActive={isRouteActive(pathname, item.url)}
                         tooltip={label(item)}
-                        className="data-[active=true]:bg-sky-500/15 data-[active=true]:text-sky-700 dark:data-[active=true]:text-sky-300"
                     >
                         <GuardedNavLink to={{ pathname: item.url }}>
                             <item.icon />

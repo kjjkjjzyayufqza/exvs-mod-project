@@ -74,8 +74,8 @@ export function filterCharacterIdTableRows(
   return rows.map((row, idx) => ({ row, idx })).filter(({ row }) => {
     if (filter === "noModel" && row.Model !== 0) return false;
     if (filter === "noMotion" && row.Motion !== 0) return false;
-    if (filter === "named" && !characterLabel(row.CharacterId, true)) return false;
-    if (filter === "unnamed" && characterLabel(row.CharacterId, true)) return false;
+    if (filter === "named" && !characterLabel(row.CharacterId)) return false;
+    if (filter === "unnamed" && characterLabel(row.CharacterId)) return false;
     return characterIdTableRowMatchesSearch(row, query);
   });
 }

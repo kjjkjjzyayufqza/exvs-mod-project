@@ -839,8 +839,14 @@ export function SsbhModelPreviewProvider({
     }
   }, []);
 
+  // Instance ids the backend collection holds once the latest replace / append / prune lands. React commits
+  // the new preview instances in a transition, so a consumer can still render the previous scene for a frame;
+  // per-instance requests for ids outside this set belong to that superseded scene and are not sent.
+  const collectionIdsRef = useRef<ReadonlySet<string>>(new Set());
+
   const syncPreviewCollectionReplace = useCallback(
     async (instances: readonly SsbhModelPreviewInstance[]) => {
+      collectionIdsRef.current = new Set(instances.map((instance) => instance.id));
       const snapshot = await collectionService.replace(buildPreviewCollectionSourceItems(instances));
       // Fresh folder open: no stuck solo view, no leftover yellow selection.
       setSelectionOutlineEnabled(false);
@@ -852,6 +858,7 @@ export function SsbhModelPreviewProvider({
 
   const syncPreviewCollectionAppend = useCallback(
     async (instances: readonly SsbhModelPreviewInstance[]) => {
+      collectionIdsRef.current = new Set([...collectionIdsRef.current, ...instances.map((instance) => instance.id)]);
       const snapshot = await collectionService.append(buildPreviewCollectionSourceItems(instances));
       applyPreviewCollectionSnapshot(snapshot);
       return snapshot;
@@ -916,6 +923,7 @@ export function SsbhModelPreviewProvider({
 
   const setActivePreviewInstanceIdRemote = useCallback(
     (id: string | null) => {
+      if (id !== null && !collectionIdsRef.current.has(id)) return;
       runWorkspaceSelection(() => {
       if (id === null) {
         void collectionService.clearActive()
@@ -944,7 +952,7 @@ export function SsbhModelPreviewProvider({
       ...(bundle.matlProfileCatalog?.profiles.map((profile) => profile.filePath) ?? [])]
       .some((candidate) => candidate?.replace(/\\/g, "/").toLowerCase() === normalized));
     const owner = matches.find((instance) => instance.id === activePreviewInstanceIdRef.current) ?? matches[0];
-    if (!owner) return;
+    if (!owner || !collectionIdsRef.current.has(owner.id)) return;
     if (owner.id === activePreviewInstanceIdRef.current) { workspaceInspectionRequestRef.current = key; return; }
     runWorkspaceSelection(() => {
       workspaceInspectionRequestRef.current = key;
@@ -955,7 +963,7 @@ export function SsbhModelPreviewProvider({
   const setPreviewInstanceVisible = useCallback(
     (id: string, visible: boolean) => {
       const currentlyVisible = !hiddenPreviewInstanceIds.has(id);
-      if (currentlyVisible === visible) {
+      if (currentlyVisible === visible || !collectionIdsRef.current.has(id)) {
         return;
       }
       void collectionService.visibility(id)
@@ -1716,6 +1724,8 @@ export function SsbhModelPreviewProvider({
     if (validIds.length === 0) {
       return;
     }
+    const valid = new Set(validIds);
+    collectionIdsRef.current = new Set([...collectionIdsRef.current].filter((id) => valid.has(id)));
     void collectionService.removeMissing(validIds)
       .then(applyPreviewCollectionSnapshot)
       .catch(() => undefined);
