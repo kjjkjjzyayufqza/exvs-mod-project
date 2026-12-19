@@ -1,324 +1,223 @@
 # AGE Campaign Production Plan
 
-**Gundam AGE × EXVS2 Over Boost · 16 关主线 + 3 关支线 · 2026-12-19 修订**
+**《机动战士高达 AGE》原作故事模式制作计划 · EXVS2 Over Boost**
 
-本文件是 Tauri 项目内的正式战役计划。后续在这里维护关卡顺序、剧情、地图分配和验收状态。2026 年 12 月 6 日确认的设计 ZIP 保留为历史记录。
+本文件是 Tauri 项目内的正式维护稿。以人物关系决定章节、战斗与演出的顺序。现有资源是 **16 张主线地图、3 张支线地图**，一张图可以对应多个章节，也可以在同一章里从不同机位反复出现。章节按故事推进拆分，地图编号继续用于找资源。M02 和 M03 的编号保留，诺拉撤离仍由现有地图上的演出承担。
 
-本机高清地图位于 `E:/research/age-map`。下表的地图目录名对应这一目录下的同名文件夹，唯一的 Blender 工程位于各地图文件夹顶层。原始 ZIP 的参考图、贴图和 Blender 工程仍在本地资源库。
+**当前进度**　2026 年 12 月 19 日的本机游戏日志确认 `age.flit.ch01` 在诺拉载入并通关。下文新增剧情、战斗分段、配音和分镜均为制作设计。地图工程目录为 `E:/research/age-map`，可从其中的 `START-HERE-19-MAPS.md` 打开各张图的 Blender 工程。
 
-## 1. 战役范围与诺拉转场
+| 篇章 | 人物主线 | 结尾 |
+| --- | --- | --- |
+| AGE-1 · 弗利特 | 从诺拉救出尤琳，到米斯利的相处和约定，再到安巴特的重逢与失去 | 弗利特第一次把没能保护的人和对敌人的恨绑在一起 |
+| AGE-2 · 阿瑟姆 | 和泽哈特从学校里的朋友、搭档与劲敌，走到身份揭穿后的决裂 | 两人在达乌涅斯重新并肩，未解决的分歧留到终盘 |
+| AGE-3 · 奇奥 | 从依赖爷爷和队友，到亲眼看见同伴牺牲、认识敌方的普通人 | 奇奥带着对露和战友的记忆回到歌姬号，开始形成自己的战斗方式 |
+| AGE-FX · 终章 | 奇奥践行自己的选择，回收三代人的关系与失去 | 守住撤离者，阻止弗利特发射导弹，结束三代人的战争 |
 
-- **AGE-1 弗利特篇** — M01 → M04 → M05。
-- **AGE-2 阿瑟姆篇** — M06 → M07 → M08 → M09。
-- **AGE-3 奇奥篇** — M10 → M11 → M12 → M13 → M14 → M15。
-- **三世代终盘** — M16 → M17 → M18 → 非交互尾声。
+## 一、AGE-1 · 弗利特与尤琳
 
-**M02、M03 退出主线，原编号保留。** M01 沿用已部署的诺拉地面战斗。结算后用非交互式转场表现布鲁扎留守切离殖民地核心、歌姬号接应撤离，以及弗利特救出尤琳并脱离。M04 从法丁市街开场，用伊瓦克父女与地上两派的冲突引出新的战斗。诺拉外侧的黑色 Zedas 遭遇作为 S01 支线。跳过支线的玩家照样能从转场理解撤离经过。 [电视版第 2 话](https://www.mbs.jp/age/sp/archive/02.shtml) · [第 3 话](https://www.mbs.jp/age/sp/archive/03.shtml) · [第 6 话](https://www.mbs.jp/age/sp/archive/06.shtml)
+这篇要有能记住的相处过程。尤琳在诺拉先是一个弗利特来不及问名字的人。离开危险后，她才有机会告诉他自己会害怕什么、想去哪里，弗利特也说起失去家人的经历。米斯利的承诺和安巴特的失去构成一前一后的对照。 [电视版第 2 话](https://www.mbs.jp/age/sp/archive/02.shtml) · [第 3 话](https://www.mbs.jp/age/sp/archive/03.shtml) · [第 11 话](https://www.mbs.jp/age/sp/archive/11.shtml) · [第 14 话](https://www.mbs.jp/age/sp/select/14.shtml)
 
-**支线窗口。** S01 在 M01 后开启，S02 在进入 M04 前开启，S03 在 M07 后开启。主线简报负责交代必要剧情，支线始终可以跳过。
+| 剧情段 | 地图与形式 | 故事与演出 |
+| --- | --- | --- |
+| 一之一 · 诺拉遇袭 | [M01](#m01) · 现有地面战斗 | 保留弗利特第一次驾驶高达迎战的流程。开场让玩家先看清他要保护的街道。打完最后一批敌人，把枪声收掉，镜头留在冒烟的街口，接上一条仍有人没撤走的求援。 |
+| 一之二 · 火光里初见 | [M01](#m01) · 胜利演出，外侧战斗可选 [S01](#s01) | 弗利特找到尤琳并带她离开。在原街口复用一个远景，让舰桥通信交代布鲁扎留守、殖民地核心切离和歌姬号接应。用驾驶舱画面和两人的简短回应表现第一次互相信任。黑色机体的遭遇在主线留一句交代，愿意打完整决斗的玩家再进支线。 |
+| 一之三 · 法丁的街道 | [M04](#m04) · 市街保护战 | 从伊瓦克父女的处境切入。战斗前让玩家看见需要保护的人，随后挡住街头交火和介入的敌军。战后再次经过战斗中保护过的路口，让弗利特试着给尤琳留一条平安抵达的消息。这个改编留言接到下一段的重逢。 |
+| 一之四 · 米斯利重逢 | 接 [M04](#m04) · 胜利演出中的独立地点卡 | 标明地点已到米斯利，用原创插画或静帧、环境声和中文对白表现重逢。先留一段不用出击的日常，再让尤琳谈起失去家人，弗利特说自己也不知道该怎么继续生活。分开前约好事情结束后再见。米斯利只需人物场面，使用媒体轨呈现，当前载入的法丁只是承载演出的战斗场景。 |
+| 一之五 · 安巴特前夜 | [M05](#m05) · 战前演出、要塞外部攻坚 | 用出击准备交代尤琳已被卷入战事。弗利特只知道通讯断了，玩家先从一个短镜头看见她被迫登上机体。回到弗利特视角进攻安巴特，先拍过一遍甲板中央的对峙点，供后面的两次重逢使用。 |
+| 一之六 · 迟来的重逢 | [M05](#m05) · 战斗中段演出 | 迪希尔在对峙点放出尤琳驾驶的机体。玩家先从呼叫认出她，镜头再切到两机相对。她在干预攻击后遭到致命伤。先留一段只剩通信的时间，让尤琳说自己的选择，再用同一机位里的空位表现失去。恢复控制后，目标明确改成击退迪希尔，避免玩家被引导攻击尤琳。 |
+| 一之七 · 要塞深处的真相 | [M05](#m05) · 战斗尾段、结算演出 | 在同一张甲板收尾。内部攻坚和敌人的来历通过通信与原创画面交代。结算镜头回到一之五看过的对峙点。弗利特再次打开两人的通话频道，等不到回答。这次失去在终章阻止他发射导弹时再回收。 |
 
-**制作规则。** 每关从进场到结算只使用一张地图。所有必经目标、出生点和撤退路径由连续可走、可落地的实体地面连接。M17 使用 PSP 终章的 `b1801sky.xc` 作为 EXA-DB 代理背景。M18 使用 `b2203sky.xc` 和原版要塞景物。两关各自使用一个连续平面，阶段转换通过目标、敌人和演出来表现。
+**中文对白样稿**　诺拉的弗利特可以先说：「抓紧了。等我们出去，你再告诉我你的名字。」米斯利的尤琳可以说：「下次见面的时候，我们能坐下来把话说完吗？」安巴特只留一句短回应，例如：「这次，换我帮你。」对白为本项目新写，进配音前按最终分镜调整。
 
-**当前状态。** 2026 年 12 月 19 日的本机 OB 日志记录了 `age.flit.ch01` 载入 NORA 并通关。诺拉撤离转场属于本次设计。其余 18 张地图已有本机 Blender 工程，对应的 PSP 高清版 OB 场景与故事关卡仍待实现和验证。
+## 二、AGE-2 · 阿瑟姆与泽哈特
 
-- **Player rhythm** — State the goal at entry, make pressure changes readable, and give each stage an unambiguous end condition. Vary route defense, escort, interception, timed recovery, duels and set pieces. The initial playtest target is 3–5 active minutes for ordinary missions and 5–7 for signature fights.
+前半段要让玩家真的和泽哈特合作过。两个人修机体时可以为走哪条路线争起来，实战中却知道该什么时候把侧翼交给对方。阿瑟姆遭遇的是好友隐瞒身份带来的背叛感，泽哈特也确实有过舍不得结束的学生生活。达乌涅斯只让两人重新合作一次，真正的告别留在终章。 [电视版第 17 话](https://www.mbs.jp/age/sp/archive/17.shtml) · [第 18 话](https://www.mbs.jp/age/sp/archive/18.shtml) · [第 26 话](https://www.mbs.jp/age/sp/archive/26.shtml) · [第 27 话](https://www.mbs.jp/age/sp/archive/27.shtml)
 
-## 2. First playable slice and rollout
+| 剧情段 | 地图与形式 | 故事与演出 |
+| --- | --- | --- |
+| 二之一 · 马厩里的高达 | [M06](#m06) · 农场防卫 | 阿瑟姆驾驶家里藏着的 AGE-1 守住农场。胜利后保持片刻安静，留给他看一眼自己保护下来的地方，再用地点卡进到学校生活。 |
+| 二之二 · 把左边交给我 | [M06](#m06) · 社团日常和短机体练习 | 维修、比赛准备与罗玛丽用短对白和原创静帧交代。另拆一段简短的并肩练习，复用托尔迪亚地形作改编训练区。玩家压住正面，泽哈特掩护左侧并给出固定呼叫。通过一次实打实的配合，让观众记住二人的默契。 |
+| 二之三 · 毕业日的背叛 | [M06](#m06) · 再访托尔迪亚、独立交战段 | 用原创画面交代毕业式和泽哈特的劝阻。实战复用刚才练习的地形和机位，阿瑟姆习惯性地寻找左翼队友，等来的却是来自敌阵的同一个声音。先短停让他认出好友，再还控制进行短交战与脱离。泽哈特按剧情退场，胜利条件写为稳住防线。 |
+| 二之四 · 追赶他的速度 | [M07](#m07) · 大圆环防卫 | AGE-2 出击，阿瑟姆一心想向泽哈特证明自己。伍尔夫在战斗中先护住阿瑟姆漏掉的侧翼，再把一块防区交给他。让阿瑟姆通过实际守住一个位置，找到自己在队伍里的价值。 |
+| 二之五 · 伍尔夫留下的位置 | [M08](#m08) · 诺特拉姆外线 | 伍尔夫在前半段照常提醒阿瑟姆别脱离队形。危机中他掩护阿瑟姆并牺牲。沿用开场编队机位，让他的机位在下一次编队时空着。随后让阿瑟姆主动回身保护队友，以行动接过伍尔夫教给他的责任。 |
+| 二之六 · 再一次并肩 | [M09](#m09) · 达乌涅斯限时突入 | 两人原本仍在敌对，发现要塞坠落会波及其他人后同行。重新用二之二的左右站位与简短报位表现他们还记得对方怎么打。战斗目标从交锋切换为清路、突入反应炉区和撤离。 |
+| 二之七 · 还没说完的话 | [M09](#m09) · 胜利演出 | 让两机在撤离后分开，互相确认还活着。阿瑟姆仍想问当年哪些话是真的，泽哈特选择先走。镜头停在两台机体原先并肩的位置，为 EXA-DB 的相遇和拉·格拉米斯的告别留钩子。 |
 
-| Order | Mission | Build before polishing | Pass question |
-|---|---|---|---|
-| 1 | **M01 Nora: Burning Base** | Use the deployed NORA map and existing opening battle. Add the evacuation transition after results. | Does the existing battle still clear and retry normally? Does the new transition lead into M04 even when both Flit side missions are skipped? |
-| 2 | **M14 Second Moon: Evacuation** | New outer concourse, service lane and protected hold bay. Prototype the escort with no high-detail interiors. | Can the player leave to intercept and return on foot? Can the ally recover from obstruction without trapping the campaign? |
-| 3 | **M17 EXA-DB: one flat arena** | Reuse the PSP finale space sky as atmosphere only; implement one uninterrupted level floor. | Can a ground-first duel and Sid phase trigger work without terrain gimmicks, and can the player see the outer boundary against the sky? |
-| 4 | **M18 La Gramis: Final Deck** | One exterior deck and three gameplay phases, without changing the collision space. | Does every phase keep a valid respawn and refuge route, and does retry restore the right phase? |
+**中文对白样稿**　社团练习中，泽哈特说：「左边交给我，你照平时那样冲。」毕业日，阿瑟姆认出声音后可以问：「你第一次对我说这句话的时候，就已经知道会有今天吗？」达乌涅斯只重复一句报位，留出沉默给两人继续冲进去。
 
-Relative layout sketches—not target units or measured geometry:
+## 三、AGE-3 · 奇奥与歌姬号的队友
 
-    M01  START ─ street fork ─ crossing ─ exit      M14  BREACH ─ concourse ═ bays ─ exit
-                 └── western service loop ──┘                    └── safe return lane ───┘
-    M17  START ── single plane ── retreat           M18  ENTRY ─ one plane ─ rescue
-                   └── all goals on this floor ──┘                └── phase cues only ───┘
+先让莎娜露亚、塞里克和娜托拉分别做一次奇奥能记住的事，再写他们如何面对死亡。莎娜露亚教奇奥保护身边的人，塞里克教他撤退时回头看队形，娜托拉承担把整队人带回来的责任。温蒂给出舰上的日常视角。第二月球则让奇奥看见敌阵之外的人。 [电视版第 31 话](https://www.mbs.jp/age/sp/archive/31.shtml) · [第 32 话](https://www.mbs.jp/age/sp/select/32.shtml) · [第 36 话](https://www.mbs.jp/age/sp/archive/36.shtml) · [第 38 话](https://www.mbs.jp/age/sp/archive/38.shtml) · [第 39 话](https://www.mbs.jp/age/sp/archive/39.shtml)
 
-Use M01 as the existing target reference. Validate the new Nora transition, then prototype M14, M17 and M18. Build the remaining main missions in era order and schedule the optional stages last. Reuse tested objective templates where possible and keep the ground routes readable.
+| 剧情段 | 地图与形式 | 故事与演出 |
+| --- | --- | --- |
+| 三之一 · 老爷爷的高达 | [M10](#m10) · 奥利巴诺兹首次出击 | 奇奥先跟随爷爷的判断操作 AGE-3，任务从城市里保护一个撤离点开始。结尾从同一条街远望，看到队友替他守住了另外的出口。 |
+| 三之二 · 歌姬号点名 | [M10](#m10) · 战后媒体演出 | 用返舰后的简短点名建立关系。莎娜露亚和他复盘一次冲动追击，塞里克逐个确认返航，娜托拉等最后一声回复才松一口气。给温蒂一段正常的舰上对话，让奇奥也能聊出击以外的事。 |
+| 三之三 · 沙尘里还有人 | [M11](#m11) · 幻影三人组伏击 | 沙尘使敌我分散。塞里克通过通信报出安全方向，莎娜露亚在奇奥脱离队形前把他叫回来。玩家跟着队友的报位清理侧翼，再用 AGE-3 要塞型稳住交叉火力。打完继续用同一套点名确认队友都在。 |
+| 三之四 · 追上莎娜露亚 | [M12](#m12) · 林谷追击、途中演出 | 莎娜露亚的间谍身份暴露。奇奥追上她，听她说起家人的处境，同时仍想带她回去。她随后为保护奇奥而牺牲。给玩家的实际任务是抵达会合点、挡住追兵。牺牲由剧情触发，胜负条件保持清楚。 |
+| 三之五 · 回到防线 | [M12](#m12) · 同图基地防卫 | 由娜托拉重新点名，莎娜露亚的位置没有应答。玩家回到刚才走过的谷地，从守住防线和护送幸存者中收尾。保留一点停顿让队友彼此确认下一步，而后再恢复战斗音乐。 |
+| 三之六 · 海盗与失散的父亲 | [M13](#m13) · 萨尔加索遭遇、舰队转场 | 比西迪安出现，先演阵营不明时的警戒，再由联络辨认阿瑟姆。让奇奥开始区分爷爷和父亲面对战争的方式。过场标明舰队继续航行，以舰桥通信和独立媒体镜头交代后续拦截与奇奥被俘。 |
+| 三之七 · 给露送药 | [M14](#m14) · 多次来访的媒体演出、撤离战 | 用同一个窗边构图演三次来访。第一次陌生又拘谨，第二次奇奥带来药并和露、迪恩聊地球，第三次，露已没能等到奇奥再来。沿用前两次的机位，只让迪恩站在窗边，接过他们上次没说完的话。把奇奥为什么愿意用高达情报换药交代清楚，再让阿瑟姆接应、玩家走撤离路线。 |
+| 三之八 · 我还会记得他们 | [M15](#m15) · 第二月球外侧突围 | 伊泽尔坎特驾驶雷吉尔斯截住奇奥，双方谈到火星居民和他的计划。玩家的目标是护住撤离窗口、摆脱追击。收尾给奇奥一段返回歌姬号后的交谈，为下一篇驾驶 AGE-FX 时的决定铺垫。 |
 
-## 3. Shared production rules
+**中文对白样稿**　塞里克点名时可以说：「别只报击坠数。转身看一眼，跟你一起出击的人都回来了吗？」奇奥给露送药时可以说：「等你好一点，我再把地球上的海讲给你听。」在终盘遇见迪恩时，奇奥先叫的是他的名字，等他回应后才问为什么还要战斗。
 
-### Layout and play
+## 四、AGE-FX · 三代人的终战
 
-1. **One stage = one persistent map.** A phase may alter objectives, cues, spawns or props, but never uses another scene. Every mandatory goal and respawn connects via continuous, visible collision. Jumps and boost can save time, never act as required bridges. Usual aerial combat is fine; grounded approach, recovery and landing must remain viable.
-2. **Ground style per environment.** Streets need ramps/curbs; enclosed halls need camera escapes; space structures get plausible exterior decks; rock fields get visually continuous rock floors. All voids and floating scenery remain beyond the visible play boundary. Decorative horizon art is not a collision floor.
-3. **Make movement legible.** Provide at least one retreat route and readable approach when practical; place mandatory triggers outside occluded corners. Put landmarks high enough for orientation but do not let foreground FX hide the ground. Communicate danger by shape and motion as well as colour.
-4. **Mission logic.** Each stage must cover entry, objective changes, victory, failure and retry. Test early defeat/kill, duplicated triggers, blocked escort, respawn, phase failure and checkpoint rollback. Clear prior FX and timers on reload. Check whether both ground approaches still work with the camera, enemies and mission presentation enabled.
-5. **Source fidelity.** Track PSP-observed, TV-observed, interpreted and new-ground geometry separately. Inferred backfaces, textures, measurements and terrain conversions are not canon. Preserve silhouettes and ground readability; add meaningful detail, not an indiscriminate texture sharpen or polygon count increase.
+奇奥在露娜基地第一次把自己的想法用在战场上。EXA-DB 用泽哈特和阿瑟姆的短暂合作预告他们的分别。拉·格拉米斯分成三个可独立重试的交战段，随后用 AGE-FX 和撤离者收尾。歌姬号、安巴特和托尔迪亚的声音或构图在终战有各自的回响。 [电视版第 40 话](https://www.mbs.jp/age/sp/archive/40.shtml) · [第 45 话](https://www.mbs.jp/age/sp/archive/45.shtml) · [第 47 话](https://www.mbs.jp/age/sp/select/47.shtml) · [第 48 话](https://www.mbs.jp/age/sp/select/48.shtml) · [第 49 话](https://www.mbs.jp/age/sp/select/49.shtml)
 
-### Asset and acceptance contract
+| 剧情段 | 地图与形式 | 故事与演出 |
+| --- | --- | --- |
+| 四之一 · AGE-FX 首战 | [M16](#m16) · 露娜基地夺回 | 出击前让弗利特、阿瑟姆、奇奥分别说出此刻的判断。奇奥驾驶 AGE-FX 降到月面后，先协助队友撤离，再压制阻断道路的敌机。可用短表演表现解除武装，交战目标仍按地面路线、护送和清除威胁验收。 |
+| 四之二 · 老友又在左边 | [M17](#m17) · EXA-DB 插叙 | 泽哈特驾驶雷吉尔斯先对上希德，黑猎犬随后切入。用托尔迪亚练习时的侧翼构图表现两人最后一次并肩。可由阿瑟姆承担短战斗视角，或者整段交给导演演出。两人各自离开后，叙事回到奇奥。 |
+| 四之三 · 几个名字没回来 | [M18](#m18) · 第一段，迪恩与塞里克 | 奇奥认出迪恩，尝试让对方停手。之后通过通信和切镜交代迪恩的死亡。另开一个安静的通信段表现受困的塞里克、娜托拉下令开火的犹豫和塞里克的托付。复用三之二的点名节奏，这次只剩其他队友的回应。让两场失去之间留出可辨认的停顿和转场。 |
+| 四之四 · 最后一次称呼 | [M18](#m18) · 第二段，旧友决战 | 主炮再发射，歌姬号的人员撤离与舰体损失用远景和通信表现。短暂转到阿瑟姆，对手是泽哈特。结算时回放两人学生时代合用过的机位，先让泽哈特听见旧友用过去的方式叫他，再让对话停在二之七没能说完的问题上。 |
+| 四之五 · 阻止发射 | [M18](#m18) · 第三段，AGE-FX 最终战 | 视角回到奇奥。击退泽拉与希德带来的威胁后，流程切到撤离，随后用演出表现奇奥阻止弗利特发射导弹。弗利特听见尤琳和昔日同伴的记忆，呼应安巴特那个无人回应的频道。最终由弗利特主动转向救援，奇奥完成保护撤离者的行动。 |
+| 四之六 · 这一次有人回来 | 接 [M18](#m18) · 最终胜利演出 | 用舰桥通信对照山谷里没能收到回应的点名。确认撤离者到了安全位置后，把镜头交给 AGE-FX 与另外两代高达的远景，再以多年后的尾声交代战争留下的人与记忆。结束后进入最终结算。 |
 
-| Gate | Required evidence |
-|---|---|
-| Source lock | TV episode, exact PSP archive and mission IDs, recognizable form and observability. Scope of inferred/new material marked. |
-| Greybox | Connected set of mandatory walkable routes, edge/landing tests, agreed unit and camera calibration, collision overlay. Art shapes and collision are separately delivered. |
-| Native project | Editable Blender source, separate textures with relative paths, verified UVs, purposeful topology, distinct art/collision/bounds/FX/markers, moved-folder texture reopen. |
-| Neutral interchange | Visual + collision GLB, stable origin and named starts/respawns/objectives, coordinate conversion documented once, GLB round trip preserving landmark and collision positions. Exact format, limits and import route in the target are not implied. |
-| Runtime | Authorized OVERBOOST workflow only. Actual stage load, control, progression, retry, collision/contact and camera proof. Development goal is stable 60 Hz simulation and predictable presentation, with lower/higher refresh checks where supported. Report measured frame timing, do not infer it from assets or screenshots. |
-| Shipping | Independent original-vs-adapted review and 360° coverage from reachable viewpoints. No missing/magenta textures, no new invisible mandatory ground. If the authorized target gate is missing, label ENGINE_NEUTRAL / NOT_TARGET_TESTED. |
+**中文对白样稿**　终战中，奇奥可以说：「如果我现在放手，他们也会变成另一个人等不到的那声回答。爷爷，先把他们带出去。」尤琳的回忆只回应两人在米斯利未说完的话，最后的决定留给弗利特自己。
 
-The historical review plates are Blender renders of static PSP terrain, original textures and available sky assets. Use the current local Blender project for layout review. Use OB runtime tests for actual collision, mission progression and retry.
+## 五、支线在主线里的位置
 
-## 4. Campaign index
-| Stage | Battlefield | Source | Local Blender folder | Production |
-|---|---|---|---|
-| [M01](#m01) | 諾拉・燃燒基地 | b0101 · TV 1–3 | `M01-Nora` | OB battle confirmed / transition planned |
-| [M04](#m04) | 法丁・阿爾塔魯卡市街 | b0203 · TV 6–8 | `M04-Altarca` | Flit / medium |
-| [M05](#m05) | 安巴特・要塞外部甲板 | b0501 · TV 13–15 | `M05-Ambat` | Flit / high |
-| [M06](#m06) | 托爾迪亞・明日野家馬廄 | b0602 · TV 16 | `M06-Tordia` | Asemu / medium |
-| [M07](#m07) | 大圓環・外側防衛線 | b8301 · TV 19–22 | `M07-Big-Ring` | Asemu / high |
-| [M08](#m08) | 諾特拉姆・殖民地外圍 | b8302 · TV 26–27 | `M08-Notram` | Asemu / high |
-| [M09](#m09) | 達烏涅斯・反應爐區 | b1001 · TV 27 | `M09-Downes` | Asemu / high |
-| [M10](#m10) | 奧利巴諾茲・市街 | b1301 · TV 29–30 | `M10-Olivernotes` | Kio / medium |
-| [M11](#m11) | 沙漠・Phantom Three 伏擊 | b1501 · TV 31 | `M11-Desert-Ambush` | Kio / medium |
-| [M12](#m12) | 失落羅蘭・基地防衛 | b8501 · TV 32–33 | `M12-Lost-Loulan` | Kio / medium-high |
-| [M13](#m13) | 薩爾加索・比西迪安遭遇 | b1601 · TV 34 | `M13-Sargasso` | Kio / high |
-| [M14](#m14) | 第二月球・奇奧撤離 | b1202 · TV 37–39 | `M14-Second-Moon` | Slice 2 / high |
-| [M15](#m15) | 第二月球外圍・Legilis 追擊 | b1201 · TV 39 | `M15-Second-Moon-Exterior` | Kio / high |
-| [M16](#m16) | 露娜基地・月面奪回 | b8401 · TV 40–43 | `M16-Luna-Base` | Three Generations / high |
-| [M17](#m17) | EXA-DB・宇宙＋平面 | b1801sky proxy · TV 44–45 | `M17-EXA-DB-Proxy` | Slice 3 / flat arena |
-| [M18](#m18) | 拉・格拉米斯・終局甲板 | b2203 · TV 46–49 | `M18-La-Gramis` | Slice 4 / high |
-| [S01](#s01) | 諾拉・黑色 Zedas 來襲 | b0104 · TV 3 | `S01-Nora-Zedas` | Optional / high |
-| [S02](#s02) | 法丁・地下居民區 | b8101 · TV 6 | `S02-Fardain-Underground` | Optional / medium |
-| [S03](#s03) | 索隆調查・工廠園區 | b0803 · TV 23 | `S03-Galvardia-Factory` | Optional / medium |
+| 支线 | 出现位置 | 演出目标 |
+| --- | --- | --- |
+| [S01](#s01) · 诺拉外侧 | 一之二结束后 | 把主线里短暂提到的黑色机体遭遇扩成一场决斗。弗利特还要保护刚刚遇见的尤琳，任务以脱离为目标。 |
+| [S02](#s02) · 法丁地下居民区 | 一之三前 | 从伊瓦克一家切入，先看到居民如何生活，再带他们穿过清理出来的路线。回到主线时照常用简报介绍两派冲突。 |
+| [S03](#s03) · 加尔巴迪亚工厂 | 二之四后 | 用 PSP 工厂图表现索隆调查。让阿瑟姆处理伍尔夫交给他的独立侦察任务，训练他自己下判断。后续主线简报也会提供核心情报。 |
 
-## 5. Main mission design sheets
+## 六、EXVS2-POC 导演模式落地
+
+- **人物对白**　驾驶舱内外的关系戏优先用原创中文对白、人物名字幕、原创新画面和环境音。需要换到米斯利、学校或舰桥时，先给地点卡，再走图片或短片轨。缺少人物模型时用构图、声音和物件表达，机体镜头负责交代站位与动作。
+- **战前**　开场倒计时前播介绍关系的镜头。先给地标和人物看向的位置，再切到两机并排或对峙。镜头回到玩法视角后再交给玩家。`battle.intro` 内的独立演出以恢复战斗为结尾，然后开始倒计时。
+- **战中**　在到达区域、阶段完成或指定事件上触发一次短演出。用 `cutscene.play` 的独立时间轴暂停战斗计时、收起战斗界面，安排机体、镜头、中文语音与字幕。动作完成后恢复机位和输入，并明确显示下一目标。结局、阶段和任务条件由触发器处理。
+- **结算前**　当关系戏需要停留，例如撤离、告别和最后的救援确认，在 `battle.decided` 上播放收束演出，再进入结果画面。诺拉撤离和米斯利重逢分别放在 M01 与 M04 的结算演出里。阵亡后的远景回看也放在对应段落的结算时。
+- **同图复用**　跨章节重新进入同一地图时，可改变机体、阵营、开场位置、目标路线和镜头。每次进入保持一张活动地图。用同一可辨认的机位做前后对照，避免观众只看到相同布景。宇宙图仍留有连续可落地的战斗平面。
+- **失败与重看**　重要演出安排在稳定的阶段边界。重试从约定的战斗段开始，老玩家可按已看规则跳过演出。逐段确认跳过、战败或离场会回收镜头、输入锁、声道、黑幕和演出专用机体。固定牺牲和结局由剧情处理，任务说明给出玩家真正可完成的目标。
+
+| 优先验收的演出 | 分镜与声音 | 进入下一状态 |
+| --- | --- | --- |
+| 尤琳初见 → 安巴特牺牲 | 诺拉街口远景切驾驶舱通话；米斯利用环境声和约定；安巴特切两机对望，再给尤琳一句话和空机位。 | 诺拉战照常结算。安巴特在演出完毕后恢复操作，明确改为应战迪希尔。 |
+| 泽哈特并肩 → 身份揭穿 | 同一机位先让泽哈特守在阿瑟姆左边，再把同一声音剪到敌军。最后以第一次训练的站位复现达乌涅斯合作。 | 毕业日打完短交战后按剧情脱离；达乌涅斯交战中段改为限时共同突入。 |
+| 歌姬号点名 → 队友牺牲 | 先建立返航点名常态。失落罗兰用空出的频道回收莎娜露亚；拉·格拉米斯让娜托拉和塞里克的通信完整播完。 | 前一目标完成后触发牺牲演出。回到玩法时只显示能执行的防守或撤离目标。 |
+| AGE-FX 请求停火 | 终战回落到稳定机位，先给奇奥的呼叫，再以声音与短回忆承接尤琳。弗利特停止发射后，切到撤离远景。 | 最终战的可玩部分以保护撤离者收尾。结算演出确认人员离开，进入多年后尾声。 |
+
+**现有能力的落点**　用 `camera.shot` 与 `camera.path` 拍机体和地标，`actor.place` 与 `actor.perform` 安排可用机体动作，`caption.show` 与语音通道表现对白，`sound.mix` 与淡入淡出控制戏剧停顿，`media.image` 与 `media.movie` 表现镜头内无法搭建的地点。分镜在实际载入的场景和已部署的机体上验证。过场专用机体不参与战斗计数。尚未就绪的角色模型、机体动作或语音先使用分镜草图和字幕。
+
+## 七、地图目录与复用方式
+
+| 地图 | 本机 Blender 目录 | 使用安排 |
+| --- | --- | --- |
+| [M01](#m01) · 诺拉燃烧基地 | `M01-Nora` | 一之一到一之二。地面首战与撤离通话共用街口构图。 |
+| [M04](#m04) · 法丁市街 | `M04-Altarca` | 一之三市街战及其结算。一之四在结算用媒体切到米斯利。 |
+| [M05](#m05) · 安巴特要塞外部 | `M05-Ambat` | 一之五到一之七。甲板同一对峙点先用于进攻，再用于相认、牺牲和空镜。 |
+| [M06](#m06) · 托尔迪亚农场 | `M06-Tordia` | 二之一到二之三。农场首战、训练和毕业日交锋分别布置。社团活动与毕业式用媒体呈现。 |
+| [M07](#m07) · 大圆环外侧 | `M07-Big-Ring` | 二之四。新机出击与第一次完成伍尔夫交付的分区防守。 |
+| [M08](#m08) · 诺特拉姆外围 | `M08-Notram` | 二之五。原编队、失去队友后的重组使用同一外线。 |
+| [M09](#m09) · 达乌涅斯反应炉区 | `M09-Downes` | 二之六到二之七。相争、合作、撤离分开，告别留在同图结算。 |
+| [M10](#m10) · 奥利巴诺兹市街 | `M10-Olivernotes` | 三之一到三之二。市街首次出击，返舰点名通过结算媒体表现。 |
+| [M11](#m11) · 沙漠 | `M11-Desert-Ambush` | 三之三。前后两种战线让队友的报位与救援发挥作用。 |
+| [M12](#m12) · 失落罗兰 | `M12-Lost-Loulan` | 三之四与三之五。前一段追上莎娜露亚，后一段从谷地回到备用防线。 |
+| [M13](#m13) · 萨尔加索 | `M13-Sargasso` | 三之六。海盗遭遇与父子关系启程，后续被俘用带地点交代的舰队演出。 |
+| [M14](#m14) · 第二月球城区 | `M14-Second-Moon` | 三之七。三次探视共用窗边构图，撤离改用城区通道和掩体。 |
+| [M15](#m15) · 第二月球外侧 | `M15-Second-Moon-Exterior` | 三之八。外侧追击、双方对话和撤离窗口，衔接到 AGE-FX。 |
+| [M16](#m16) · 露娜基地月面 | `M16-Luna-Base` | 四之一。AGE-FX 首战与保持救援路线。 |
+| [M17](#m17) · EXA-DB 代理场景 | `M17-EXA-DB-Proxy` | 四之二。借 PSP 终章天空和连续平面表现希德遭遇与老友并肩。 |
+| [M18](#m18) · 拉·格拉米斯 | `M18-La-Gramis` | 四之三到四之六。三个交战段复用同一平面，分别呈现战友、旧友和三世代。 |
+| [S01](#s01) · 诺拉外侧 | `S01-Nora-Zedas` | 诺拉撤离期间的可选短决斗。 |
+| [S02](#s02) · 法丁地下居民区 | `S02-Fardain-Underground` | 法丁地上战斗前的居民护送。 |
+| [S03](#s03) · 加尔巴迪亚工厂 | `S03-Galvardia-Factory` | 索隆调查的地形改编，接在大圆环后。 |
+
+### 地图制作与验收备注
+
+各图独立验收可走地面、边界碰撞、出生与重生点、镜头遮挡、胜负与重试。原 PSP 画面用来锁定来源与地标，新增甲板、地面、事件和走位作为本项目设计记录。场景交付应保留可编辑源文件、相对贴图路径及单独的碰撞、演出和出生点数据。原版资源、景深参考及地图制作记录留在本机素材目录。实际载入、控制、碰撞和帧时间按 OB 游戏内结果记录。
 
 <a id="m01"></a>
 
-### M01 · Nora — Burning Base / 諾拉・燃燒基地
-
-- **Source** — [MBS TV episode 01](https://www.mbs.jp/age/sp/archive/01.shtml); original PSP archive **b0101.xc**; registered mission(s): 101 救世主ガンダム.
-- **Build** — Keep the deployed `age.flit.ch01` battle on NORA. Add the evacuation transition after results.
-- **Ground and landmark** — Keep the scorched paving, orange skyline and the registered OB arena. The bent overpass serves as a navigation landmark.
-- **Mission flow** — Keep the existing UE battle and its victory condition. After clear, convey Bruzar separating the colony core, the Diva supporting the evacuation, and Flit helping Yurin escape. Advance from the transition to M04 with S01 available from the story menu.
-- **Detail to design** — Use radio, captions and the existing Nora scene as needed. Establish the core separation and the escape clearly enough for a player who skips S01.
-- **Acceptance** — Check M01 clear and retry after adding the transition. Check the M04 handoff with S01 completed and skipped.
+- **M01 `b0101`**　复用已部署的诺拉街区、边界和光照。新增撤离收束段时回测原战斗胜负、重试和结算。
 
 <a id="m04"></a>
 
-### M04 · Fardain — Altarca Streets / 法丁・阿爾塔魯卡市街
-
-- **Source** — [MBS TV episode 06](https://www.mbs.jp/age/sp/archive/06.shtml); original PSP archive **b0203.xc**; registered mission(s): 204 ザラムとエウバの抗争, 206 アルタルカ市街地の攻防.
-- **Build** — Flit / medium.
-- **Ground and landmark** — Use the street walls, corners and square. Decorative props must not prevent access.
-- **Mission flow** — Establish Iwark and Lilia in the opening as the local factions clash. Protect civilians, take the junction after UE intervenes, then use the Titus push to close at the far exit. Restart on the safe side of the junction.
-- **Detail to design** — Place a short recovery route behind a corner. Torn awnings can point toward the square, not overlap lock-on silhouettes.
-- **Acceptance** — Test curb collision, both ground approaches and the Titus event after retry.
+- **M04 `b0203`**　保留路口、街墙和广场。检查台阶、撤离线路、泰坦型事件及重试。
 
 <a id="m05"></a>
 
-### M05 · Ambat — Exterior Stronghold Deck / 安巴特・要塞外部甲板
-
-- **Source** — [MBS TV episode 13](https://www.mbs.jp/age/sp/archive/13.shtml); original PSP archive **b0501.xc**; registered mission(s): 303 フォトンブラスターを撃て！, 304 望まぬ戦い, 305 アンバット突入作戦.
-- **Build** — Flit / high.
-- **Ground and landmark** — Preserve the outer Ambat silhouette, but author a clearly separate working deck with solid edges. The interior is not a second map.
-- **Mission flow** — Repel first pressure → Diva's opening attack → Yurin/Decil finale on the same deck. Command-room revelation is a cutscene.
-- **Detail to design** — Break long lanes with maintenance blocks; keep diagonal exits on the deck and safe spots on both sides.
-- **Acceptance** — Walk both long edges; verify visible/collision agreement and that spawns never appear in the backdrop.
+- **M05 `b0501`**　保留安巴特外形。在连续甲板上安排两次对峙和退场落点。要塞内部用通信与画面交代。
 
 <a id="m06"></a>
 
-### M06 · Tordia — Asuno Farm / 托爾迪亞・明日野家馬廄
-
-- **Source** — [MBS TV episode 16](https://www.mbs.jp/age/sp/archive/16.shtml); original PSP archive **b0602.xc**; registered mission(s): 501 馬小屋のガンダム, 506 引き裂かれる絆.
-- **Build** — Asemu / medium.
-- **Ground and landmark** — Keep open relief, low ridges and the farm approach; label any added building geometry as inferred.
-- **Mission flow** — Start outside the barn → protect the farm from Dorado → recover access to the second route. Decorative fence damage does not fail the mission.
-- **Detail to design** — Use a shallow swale as a covered flank and the road as a direct return. Clearly distinguish cover fences from decoration.
-- **Acceptance** — Reach both fronts without boost, recover camera after a fence turn, and retake a checkpoint during the second attack.
+- **M06 `b0602`**　保留低坡、马厩及农场道路。核对训练与毕业段的同一机位。校舍与毕业场面用原创媒体。
 
 <a id="m07"></a>
 
-### M07 · Big Ring — Outer Defense / 大圓環・外側防衛線
-
-- **Source** — [MBS TV episode 19](https://www.mbs.jp/age/sp/archive/19.shtml); original PSP archive **b8301.xc**; registered mission(s): 606 ビッグリング防衛戦, 705 スーパーパイロット.
-- **Build** — Asemu / high.
-- **Ground and landmark** — Retain the ring silhouette, build a continuous transfer deck around the near segment, and keep distant geometry outside collision.
-- **Mission flow** — Protect the supply end → recover a defense node → repel the elite attack. AGE-2 maiden flight is an intro beat.
-- **Detail to design** — Use a unique rim landmark and a gently climbing side branch; give the far node a distinct pulse pattern and icon.
-- **Acceptance** — Walk both directions, sight reacquisition after knockback, and no rivals clipped into ring scenery.
+- **M07 `b8301`**　保留大圆环轮廓，在可玩外段补连续甲板。确保撤退与支援线路能落地通过。
 
 <a id="m08"></a>
 
-### M08 · Notram — Colony Perimeter / 諾特拉姆・殖民地外圍
-
-- **Source** — [MBS TV episode 26](https://www.mbs.jp/age/sp/archive/26.shtml); original PSP archive **b8302.xc**; registered mission(s): 704 ノートラム防衛戦.
-- **Build** — Asemu / high.
-- **Ground and landmark** — Preserve colony curvature and the fleet/planet skyline. Build the battle on a colony repair landing, not the backdrop shell.
-- **Mission flow** — Defend approach nodes → stop breakthrough → regroup after Woolf's event → renewed hold. Solon intelligence is included in the briefing for players who skipped S03.
-- **Detail to design** — Stagger cover around objective nodes; give each end a distinct structural landmark.
-- **Acceptance** — Reach nodes from a retreat route, and verify the Woolf event never freezes mission timers or respawns.
+- **M08 `b8302`**　保留殖民地和地球远景，适配近处防御平台。重组防线时核对三机站位、近景和远景。
 
 <a id="m09"></a>
 
-### M09 · Downes — Reactor Run / 達烏涅斯・反應爐區
-
-- **Source** — [MBS TV episode 27](https://www.mbs.jp/age/sp/archive/27.shtml); original PSP archive **b1001.xc**; registered mission(s): 709 重力に引き寄せられて.
-- **Build** — Asemu / high.
-- **Ground and landmark** — Use the fortress and reactor silhouette; add an exposed machinery concourse with ramps, not disconnected platforms.
-- **Mission flow** — Carry the Notram battle into Downes. Stage Asemu and Zeheart's temporary cooperation as the fortress falls. Clear the guard sector and reach the reactor before the countdown expires. Restart before any closing mechanism.
-- **Detail to design** — Use a short sheltered bypass off the lit main alarm path; explain why the route is safe with signage and floor markings.
-- **Acceptance** — Start the timer only after control is live; test fail/retry and landing at reactor edges.
+- **M09 `b1001`**　以反应炉地标定位，补连续机械层与缓坡。取得操作权后再开始限时突入，倒计时与重试各自复位。
 
 <a id="m10"></a>
 
-### M10 · Oliver Notes — City and Launch / 奧利巴諾茲・市街
-
-- **Source** — [MBS TV episode 29](https://www.mbs.jp/age/sp/archive/29.shtml); original PSP archive **b1301.xc**; registered mission(s): 801 じいちゃんのガンダム, 802 ディーヴァとアビス隊, 803 シャナルアの教え.
-- **Build** — Kio / medium.
-- **Ground and landmark** — Keep street grid, roofs and skyline. Join launch plaza to the city street; Diva moves as scenery/event, not a new arena.
-- **Mission flow** — Evacuate street → reopen side access → defend Diva until launch. The arrival wave must not freeze when the camera announces the launch.
-- **Detail to design** — Place low street cover; sequence engine and smoke FX so the ground remains visible at the last wave.
-- **Acceptance** — Check route obstruction resets, the final fight remains on the map, and launch FX do not mask rivals.
+- **M10 `b1301`**　保留城区与可辨识街道，核对平民撤离和歌姬号起飞的目标顺序。
 
 <a id="m11"></a>
 
-### M11 · Desert — Phantom Three Ambush / 沙漠・Phantom Three 伏擊
-
-- **Source** — [MBS TV episode 31](https://www.mbs.jp/age/sp/archive/31.shtml); original PSP archive **b1501.xc**; registered mission(s): 804 砂漠の亡霊.
-- **Build** — Kio / medium.
-- **Ground and landmark** — Retain dune forms; shape the central valley as continuous ground with two low flank passes.
-- **Mission flow** — Follow valley → identify flank ambushes → hold the new sightline as Fortress arrives.
-- **Detail to design** — Dune crests conceal approach until a fair signal, never support point-blank pop-in. Use low saddles instead of snagging terrain cuts.
-- **Acceptance** — Traverse both passes, test shallow landings and verify the sand FX do not hide ambush cues.
+- **M11 `b1501`**　利用原版沙地和坡面设计两侧包抄。低能见度下仍应看清友军提示、来路和安全撤退方向。
 
 <a id="m12"></a>
 
-### M12 · Lost Loulan — Base Defense / 失落羅蘭・基地防衛
-
-- **Source** — [MBS TV episode 32](https://www.mbs.jp/age/sp/archive/32.shtml); original PSP archive **b8501.xc**; registered mission(s): 805 裏切り者, 807 ロスト・ロウラン防衛戦.
-- **Build** — Kio / medium-high.
-- **Ground and landmark** — Preserve valley, cascade and basin. Use dry service roads; never require an unverified water crossing.
-- **Mission flow** — Defend entry → recover marked devices via the basin road → stop the final assault. Restore device states together on retry.
-- **Detail to design** — Separate device markers from decoy sparks; use a visible bridge/ramp or dry bypass rather than an invisible water floor.
-- **Acceptance** — Test grounded timer routes and objective access after knockback; verify all markers clear correctly on reset.
+- **M12 `b8501`**　保留溪谷、落差、基地和干燥道路。两个战斗段各自记录出生点、事件和重试起点。
 
 <a id="m13"></a>
 
-### M13 · Sargasso — Bisidian Encounter / 薩爾加索・比西迪安遭遇
-
-- **Source** — [MBS TV episode 34](https://www.mbs.jp/age/sp/archive/34.shtml); original PSP archive **b1601.xc**; registered mission(s): 901 宇宙海賊ビシディアン.
-- **Build** — Kio / high.
-- **Ground and landmark** — Keep the purple debris backdrop; build the fight on a connected rock shelf. Distant floating fragments stay decorative.
-- **Mission flow** — Identify Bisidian → defend the approach → address Vagan arrival in the same arena. Three-sided staging is a design adaptation, not the exact PSP objective.
-- **Detail to design** — Differentiate the stable shelf and floating rocks with surface edges and markings; prevent near debris from filling the screen.
-- **Acceptance** — No mandatory isolated rock; verify fair group targeting after an early opponent defeat.
+- **M13 `b1601`**　保留原版宇宙地标，新增连续可玩甲板。后续被俘通过媒体转场标明时间地点。
 
 <a id="m14"></a>
 
-### M14 · Second Moon — Kio's Evacuation / 第二月球・奇奧撤離
-
-- **Source** — [MBS TV episode 37](https://www.mbs.jp/age/sp/archive/37.shtml); original PSP archive **b1202.xc**; registered mission(s): 906 お宝はキオ・アスノ, 907 セカンドムーン脱出.
-- **Build** — Slice 2 / high.
-- **Ground and landmark** — Do not rely on the broad pale central surface visible in the static render: no independent original ground collider was found. Original city imagery stays behind a new connected concourse, service lane and sheltered hold bay. Do not assume the PSP archive includes the TV residences.
-- **Mission flow** — Open with Kio's experiences among Second Moon's residents. Escort through the breach, hold off pursuers while the route opens, then reach the exit. The Legilis encounter starts in M15.
-- **Detail to design** — Place cover at escort pauses, not over cues. If the ally stalls, recover to the last cleared bay rather than teleporting it into threats.
-- **Acceptance** — Test near/far escort, blocked path, full no-boost traversal and retry after losing the hold.
+- **M14 `b1202`**　城市景物作为环境，撤离走可验证的连续通廊和掩体。单独检查探视镜头、护送暂停点及盟友堵路后恢复。
 
 <a id="m15"></a>
 
-### M15 · Second Moon Exterior — Legilis Pursuit / 第二月球外圍・Legilis 追擊
-
-- **Source** — [MBS TV episode 39](https://www.mbs.jp/age/sp/archive/39.shtml); original PSP archive **b1201.xc**; registered mission(s): 908 ヴェイガンのガンダム.
-- **Build** — Kio / high.
-- **Ground and landmark** — Keep the red planet skyline; design a distinct exterior duel deck separate from M14's concourse.
-- **Mission flow** — Ezelcant intercepts Kio in Legilis. Stage the duel on the broad deck, then hold the exit until the escape opens.
-- **Detail to design** — Two asymmetric, broken low cover lines and one tower orient the camera against the red background.
-- **Acceptance** — Verify attack contrast, fair respawn and victory if the rival falls near the boundary.
+- **M15 `b1201`**　保留火星背景和外侧轮廓，独立设置追击甲板。对峙结束后保持可辨认的撤离方向。
 
 <a id="m16"></a>
 
-### M16 · Luna Base — Lunar Reclamation / 露娜基地・月面奪回
-
-- **Source** — [MBS TV episode 40](https://www.mbs.jp/age/sp/archive/40.shtml); original PSP archive **b8401.xc**; registered mission(s): 1001 ルナベース奪還作戦.
-- **Build** — Three Generations / high.
-- **Ground and landmark** — Keep the disk-like moon base. Add a physical plain and gentle ramps; the PSP original is not proof of a dedicated moon-floor collider.
-- **Mission flow** — Advance from landing lane → secure outer access → face staged rivals. Ceric's interior beat is a cutscene.
-- **Detail to design** — Use shallow crater rims as optional cover, never as mandatory jumps. Keep dust away from dark unit silhouettes along base shadow.
-- **Acceptance** — Test crest landings, outer wall camera and AI access to both ground approaches.
+- **M16 `b8401`**　保留远处月面基地轮廓。验证新增月面地坪、缓坡及地面通行，浅坑只提供可选掩体。
 
 <a id="m17"></a>
 
-### M17 · EXA-DB / 宇宙平面
-
-- **Source** — [MBS episode 45](https://www.mbs.jp/age/sp/archive/45.shtml) for story; Japanese Cosmic Drive PSP finale sky asset **b1801sky.xc** for this adaptation's atmosphere, not a confirmed TV or PSP EXA-DB map.
-- **Build** — Slice 3, one flat uninterrupted ground polygon with visible floor, side edge and one continuous ground collider specification. No rock island, slopes, separate ledges, asteroid shortcuts or mandatory flight.
-- **Mission flow** — Open with Zeheart in Legilis facing Sid. Bring Dark Hound in when Sid presses the attack and resolve the encounter on the same floor.
-- **Detail to design** — preserve the sky identity. Mild matte floor, edge treatment and phase cues must stay readable. Use the background only as vista; no background collision.
-- **Acceptance** — prove clear starts/respawns on the plane, a visible arena boundary, the whole mission via grounded movement, and proper reinstatement on retry. Prototype measurements are not target scale.
+- **M17 `b1801sky.xc`**　PSP 终章天空是 EXA-DB 的代理景。使用有可见边缘的连续平面，希德和黑猎犬的登场共享此场地。
 
 <a id="m18"></a>
 
-### M18 · La Gramis — Final Deck / 拉・格拉米斯・終局甲板
-
-- **Source** — [MBS TV episode 46](https://www.mbs.jp/age/sp/archive/46.shtml); original PSP archive **b2203.xc**; registered mission(s): 1105 ラ・グラミス最終決戦.
-- **Build** — Slice 4 / high.
-- **Ground and landmark** — reuse the original b2203 space sky and selected original scenic fortress/moon geometry as a non-colliding backdrop. Place a single large level floor beneath the entire fight. No structure, deck step, pit, ramp or mandatory run between platforms.
-- **Mission flow** — Hold the first approach, react to the main-gun warning, then resolve the final enemy and rescue objective. Stage the three-generation epilogue after clear. All combat phases share the same plane and spawn system.
-- **Detail to design** — make the danger zone and safe zone obvious on the floor without blocking movement. Retain La Gramis silhouette via the sky and backdrop rather than new geometry in the playfield.
-- **Acceptance** — test all phases, retry with phase state reset, confirm all objective positions are on the same continuous floor and overdrive/knockback do not push the player into invisible hazards.
-
-## 6. Optional mission design sheets
+- **M18 `b2203.xc` 与 `b2203sky.xc`**　要塞、第二月球和主炮远景与可玩平面分开。三个交战段逐一检查主炮提示、掩护撤离、重生、跳过和结算。
 
 <a id="s01"></a>
 
-### S01 · Nora Exterior — Zedas Duel / 諾拉・黑色 Zedas 來襲
-
-- **Source** — [MBS TV episode 03](https://www.mbs.jp/age/sp/archive/03.shtml); original PSP archive **b0104.xc**; registered mission(s): 103 ゼダス襲来.
-- **Build** — Optional / high.
-- **Ground and landmark** — Keep the damaged colony silhouette in open space. Add one continuous exterior work pad for the duel.
-- **Mission flow** — Make S01 available after M01. Flit faces the black Zedas outside Nora and escapes. The evacuation transition carries the essential events into the main story.
-- **Detail to design** — Use a compact open face with asymmetric maintenance cover and a marked exit pad.
-- **Acceptance** — Grounded win and escape, no dependency on a stat reward or a mandatory unlock.
+- **S01 `b0104`**　保留受损殖民地远景和单一外部作业面，关卡目标为短决斗后脱离。
 
 <a id="s02"></a>
 
-### S02 · Fardain — Underground Residents / 法丁・地下居民區
-
-- **Source** — [MBS TV episode 06](https://www.mbs.jp/age/sp/archive/06.shtml); original PSP archive **b8101.xc**; registered mission(s): 203 立ち向かうイワーク.
-- **Build** — Optional / medium.
-- **Ground and landmark** — Keep ground lanes, conduit silhouettes and enclosed roof. Widen the civilian combat area without reviving the removed Nora bulkhead-corridor design.
-- **Mission flow** — Make S02 available before M04. Clear a safe path, intercept pressure around the bend and defend the civilians as they move. The playable escort adapts the PSP framing.
-- **Detail to design** — Protected alcoves and softened ceilings keep the camera usable. Do not hide enemy starts behind opaque rooms.
-- **Acceptance** — Walk every escort turn and verify checkpoint cannot strand civilians behind a blocked doorway.
+- **S02 `b8101`**　保留地下巷道和导管轮廓。检查拐角镜头、平民停留点及受阻后恢复。
 
 <a id="s03"></a>
 
-### S03 · Solon Investigation — Factory Grounds / 索隆調查・工廠園區
+- **S03 `b0803`**　以加尔巴迪亚工厂演绎索隆调查。保留工厂天际线、平台和两条可验证的地面退路。
 
-- **Source** — [MBS TV episode 23](https://www.mbs.jp/age/sp/archive/23.shtml); original PSP archive **b0803.xc**; registered mission(s): 701 ガルバーディア工場の真実.
-- **Build** — Optional / medium.
-- **Ground and landmark** — Galvardia PSP factory is a terrain reference, not exact TV Technosolon. Preserve terraces, gantries and industrial skyline.
-- **Mission flow** — Make S03 available after M07. Scout the yard, reveal hidden opponents, and extract with the intelligence. Include the necessary information in the main campaign briefing.
-- **Detail to design** — Use two visible ramps and marked machinery gaps. Preserve open ground between gantry rows and do not add a separate inner map.
-- **Acceptance** — Both ramps and retreat points work with factory effects enabled and the TV/PSP source discrepancy stays explicit.
+## 八、制作顺序
 
-## 7. Setup for the next design review
+1. **先接好诺拉**　用目前已有的 M01 做出「初遇尤琳、撤离、进入法丁」的完整样段。先用中文字幕验收叙事，再锁配音和镜头时长。
+2. **每篇先做一组铺垫与回收**　弗利特篇选米斯利与安巴特，阿瑟姆篇选社团并肩与毕业决裂，奇奥篇选首次点名与失落罗兰，终章选塞里克的通信与 AGE-FX 救援。成对验收，保证观众能先认识人物再理解离别。
+3. **再补战斗和同图变体**　先验证复用地图上的新走位、阵营和胜负状态，再串起整篇。保留 M14 的护送、M17 的平面遭遇和 M18 的平面多段战作为重点场地验收。
+4. **最后补支线与完整回看**　用跳过全部支线的顺序通读一次主线。再逐篇验证字幕、对白跳过、重试，以及重复进入同一地图时能否区分前后两次情境。
 
-Start with three decisions that most affect the feel and workload:
+## 九、维护记录
 
-1. **Nora — evacuation transition.** Review the new end-of-battle sequence on the existing NORA map. Confirm the handoff to Fardain for players who skip the optional duel.
-2. **Second Moon — escort behavior.** Decide whether the ally always follows or waits in sheltered bays during interception. Prefer waiting and recoverable regrouping: it makes player choices clearer and reduces path failures.
-3. **EXA-DB and La Gramis.** Reuse the flat floor approach in two distinct arenas. Their backgrounds and encounter flow establish each location.
+- **2026-12-06**　初版确定单张活动地图、连续可落地平面和 PSP 天空代理的范围。
+- **2026-12-19**　移除 M03。撤离故事归入 M01 后段，M04 作为弗利特篇下一场主战，S01 保持可选。计划迁入 Tauri 项目。
+- **人物线修订**　把地图资产数量与篇章、演出和可玩段落数量分开。确立弗利特与尤琳、阿瑟姆与泽哈特、奇奥与歌姬号队友三条人物线，以 AGE-FX 收束。
 
-This plan records design and acceptance work. Implementation and deployment are tracked with their own runtime evidence.
-
-## 8. Decision record
-
-- **2026-12-06 baseline** — Remove M02 and keep the Nora evacuation as a transition. Use a continuous flat floor on each of the two late space arenas. EXA-DB uses the PSP finale sky as a visual proxy, while La Gramis uses its own backdrop and selected fortress scenery.
-- **2026-12-19 revision** — Retire M03 and keep both removed IDs reserved. Move the core separation and escape into the transition after M01. Use M04 as the second playable main mission. Keep S01 optional. This repository document is the maintenance copy of the plan.
-
-## Sources
-
-- [MBS Gundam AGE official TV episode archive](https://www.mbs.jp/age/sp/archive/), linked per stage.
-- [MBS episode 45 scene selection](https://www.mbs.jp/age/sp/select/45.shtml), for Sid and EXA-DB event evidence, not gameplay geometry.
-- [Bandai Namco PSP AGE release](https://www.bandainamcoent.co.jp/corporate/press/release/58/pdf/20120828.pdf), for the two PSP editions and adaptations.
-- [Bandai Namco OVERBOOST official site](https://gundam-vs.jp/extreme/ac2ob/), for the target title; does not establish format support.
-- [Khronos glTF 2.0 specification](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html), for proposed neutral interchange, not target support.
-- Original visual references use the Japanese Cosmic Drive PSP archive. Read the local map README for source IDs and reconstruction notes.
+原作集数与桥段以上方电视版链接为依据。玩法目标、战斗地图复用、分镜和中文对白按本项目改编稿维护。 [《机动战士高达 AGE》电视版剧情目录](https://www.mbs.jp/age/sp/archive/)
