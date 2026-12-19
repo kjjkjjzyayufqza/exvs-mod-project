@@ -43,6 +43,8 @@ import { promptAndMigrateWorkspaceContentIfNeeded } from "@/services/testEditorW
 import type { TestEditorWorkspaceDocument } from "@/services/testEditorWorkspace/types";
 import { LegacyWorkspaceMoveNotice } from "./workspace-layout/LegacyWorkspaceMoveNotice";
 import { CatalogPackToolbarButtons } from "./workspace-layout/CatalogPackToolbarButtons";
+import { WorkspaceBusyBar, WorkspacePaneSkeleton } from "./workspace-loading/WorkspaceLoading";
+import { keepReadyWhileReloading } from "../utils/reloadState";
 import { useConfigStore } from "@/store/configStore";
 
 const CHARACTER_COST_IMPORT_MODAL_DIMENSIONS = {
@@ -137,6 +139,7 @@ export default function CharacterCostView({
   );
   const [subTab, setSubTab] = useState<CharacterCostSubTab>("playable");
   const [panelState, setPanelState] = useState<Record<CharacterCostSubTab, LoadState>>(emptyPanels);
+  const [reloadingTab, setReloadingTab] = useState<CharacterCostSubTab | null>(null);
   const [dirty, setDirty] = useState<Record<CharacterCostSubTab, boolean>>(emptyDirty);
   const [selectedIndexByTab, setSelectedIndexByTab] = useState<Record<CharacterCostSubTab, number>>(emptySelected);
   const [searchTerm, setSearchTerm] = useState("");
@@ -159,6 +162,7 @@ export default function CharacterCostView({
   const getListScrollElement = useCallback(() => listParentRef.current, []);
 
   const loadState = panelState[subTab];
+  const isReloadingPanel = reloadingTab === subTab;
   const selectedIndex = selectedIndexByTab[subTab];
   const hasChanges = dirty[subTab];
   const newRowIndices = newRowIndicesByTab[subTab];
@@ -199,7 +203,11 @@ export default function CharacterCostView({
       }
 
       const { content, filePath, configuredFilePath } = await resolveFilePath(tab);
-      setPanelState((prev) => ({ ...prev, [tab]: { status: "loading" } }));
+      setPanelState((prev) => ({
+        ...prev,
+        [tab]: keepReadyWhileReloading(prev[tab], (ready) => ready.filePath === filePath, { status: "loading" }),
+      }));
+      setReloadingTab(tab);
       try {
         const fileData = await readFile(filePath);
         const table = new CharacterCost(Buffer.from(fileData));
@@ -227,6 +235,8 @@ export default function CharacterCostView({
         setPanelState((prev) => ({ ...prev, [tab]: { status: "error", filePath, message } }));
         setNewRowIndicesByTab((prev) => ({ ...prev, [tab]: new Set() }));
         resetEditorForTab(tab);
+      } finally {
+        setReloadingTab((current) => (current === tab ? null : current));
       }
     },
     [folderPath, resetEditorForTab, resolveFilePath]
@@ -591,14 +601,7 @@ export default function CharacterCostView({
             <TabsTrigger value="boss">{t("boss")}</TabsTrigger>
             <TabsTrigger value="zako">{t("zako")}</TabsTrigger>
           </TabsList>
-          <Card className="h-full flex flex-col border-none shadow-none rounded-none bg-transparent">
-            <CardHeader className="p-0 pb-4">
-              <CardTitle>{t("title")}</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3 p-0">
-              <div className="text-sm text-muted-foreground">{t("loading", { file: COST_FILES[subTab] })}</div>
-            </CardContent>
-          </Card>
+          <WorkspacePaneSkeleton title={t("title")} label={t("loading", { file: COST_FILES[subTab] })} />
         </Tabs>
       </div>
     );
@@ -663,8 +666,9 @@ export default function CharacterCostView({
           <TabsTrigger value="zako">{t("zako")}</TabsTrigger>
         </TabsList>
 
-        <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
-          <Card className="h-full flex flex-col border-none shadow-none rounded-none bg-transparent min-h-0">
+        <div className="relative flex-1 min-h-0 flex flex-col overflow-hidden">
+          <WorkspaceBusyBar isActive={isReloadingPanel} />
+          <Card className="h-full flex flex-col border-none shadow-none rounded-none bg-transparent min-h-0" inert={isReloadingPanel} aria-busy={isReloadingPanel || undefined}>
             <CardHeader className="p-0 pb-4 shrink-0">
               <div className="workspace-pane-header">
                 <div className="workspace-pane-identity">

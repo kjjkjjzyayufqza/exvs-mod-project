@@ -35,6 +35,7 @@ import { EffectFolderImportDialog } from "./EffectFolderImportDialog";
 import { EffectFolderCopyDialog } from "./EffectFolderCopyDialog";
 import { EffectFolderDeleteDialog } from "./EffectFolderDeleteDialog";
 import { useEffectFolderEditor } from "./useEffectFolderEditor";
+import { WorkspaceRowsSkeleton } from "../workspace-loading/WorkspaceLoading";
 import { useConfigStore } from "@/store/configStore";
 import {
   getEffectFolderWorkspaceState,
@@ -396,12 +397,7 @@ export default function EffectFolderEditorView({
             </div>
           ) : (
             <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-md border">
-              {editor.loadState.status === "loading" ? (
-                <div className="flex flex-1 items-center justify-center p-4 text-sm text-muted-foreground">
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  {t("editor.loadingInventory")}
-                </div>
-              ) : null}
+              {editor.loadState.status === "loading" ? <WorkspaceRowsSkeleton className="flex-1" label={t("editor.loadingInventory")} /> : null}
 
               {editor.loadState.status === "error" ? (
                 <div className="flex flex-1 items-center justify-center p-4 text-sm text-destructive">

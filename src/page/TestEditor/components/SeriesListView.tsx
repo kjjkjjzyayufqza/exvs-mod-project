@@ -21,6 +21,8 @@ import { SeriesEditor } from "./series-list/SeriesEditor";
 import { extractA0253FirstFolderSeriesBaseNameOrder } from "./series-list/seriesImage";
 import { LegacyWorkspaceMoveNotice } from "./workspace-layout/LegacyWorkspaceMoveNotice";
 import { CatalogPackToolbarButtons } from "./workspace-layout/CatalogPackToolbarButtons";
+import { WorkspaceBusyBar, WorkspacePaneSkeleton } from "./workspace-loading/WorkspaceLoading";
+import { keepReadyWhileReloading } from "../utils/reloadState";
 import { useConfigStore } from "@/store/configStore";
 
 interface SeriesListViewProps {
@@ -87,6 +89,7 @@ export default function SeriesListView({
     [t],
   );
   const [loadState, setLoadState] = useState<LoadState>({ status: "idle" });
+  const [isReloading, setIsReloading] = useState(false);
   const [hasChanges, setHasChanges] = useState(false);
   const [isRefreshingNutexb, setIsRefreshingNutexb] = useState(false);
   const [isInfoDialogOpen, setIsInfoDialogOpen] = useState(false);
@@ -146,7 +149,8 @@ export default function SeriesListView({
       return;
     }
 
-    setLoadState({ status: "loading" });
+    setLoadState((prev) => keepReadyWhileReloading(prev, (ready) => ready.filePath === filePath, { status: "loading" }));
+    setIsReloading(true);
     try {
       const list = await invoke<SeriesListData>("parse_typed_param_file", {
         path: filePath,
@@ -165,6 +169,8 @@ export default function SeriesListView({
       console.error(error);
       setLoadState({ status: "error", filePath, message: error instanceof Error ? error.message : "Unknown error" });
       resetEditorState();
+    } finally {
+      setIsReloading(false);
     }
   }, [folderPath, resetEditorState, resolveContentFilePath]);
 
@@ -372,19 +378,9 @@ export default function SeriesListView({
     return <div className="h-full w-full" />;
   }
 
-  if (loadState.status === "loading") {
-    return (
-      <div className="h-full w-full">
-        <Card className="h-full flex flex-col border-none shadow-none rounded-none bg-transparent">
-          <CardHeader className="p-0 pb-4">
-            <CardTitle>{t("series.title")}</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-3 p-0">
-            <div className="text-sm text-muted-foreground">{t("series.loading")}</div>
-          </CardContent>
-        </Card>
-      </div>
-    );
+  // Idle while active means the first read is starting: show its placeholder, not a prompt.
+  if (loadState.status === "idle" || loadState.status === "loading") {
+    return <WorkspacePaneSkeleton title={t("series.title")} label={t("series.loading")} />;
   }
 
   if (loadState.status === "error") {
@@ -426,17 +422,10 @@ export default function SeriesListView({
     );
   }
 
-  if (loadState.status !== "ready") {
-    return (
-      <div className="h-full w-full flex items-center justify-center text-sm text-muted-foreground">
-        {t("series.selectTab")}
-      </div>
-    );
-  }
-
   return (
-    <div className="h-full w-full">
-      <Card className="h-full flex flex-col border-none shadow-none rounded-none bg-transparent">
+    <div className="relative h-full w-full">
+      <WorkspaceBusyBar isActive={isReloading} />
+      <Card className="h-full flex flex-col border-none shadow-none rounded-none bg-transparent" inert={isReloading} aria-busy={isReloading || undefined}>
         <CardHeader className="p-0 pb-4">
           <div className="workspace-pane-header">
             <div className="workspace-pane-identity">

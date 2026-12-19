@@ -351,7 +351,6 @@
   "nutexb": {
     "stageTitle": "关卡图标列表",
     "loadingStructure": "正在加载 {{hash}}_structure.json…",
-    "selectTab": "选择此标签页以加载图标",
     "migrateTitle": "迁移 {{title}} FHM2D structure",
     "migrateGeneric": "迁移 {{label}} structure",
     "convertedPng": "已将 {{count}} 个 nutexb 转换为 PNG",

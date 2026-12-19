@@ -65,6 +65,8 @@ import {
 } from "./character-list/guiPackIndex";
 import { LegacyWorkspaceMoveNotice } from "./workspace-layout/LegacyWorkspaceMoveNotice";
 import { CatalogPackToolbarButtons } from "./workspace-layout/CatalogPackToolbarButtons";
+import { WorkspaceBusyBar, WorkspacePaneSkeleton } from "./workspace-loading/WorkspaceLoading";
+import { keepReadyWhileReloading } from "../utils/reloadState";
 import { useConfigStore } from "@/store/configStore";
 
 interface CharacterListViewProps {
@@ -145,6 +147,7 @@ export default function CharacterListView({
   const obDplCachePath = useConfigStore((state) => state.obDplCachePath);
   const obModPath = useConfigStore((state) => state.obModPath);
   const [loadState, setLoadState] = useState<LoadState>({ status: "idle" });
+  const [isReloading, setIsReloading] = useState(false);
   const [seriesPickerState, setSeriesPickerState] = useState<SeriesPickerState>({
     status: "idle",
     filePath: "",
@@ -250,7 +253,8 @@ export default function CharacterListView({
       resetEditorState();
       return;
     }
-    setLoadState({ status: "loading" });
+    setLoadState((prev) => keepReadyWhileReloading(prev, (ready) => ready.filePath === filePath, { status: "loading" }));
+    setIsReloading(true);
     try {
       const list = await invoke<CharacterListData>("parse_typed_param_file", { path: filePath, paramType: "characterlist" });
       setLoadState({
@@ -266,6 +270,8 @@ export default function CharacterListView({
       console.error(error);
       setLoadState({ status: "error", filePath, message: formatCaughtError(error, t("errors.unknown")) });
       resetEditorState();
+    } finally {
+      setIsReloading(false);
     }
   }, [folderPath, resetEditorState, resolveContentFilePath]);
 
@@ -928,19 +934,9 @@ export default function CharacterListView({
     return <div className="h-full w-full" />;
   }
 
-  if (loadState.status === "loading") {
-    return (
-      <div className="h-full w-full">
-        <Card className="h-full flex flex-col border-none shadow-none rounded-none bg-transparent">
-          <CardHeader className="p-0 pb-4">
-            <CardTitle>{t("title")}</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-3 p-0">
-            <div className="text-sm text-muted-foreground">{t("loading")}</div>
-          </CardContent>
-        </Card>
-      </div>
-    );
+  // Idle while active means the first read is starting: show its placeholder, not a prompt.
+  if (loadState.status === "idle" || loadState.status === "loading") {
+    return <WorkspacePaneSkeleton title={t("title")} label={t("loading")} />;
   }
 
   if (loadState.status === "error") {
@@ -982,17 +978,10 @@ export default function CharacterListView({
     );
   }
 
-  if (loadState.status !== "ready") {
-    return (
-      <div className="h-full w-full flex items-center justify-center text-sm text-muted-foreground">
-        {t("selectTabToLoad")}
-      </div>
-    );
-  }
-
   return (
-    <div className="h-full w-full">
-      <Card className="h-full flex flex-col border-none shadow-none rounded-none bg-transparent">
+    <div className="relative h-full w-full">
+      <WorkspaceBusyBar isActive={isReloading} />
+      <Card className="h-full flex flex-col border-none shadow-none rounded-none bg-transparent" inert={isReloading} aria-busy={isReloading || undefined}>
         <CardHeader className="p-0 pb-4">
           <div className="workspace-pane-header">
             <div className="workspace-pane-identity">

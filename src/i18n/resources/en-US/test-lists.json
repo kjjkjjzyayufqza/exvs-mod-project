@@ -351,7 +351,6 @@
   "nutexb": {
     "stageTitle": "Stage Icon List",
     "loadingStructure": "Loading {{hash}}_structure.json...",
-    "selectTab": "Select this tab to load icons",
     "migrateTitle": "Migrate {{title}} FHM2D structure",
     "migrateGeneric": "Migrate {{label}} structure",
     "convertedPng": "Converted {{count}} nutexb file(s) to PNG",

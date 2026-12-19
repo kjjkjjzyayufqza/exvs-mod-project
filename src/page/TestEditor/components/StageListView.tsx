@@ -55,6 +55,8 @@ import {
 } from "@/services/mapLibrary/mapLibraryService";
 import { LegacyWorkspaceMoveNotice } from "./workspace-layout/LegacyWorkspaceMoveNotice";
 import { CatalogPackToolbarButtons } from "./workspace-layout/CatalogPackToolbarButtons";
+import { WorkspaceBusyBar, WorkspacePaneSkeleton } from "./workspace-loading/WorkspaceLoading";
+import { keepReadyWhileReloading } from "../utils/reloadState";
 
 const STAGE_LIST_HASH = "0xCE74091E";
 const STAGE_INFO_MODAL_DIMENSIONS = {
@@ -177,6 +179,7 @@ export default function StageListView({
   );
   const resourceRegistry = useResourceRegistry(folderPath || null);
   const [loadState, setLoadState] = useState<LoadState>({ status: "idle" });
+  const [isReloading, setIsReloading] = useState(false);
   const [hasChanges, setHasChanges] = useState(false);
   const [isInfoDialogOpen, setIsInfoDialogOpen] = useState(false);
   const [isImportDialogOpen, setIsImportDialogOpen] = useState(false);
@@ -345,7 +348,8 @@ export default function StageListView({
       return;
     }
 
-    setLoadState({ status: "loading" });
+    setLoadState((prev) => keepReadyWhileReloading(prev, (ready) => ready.filePath === filePath, { status: "loading" }));
+    setIsReloading(true);
     try {
       const list = await invoke<StageListData>("parse_typed_param_file", {
         path: filePath,
@@ -373,6 +377,8 @@ export default function StageListView({
         message: formatCaughtError(error, t("errors.unknown")),
       });
       resetEditorState();
+    } finally {
+      setIsReloading(false);
     }
   }, [folderPath, resetEditorState, resolveContentFilePath]);
 
@@ -850,19 +856,9 @@ export default function StageListView({
     return <div className="h-full w-full" />;
   }
 
-  if (!isGvsActive && loadState.status === "loading") {
-    return (
-      <div className="h-full w-full">
-        <Card className="h-full flex flex-col border-none shadow-none rounded-none bg-transparent">
-          <CardHeader className="p-0 pb-4">
-            <CardTitle>{t("title")}</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-3 p-0">
-            <div className="text-sm text-muted-foreground">{t("loading")}</div>
-          </CardContent>
-        </Card>
-      </div>
-    );
+  // Idle while active means the first read is starting: show its placeholder, not a prompt.
+  if (!isGvsActive && (loadState.status === "idle" || loadState.status === "loading")) {
+    return <WorkspacePaneSkeleton title={t("title")} label={t("loading")} />;
   }
 
   if (!isGvsActive && loadState.status === "error") {
@@ -913,17 +909,12 @@ export default function StageListView({
     );
   }
 
-  if (!isGvsActive && loadState.status !== "ready") {
-    return (
-      <div className="h-full w-full flex items-center justify-center text-sm text-muted-foreground">
-        {t("selectTabToLoad")}
-      </div>
-    );
-  }
+  const isReloadingTable = isReloading && !isGvsActive;
 
   return (
-    <div className="h-full w-full">
-      <Card className="h-full flex flex-col border-none shadow-none rounded-none bg-transparent">
+    <div className="relative h-full w-full">
+      <WorkspaceBusyBar isActive={isReloadingTable} />
+      <Card className="h-full flex flex-col border-none shadow-none rounded-none bg-transparent" inert={isReloadingTable} aria-busy={isReloadingTable || undefined}>
         <CardHeader className="p-0 pb-4">
           <div className="workspace-pane-header">
             <div className="workspace-pane-identity">

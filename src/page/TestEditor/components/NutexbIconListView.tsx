@@ -28,6 +28,8 @@ import { CardIconBatchReplaceDialog } from "./card-icon-list/CardIconBatchReplac
 import { extractCardIconItems, removeCardIconFromStructureJson } from "./card-icon-list/cardIconStructure";
 import { LegacyWorkspaceMoveNotice } from "./workspace-layout/LegacyWorkspaceMoveNotice";
 import { CatalogPackToolbarButtons } from "./workspace-layout/CatalogPackToolbarButtons";
+import { WorkspaceBusyBar, WorkspacePaneSkeleton, WorkspaceRowsSkeleton } from "./workspace-loading/WorkspaceLoading";
+import { keepReadyWhileReloading } from "../utils/reloadState";
 import { useTranslation } from "react-i18next";
 import { useConfigStore } from "@/store/configStore";
 
@@ -110,6 +112,8 @@ export function NutexbIconListView({
       : "";
   const [loadState, setLoadState] = useState<LoadState>({ status: "idle" });
   const [secondaryLoadState, setSecondaryLoadState] = useState<LoadState>({ status: "idle" });
+  const [isReloading, setIsReloading] = useState(false);
+  const [isReloadingSecondary, setIsReloadingSecondary] = useState(false);
   const [selectedIndex, setSelectedIndex] = useState(-1);
   const [secondarySelectedIndex, setSecondarySelectedIndex] = useState(-1);
   const [hoveredItemIndex, setHoveredItemIndex] = useState<number | null>(null);
@@ -154,10 +158,12 @@ export function NutexbIconListView({
 
     const { content, pack } = await resolveContentPack(contentId);
     const remappedPack = await resolveMigratedFhm2dPackPaths(pack);
-    let filePath = remappedPack.structureJsonPath;
+    const sourcePath = remappedPack.structureJsonPath;
+    let filePath = sourcePath;
     let rootDirPath = remappedPack.folderPath;
     if (!options?.silent) {
-      setLoadState({ status: "loading" });
+      setLoadState((prev) => keepReadyWhileReloading(prev, (ready) => ready.filePath === sourcePath, { status: "loading" }));
+      setIsReloading(true);
     }
     try {
       const migration = await promptAndMigrateFhm2dStructureIfNeeded({
@@ -207,6 +213,8 @@ export function NutexbIconListView({
     } catch (error) {
       console.error(error);
       setLoadState({ status: "error", filePath, message: formatCaughtError(error, t("common.unknownError")) });
+    } finally {
+      if (!options?.silent) setIsReloading(false);
     }
   }, [contentId, folderPath, getItemStableKey, loadState, onUnsavedChanges, resolveContentPack, selectedIndex, title]);
 
@@ -223,10 +231,12 @@ export function NutexbIconListView({
 
     const { content, pack } = await resolveContentPack(secondaryContentId);
     const remappedPack = await resolveMigratedFhm2dPackPaths(pack);
-    let filePath = remappedPack.structureJsonPath;
+    const sourcePath = remappedPack.structureJsonPath;
+    let filePath = sourcePath;
     let rootDirPath = remappedPack.folderPath;
     if (!options?.silent) {
-      setSecondaryLoadState({ status: "loading" });
+      setSecondaryLoadState((prev) => keepReadyWhileReloading(prev, (ready) => ready.filePath === sourcePath, { status: "loading" }));
+      setIsReloadingSecondary(true);
     }
     try {
       const migration = await promptAndMigrateFhm2dStructureIfNeeded({
@@ -279,6 +289,8 @@ export function NutexbIconListView({
         filePath,
         message: formatCaughtError(error, t("common.unknownError")),
       });
+    } finally {
+      if (!options?.silent) setIsReloadingSecondary(false);
     }
   }, [
     folderPath,
@@ -603,21 +615,9 @@ export function NutexbIconListView({
     return <div className="h-full w-full" />;
   }
 
-  if (loadState.status === "loading") {
-    return (
-      <div className="h-full w-full">
-        <Card className="h-full flex flex-col border-none shadow-none rounded-none bg-transparent">
-          <CardHeader className="p-0 pb-4">
-            <CardTitle>{title}</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-3 p-0">
-            <div className="text-sm text-muted-foreground">
-              {t("nutexb.loadingStructure", { hash: normalizedHash })}
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-    );
+  // Idle while active means the first read is starting: show its placeholder, not a prompt.
+  if (loadState.status === "idle" || loadState.status === "loading") {
+    return <WorkspacePaneSkeleton title={title} label={t("nutexb.loadingStructure", { hash: normalizedHash })} />;
   }
 
   if (loadState.status === "error") {
@@ -658,14 +658,6 @@ export function NutexbIconListView({
             </div>
           </CardContent>
         </Card>
-      </div>
-    );
-  }
-
-  if (loadState.status !== "ready") {
-    return (
-      <div className="h-full w-full flex items-center justify-center text-sm text-muted-foreground">
-        {t("nutexb.selectTab")}
       </div>
     );
   }
@@ -775,9 +767,17 @@ export function NutexbIconListView({
     );
   };
 
+  // The second group's first read shows its own placeholder rows; only a reload of kept content locks the pane.
+  const isReloadingAny = isReloading || (isReloadingSecondary && secondaryLoadState.status === "ready");
+
   return (
-    <div className="h-full w-full min-w-0">
-      <Card className="workspace-dual-shell flex h-full min-w-0 flex-col rounded-none border-none bg-transparent shadow-none">
+    <div className="relative h-full w-full min-w-0">
+      <WorkspaceBusyBar isActive={isReloadingAny} />
+      <Card
+        className="workspace-dual-shell flex h-full min-w-0 flex-col rounded-none border-none bg-transparent shadow-none"
+        inert={isReloadingAny}
+        aria-busy={isReloadingAny || undefined}
+      >
         <CardHeader className={cn("p-0", isDual ? "py-1.5 pb-1.5" : "pb-4")}>
           {isDual ? (
             <div className="flex min-w-0 flex-col gap-1.5">
@@ -928,9 +928,7 @@ export function NutexbIconListView({
                     onHoverItemIndex={setHoveredItemIndex}
                   />
                 ) : secondaryLoadState.status === "loading" ? (
-                  <div className="flex-1 flex items-center justify-center text-xs text-muted-foreground">
-                    {t("nutexb.loadingHash", { hash: normalizedSecondaryHash })}
-                  </div>
+                  <WorkspaceRowsSkeleton className="flex-1" label={t("nutexb.loadingHash", { hash: normalizedSecondaryHash })} />
                 ) : secondaryLoadState.status === "error" ? (
                   <div className="flex-1 flex flex-col items-center justify-center gap-2 text-xs text-muted-foreground p-4">
                     <span className="text-destructive">{secondaryLoadState.message}</span>

@@ -54,6 +54,8 @@ import { promptAndMigrateWorkspaceContentIfNeeded } from "@/services/testEditorW
 import type { TestEditorWorkspaceDocument } from "@/services/testEditorWorkspace/types";
 import { LegacyWorkspaceMoveNotice } from "./workspace-layout/LegacyWorkspaceMoveNotice";
 import { CatalogPackToolbarButtons } from "./workspace-layout/CatalogPackToolbarButtons";
+import { WorkspaceBusyBar, WorkspacePaneSkeleton } from "./workspace-loading/WorkspaceLoading";
+import { keepReadyWhileReloading } from "../utils/reloadState";
 import { sanitizeFhm2dStructureName } from "@/utils/fhm2dStructureMetadata";
 import { MscSourceBatchDecompileView } from "./character-id-table/MscSourceBatchDecompileView";
 import { useTranslation } from "react-i18next";
@@ -346,6 +348,7 @@ export default function CharacterIdTableView({
     pendingFromParentRef.current = pendingSelectCharacterId ?? null;
 
     const [loadState, setLoadState] = useState<LoadState>({ status: "idle" });
+    const [isReloading, setIsReloading] = useState(false);
     const [selectedIndex, setSelectedIndex] = useState<number>(-1);
     const [searchTerm, setSearchTerm] = useState("");
     const [hasChanges, setHasChanges] = useState(false);
@@ -432,7 +435,8 @@ export default function CharacterIdTableView({
             resetEditorState();
             return;
         }
-        setLoadState({ status: "loading" });
+        setLoadState((prev) => keepReadyWhileReloading(prev, (ready) => ready.filePath === filePath, { status: "loading" }));
+        setIsReloading(true);
         try {
             console.log("filePath", filePath);
             const fileData = await readFile(filePath);
@@ -464,6 +468,8 @@ export default function CharacterIdTableView({
             console.error("error", error);
             setLoadState({ status: "error", filePath, message: error instanceof Error ? error.message : "Unknown error" });
             resetEditorState();
+        } finally {
+            setIsReloading(false);
         }
     }, [folderPath, onUnsavedChanges, resetEditorState, resolveTableContent]);
 
@@ -1269,21 +1275,9 @@ export default function CharacterIdTableView({
         return <div className="h-full w-full" />;
     }
 
-    if (loadState.status === "loading") {
-        return (
-            <div className="h-full w-full">
-                <Card className="h-full flex flex-col border-none shadow-none rounded-none bg-transparent">
-                    <CardHeader className="p-0 pb-4">
-                        <CardTitle>{t("title")}</CardTitle>
-                    </CardHeader>
-                    <CardContent className="space-y-3 p-0">
-                        <div className="text-sm text-muted-foreground">
-                            {t("loadingTable")}
-                        </div>
-                    </CardContent>
-                </Card>
-            </div>
-        );
+    // Idle while active means the first read is starting: show its placeholder, not a prompt.
+    if (loadState.status === "idle" || loadState.status === "loading") {
+        return <WorkspacePaneSkeleton title={t("title")} titleClassName="text-sm" label={t("loadingTable")} />;
     }
 
     if (loadState.status === "error") {
@@ -1325,17 +1319,10 @@ export default function CharacterIdTableView({
         );
     }
 
-    if (loadState.status !== "ready") {
-        return (
-            <div className="h-full w-full flex items-center justify-center text-sm text-muted-foreground">
-                Select this tab to load characteridtable.bin
-            </div>
-        );
-    }
-
     return (
-        <div className="h-full w-full">
-            <Card className="h-full flex flex-col border-none shadow-none rounded-none bg-transparent">
+        <div className="relative h-full w-full">
+            <WorkspaceBusyBar isActive={isReloading} />
+            <Card className="h-full flex flex-col border-none shadow-none rounded-none bg-transparent" inert={isReloading} aria-busy={isReloading || undefined}>
                 <CardHeader className="p-0 pb-4">
                     <div className="workspace-pane-header">
                         <div className="workspace-pane-identity">

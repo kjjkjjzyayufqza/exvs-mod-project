@@ -51,6 +51,8 @@ import { promptAndMigrateWorkspaceContentIfNeeded } from "@/services/testEditorW
 import type { TestEditorWorkspaceDocument, WorkspacePackIdentity } from "@/services/testEditorWorkspace/types";
 import { LegacyWorkspaceMoveNotice } from "./workspace-layout/LegacyWorkspaceMoveNotice";
 import { CatalogPackToolbarButtons } from "./workspace-layout/CatalogPackToolbarButtons";
+import { WorkspaceBusyBar, WorkspacePaneSkeleton } from "./workspace-loading/WorkspaceLoading";
+import { keepReadyWhileReloading } from "../utils/reloadState";
 import { useConfigStore } from "@/store/configStore";
 
 const STRIKER_TABLE_IMPORT_MODAL_DIMENSIONS = {
@@ -108,6 +110,7 @@ export default function StrikerTableView({
     [t],
   );
   const [loadState, setLoadState] = useState<LoadState>({ status: "idle" });
+  const [isReloading, setIsReloading] = useState(false);
   const [hasChanges, setHasChanges] = useState(false);
   const [selectedIndex, setSelectedIndex] = useState(-1);
   const [searchTerm, setSearchTerm] = useState("");
@@ -159,7 +162,8 @@ export default function StrikerTableView({
         return;
       }
 
-      setLoadState({ status: "loading" });
+      setLoadState((prev) => keepReadyWhileReloading(prev, (ready) => ready.filePath === filePath, { status: "loading" }));
+      setIsReloading(true);
       try {
         const fileData = await readFile(filePath);
         const table = new StrikerTable(Buffer.from(fileData));
@@ -188,6 +192,8 @@ export default function StrikerTableView({
         setLoadState({ status: "error", filePath, message });
         setNewRowIndices(new Set());
         resetEditorState();
+      } finally {
+        setIsReloading(false);
       }
     },
     [folderPath, onUnsavedChanges, resetEditorState, resolveTableContent],
@@ -473,16 +479,7 @@ export default function StrikerTableView({
   }
 
   if (loadState.status === "loading" || loadState.status === "idle") {
-    return (
-      <Card className="h-full flex flex-col border-none shadow-none rounded-none bg-transparent">
-        <CardHeader className="p-0 pb-4">
-          <CardTitle>{t("title")}</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-3 p-0">
-          <div className="text-sm text-muted-foreground">{t("loading", { fileName: STRIKER_TABLE_FILE_NAME })}</div>
-        </CardContent>
-      </Card>
-    );
+    return <WorkspacePaneSkeleton title={t("title")} label={t("loading", { fileName: STRIKER_TABLE_FILE_NAME })} />;
   }
 
   if (loadState.status === "error") {
@@ -523,8 +520,9 @@ export default function StrikerTableView({
   }
 
   return (
-    <div className="h-full w-full flex flex-col min-h-0">
-      <Card className="h-full flex flex-col border-none shadow-none rounded-none bg-transparent min-h-0">
+    <div className="relative h-full w-full flex flex-col min-h-0">
+      <WorkspaceBusyBar isActive={isReloading} />
+      <Card className="h-full flex flex-col border-none shadow-none rounded-none bg-transparent min-h-0" inert={isReloading} aria-busy={isReloading || undefined}>
         <CardHeader className="p-0 pb-4 shrink-0">
           <div className="workspace-pane-header">
             <div className="workspace-pane-identity">

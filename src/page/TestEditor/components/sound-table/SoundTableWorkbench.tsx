@@ -3,6 +3,7 @@ import { FolderOpen, PackagePlus, RefreshCw, Save } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useTranslation } from "react-i18next";
+import { WorkspaceRowsSkeleton } from "../workspace-loading/WorkspaceLoading";
 
 export type SoundTableWorkbenchStatus = "idle" | "loading" | "missing" | "ready" | "error";
 
@@ -128,9 +129,7 @@ export function SoundTableWorkbench({
           </div>
         </CardHeader>
         <CardContent className="workspace-sound-shell min-h-0 flex-1 p-0">
-          {status === "loading" ? (
-            <div className="text-sm text-muted-foreground">{t("common.loadingEllipsis")}</div>
-          ) : null}
+          {status === "loading" ? <WorkspaceRowsSkeleton label={t("common.loadingEllipsis")} /> : null}
 
           {status === "missing" || status === "idle" || status === "error" ? (
             <div className="space-y-3">

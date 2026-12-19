@@ -59,7 +59,8 @@
   },
   "discard": {
     "title": "放弃未保存的修改？",
-    "description": "{{count}} 个文件有未保存的修改，继续将会丢失。",
+    "description_one": "{{count}} 个文件有未保存的修改，继续将会丢失。",
+    "description_other": "{{count}} 个文件有未保存的修改，继续将会丢失。",
     "leaveDescription": "剧情编辑器有未保存的修改。离开后修改仍保留在本窗口中，直到窗口关闭；要写入磁盘请先保存。",
     "stay": "留下",
     "leave": "仍然离开",
@@ -73,9 +74,11 @@
     "overwrite": "覆盖"
   },
   "toast": {
-    "saved": "已保存 {{count}} 个文件",
+    "saved_one": "已保存 {{count}} 个文件",
+    "saved_other": "已保存 {{count}} 个文件",
     "nothingToSave": "没有需要保存的内容",
-    "linted": "检查：{{count}} 条警告",
+    "linted_one": "检查：{{count}} 条警告",
+    "linted_other": "检查：{{count}} 条警告",
     "packed": "已打包 {{file}}",
     "noPackOutput": "请先在设置中指定打包输出"
   },
@@ -101,7 +104,8 @@
     "shots": "镜头",
     "add": "添加到{{group}}",
     "alternative": "备选位置 {{index}}",
-    "points": "{{count}} 个点",
+    "points_one": "{{count}} 个点",
+    "points_other": "{{count}} 个点",
     "primary": "主要",
     "secondary": "次要",
     "place": "地点",
@@ -119,7 +123,8 @@
     "tempo": "节奏",
     "create": "创建",
     "created": "已创建章节 {{chapter}}",
-    "textsAdded": "已添加 {{count}} 个文本键",
+    "textsAdded_one": "已添加 {{count}} 个文本键",
+    "textsAdded_other": "已添加 {{count}} 个文本键",
     "saveFirst": "创建章节前请先保存或放弃修改"
   },
   "inspector": {
@@ -131,7 +136,8 @@
     "add": "添加",
     "addAction": "添加动作",
     "addMove": "添加招式",
-    "addTextKey": "将缺失的文本键添加到 {{count}} 种语言",
+    "addTextKey_one": "将缺失的文本键添加到 {{count}} 种语言",
+    "addTextKey_other": "将缺失的文本键添加到 {{count}} 种语言",
     "missingAdd": "添加",
     "remove": "移除",
     "removeField": "移除 {{field}}",
@@ -159,7 +165,8 @@
     "fromLibrary": "从地图库获取",
     "notInLibrary": "地图 {{map}} 不在场景列表中",
     "loadingStage": "正在加载场景 {{loaded}} / {{total}}",
-    "stageProblems": "{{count}} 个场景问题",
+    "stageProblems_one": "{{count}} 个场景问题",
+    "stageProblems_other": "{{count}} 个场景问题",
     "noGround": "{{actor}}：x {{x}}, z {{z}} 下方没有可以落地的场景表面"
   },
   "hud": {
@@ -219,7 +226,8 @@
   },
   "problems": {
     "validating": "正在校验…",
-    "count": "{{count}} 个问题"
+    "count_one": "{{count}} 个问题",
+    "count_other": "{{count}} 个问题"
   },
   "console": {
     "empty": "暂无输出。"
@@ -269,9 +277,12 @@
   "sync": {
     "gone": "剧情源文件夹 {{root}} 已不存在，不再记住它。",
     "goneDirty": "剧情源文件夹 {{root}} 已不存在。未保存的修改仍在本窗口中，但无法保存到原位置。",
-    "taken": "已读入 {{count}} 个在磁盘上被修改的文件",
-    "kept": "{{count}} 个文件在磁盘上被修改，但本页有未保存的修改：保留本页的版本（保存时会提示冲突）",
-    "invalid": "{{count}} 个被修改的文件还不是有效的 JSON",
+    "taken_one": "已读入 {{count}} 个在磁盘上被修改的文件",
+    "taken_other": "已读入 {{count}} 个在磁盘上被修改的文件",
+    "kept_one": "{{count}} 个文件在磁盘上被修改，但本页有未保存的修改：保留本页的版本（保存时会提示冲突）",
+    "kept_other": "{{count}} 个文件在磁盘上被修改，但本页有未保存的修改：保留本页的版本（保存时会提示冲突）",
+    "invalid_one": "{{count}} 个被修改的文件还不是有效的 JSON",
+    "invalid_other": "{{count}} 个被修改的文件还不是有效的 JSON",
     "failed": "读取被修改的文件失败",
     "watchError": "监视剧情源文件夹失败"
   },

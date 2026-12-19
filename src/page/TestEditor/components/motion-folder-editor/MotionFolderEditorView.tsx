@@ -27,6 +27,7 @@ import { MotionFolderDetailPanel } from "./MotionFolderDetailPanel";
 import { MotionFolderAddDialog } from "./MotionFolderAddDialog";
 import { MotionFolderRemoveDialog } from "./MotionFolderRemoveDialog";
 import { useMotionFolderEditor } from "./useMotionFolderEditor";
+import { WorkspaceRowsSkeleton } from "../workspace-loading/WorkspaceLoading";
 
 type MotionFolderEditorViewProps = {
   linkedFolder?: string;
@@ -358,12 +359,7 @@ export default function MotionFolderEditorView({
             </div>
           ) : (
             <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-md border">
-              {editor.loadState.status === "loading" ? (
-                <div className="flex flex-1 items-center justify-center p-4 text-sm text-muted-foreground">
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  {t("states.loadingInventory")}
-                </div>
-              ) : null}
+              {editor.loadState.status === "loading" ? <WorkspaceRowsSkeleton className="flex-1" label={t("states.loadingInventory")} /> : null}
 
               {editor.loadState.status === "error" ? (
                 <div className="flex flex-1 items-center justify-center p-4 text-sm text-destructive" data-i18n-ignore="">

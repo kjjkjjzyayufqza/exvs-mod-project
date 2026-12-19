@@ -6,6 +6,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import { cn } from "@/lib/utils";
 import type { SoundTableMetaLine, SoundTableWorkbenchStatus } from "../sound-table/SoundTableWorkbench";
+import { WorkspaceRowsSkeleton } from "../workspace-loading/WorkspaceLoading";
 
 type CameraEditorWorkbenchProps = {
   isActive: boolean;
@@ -158,11 +159,7 @@ export function CameraEditorWorkbench({
       {notice ? <div className="shrink-0 px-2.5 pt-2">{notice}</div> : null}
       {warning ? <div className="shrink-0 px-2.5 pt-2">{warning}</div> : null}
 
-      {status === "loading" ? (
-        <div className="flex min-h-0 flex-1 items-center justify-center text-sm text-muted-foreground">
-          {t("common.loadingEllipsis")}
-        </div>
-      ) : null}
+      {status === "loading" ? <WorkspaceRowsSkeleton className="flex-1 px-0.5 pt-2" label={t("common.loadingEllipsis")} /> : null}
 
       {status === "missing" || status === "idle" || status === "error" ? (
         <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 px-6 text-center">

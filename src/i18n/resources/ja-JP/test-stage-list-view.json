@@ -4,7 +4,6 @@
   "file": "ファイル",
   "gvsVariant": "GVS バリアント",
   "stageListGvs": "ステージ一覧 GVS",
-  "selectTabToLoad": "このタブを選択して stage_list.bin を読み込みます",
   "debugStagesAdded": "{{id}} からデバッグステージを {{count}} 件追加しました",
   "actions": {
     "reload": "再読み込み",

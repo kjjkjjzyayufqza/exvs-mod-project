@@ -129,7 +129,7 @@ function FileTreeNodeRowImpl({ node, style, dragHandle, ctx }: Props) {
           }}
           className={cn(
             "group relative flex cursor-pointer select-none items-center gap-1.5 py-1.5 pr-3",
-            "transition-all duration-150 ease-out",
+            "transition-[background-color,color,box-shadow,opacity] duration-150 ease-out",
             node.isSelected
               ? "bg-primary/10 text-primary"
               : isInPath
@@ -297,13 +297,9 @@ function FileTreeNodeRowImpl({ node, style, dragHandle, ctx }: Props) {
   );
 }
 
+// react-arborist hands a new NodeApi instance whenever the node's open / selected / focused / drag state changes
+// (useFreshNode). Its getters read the tree's current state, so comparing `isSelected` on the old and new instance
+// always matches; compare the instance instead.
 export const FileTreeNodeRow = memo(FileTreeNodeRowImpl, (prev, next) => {
-  return (
-    prev.node.id === next.node.id &&
-    prev.node.isOpen === next.node.isOpen &&
-    prev.node.isSelected === next.node.isSelected &&
-    prev.style?.top === next.style?.top &&
-    prev.style?.height === next.style?.height &&
-    prev.ctx === next.ctx
-  );
+  return prev.node === next.node && prev.style === next.style && prev.dragHandle === next.dragHandle && prev.ctx === next.ctx;
 });

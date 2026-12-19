@@ -4,7 +4,6 @@
   "file": "文件",
   "gvsVariant": "GVS 变体",
   "stageListGvs": "关卡列表 GVS",
-  "selectTabToLoad": "选择此标签页以加载 stage_list.bin",
   "debugStagesAdded": "已从 {{id}} 添加 {{count}} 个调试关卡",
   "iconGroup": {
     "first": "第一组",

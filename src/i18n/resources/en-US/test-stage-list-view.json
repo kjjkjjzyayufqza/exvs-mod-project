@@ -4,7 +4,6 @@
   "file": "File",
   "gvsVariant": "GVS variant",
   "stageListGvs": "Stage List GVS",
-  "selectTabToLoad": "Select this tab to load stage_list.bin",
   "debugStagesAdded": "Added {{count}} debug stages from {{id}}",
   "iconGroup": {
     "first": "Group 1",

@@ -35,6 +35,8 @@ import {
 import { NaviEditor } from "./navi-list/NaviEditor";
 import { LegacyWorkspaceMoveNotice } from "./workspace-layout/LegacyWorkspaceMoveNotice";
 import { CatalogPackToolbarButtons } from "./workspace-layout/CatalogPackToolbarButtons";
+import { WorkspaceBusyBar, WorkspacePaneSkeleton } from "./workspace-loading/WorkspaceLoading";
+import { keepReadyWhileReloading } from "../utils/reloadState";
 
 interface NaviListViewProps {
   folderPath: string;
@@ -92,6 +94,7 @@ export default function NaviListView({
   );
   const obModPath = useConfigStore((state) => state.obModPath);
   const [loadState, setLoadState] = useState<LoadState>({ status: "idle" });
+  const [isReloading, setIsReloading] = useState(false);
   const [hasChanges, setHasChanges] = useState(false);
   const [isInfoDialogOpen, setIsInfoDialogOpen] = useState(false);
   const [selectedIndex, setSelectedIndex] = useState(-1);
@@ -134,7 +137,8 @@ export default function NaviListView({
       resetEditorState();
       return;
     }
-    setLoadState({ status: "loading" });
+    setLoadState((prev) => keepReadyWhileReloading(prev, (ready) => ready.filePath === filePath, { status: "loading" }));
+    setIsReloading(true);
     try {
       if (!(await exists(filePath))) {
         throw new Error(`navi_list.bin not found. Init pack ${content.configured.hashHex ?? "0x6FCC0FBA"} first.`);
@@ -159,6 +163,8 @@ export default function NaviListView({
         message: error instanceof Error ? error.message : "Unknown error",
       });
       resetEditorState();
+    } finally {
+      setIsReloading(false);
     }
   }, [folderPath, resetEditorState, resolveContent]);
 
@@ -396,17 +402,9 @@ export default function NaviListView({
     return <div className="h-full w-full" />;
   }
 
-  if (loadState.status === "loading") {
-    return (
-      <div className="h-full w-full">
-        <Card className="h-full flex flex-col border-none shadow-none rounded-none bg-transparent">
-          <CardHeader className="p-0 pb-4">
-            <CardTitle>{t("navi.title")}</CardTitle>
-          </CardHeader>
-          <CardContent className="p-0 text-sm text-muted-foreground">{t("navi.loading")}</CardContent>
-        </Card>
-      </div>
-    );
+  // Idle while active means the first read is starting: show its placeholder, not a prompt.
+  if (loadState.status === "idle" || loadState.status === "loading") {
+    return <WorkspacePaneSkeleton title={t("navi.title")} label={t("navi.loading")} />;
   }
 
   if (loadState.status === "error") {
@@ -441,17 +439,10 @@ export default function NaviListView({
     );
   }
 
-  if (loadState.status !== "ready") {
-    return (
-      <div className="h-full w-full flex items-center justify-center text-sm text-muted-foreground">
-        {t("navi.selectTab")}
-      </div>
-    );
-  }
-
   return (
-    <div className="h-full w-full">
-      <Card className="h-full flex flex-col border-none shadow-none rounded-none bg-transparent">
+    <div className="relative h-full w-full">
+      <WorkspaceBusyBar isActive={isReloading} />
+      <Card className="h-full flex flex-col border-none shadow-none rounded-none bg-transparent" inert={isReloading} aria-busy={isReloading || undefined}>
         <CardHeader className="p-0 pb-4">
           <div className="workspace-pane-header">
             <div className="workspace-pane-identity">
